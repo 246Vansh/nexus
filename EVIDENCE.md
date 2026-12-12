@@ -528,3 +528,77 @@ Run, no database: `test_apply_unit.py` 169 passed. With the command in this sect
   - The mutant's traceback line numbers are offset.
   - `import inspect` sits in the middle of the file.
   - The live-source mutant is preferred over copying the rules' regexes into a table.
+
+### 8.2 Step 6 rebuild and Step 7 (bootstrap and R2)
+
+**Step 6 (run by the user, 2026-12-12).** The user ran `down` and `up` with the same `.env` and reported the result:
+
+- `g2-postgres` healthy;
+- image `postgres:18.7-trixie@sha256:64c8b0d3…9328`;
+- port bound to `127.0.0.1:55432` only;
+- data on a 512 MiB `tmpfs`;
+- 0 project volumes.
+
+No `docker inspect` or `compose config` output was shared.
+
+**Bootstrap.** `uv run python scripts/apply.py bootstrap` printed `bootstrap applied` (exit 0).
+
+**R2, stage B0** (ledger empty, no migration `.sql` files):
+
+```
+uv run pytest -q -W error -rA -p no:cacheprovider \
+  --deselect tests/test_migrations.py::test_out_of_order_rejected \
+  --deselect tests/test_migrations.py::test_changed_checksum_rejected \
+  --deselect tests/test_migrations.py::test_carried_over_session_state_cannot_split_a_migration
+27 failed, 403 passed, 3 deselected in 32.64s
+```
+
+**Deviation from plan §5 R2: three tests were deselected.** They are written for stage M020. At B0, with an empty ledger and no migration files, the temporary migration directory each one builds would hold only its own probe file, so `migrate()` would **commit** it:
+
+- `015_late` would leave `nexus.zz_late` and a ledger row.
+- A comment-only `010_schema` would be recorded, which would make the real M010 fail later as "changed checksum".
+- `900_scs_off` would add a ledger row that its cleanup then deletes.
+
+These are unrelated database changes. All three run at GREEN (Step 9), where the ledger holds `010_schema` and `020_tables`.
+
+**Passed (403).** All Task 1 tests pass: `test_roles.py`, `test_server_config.py`, `test_gen_env.py` (86), and `test_apply_unit.py` (169, including its 12 Task 1 cases). The bootstrap and security checks that pass include:
+
+- **C-2 and C-3:** `test_template0_public_connect_revoked`, `test_role_settings_scoped_to_nexus_g2`, `test_memberships_exact`.
+- **C-1 and ownership:** `test_ownership_matches_spec`, `test_migrator_has_no_database_create`, `test_no_temp_privilege`.
+- **Ledger and D-X1:** `test_ledger_acl_matches_spec` and `test_schema_acl_matches_spec[nexus|nexus_meta]` (ACL and effective `USAGE`/`CREATE`), `test_database_acl_matches_spec`, `test_no_public_acl`, and `test_runtime_roles_cannot_reach_ledger` ×3 (`42501`).
+- **Oracle:** `test_function_acl_matches_spec`, `test_type_acl_matches_spec`, `test_effective_check_excludes_only_owners`, `test_no_unexpected_schemas`, `test_no_sequences_or_identity`.
+- **Migrate on the real database:**
+  - `test_migrate_rerun_is_noop`;
+  - `test_ledger_lock_serialises_runs` and `test_advisory_lock_serialises_runs` (the lock-timeout bound held);
+  - `test_failed_migration_leaves_no_trace` ×2 (`22012`, `2D000`);
+  - `test_pgoptions_session_state_cannot_split_a_migration` (`42601`, no commit).
+- **R3-1 on the database, first run:**
+  - `test_owner_transfer_requires_temporary_create` (`42501` without the bracket);
+  - `test_owner_transfer_bracket_transfers_ownership`;
+  - `test_owner_transfer_grant_invisible_to_other_sessions`;
+  - `test_no_persistent_create_on_schemas`;
+  - `test_failed_owner_transfer_leaves_no_trace` ×2 (`42883`, `22012`).
+
+**Failed (27). Each needs M010 or M020:**
+
+| Test(s) | Count | Reason |
+|---|---|---|
+| `test_default_acl_revokes_public[<role>-<kind>]` | 12 | "no default ACL for <role>/<kind>" (M010) |
+| `test_every_table_classified`, `test_spec_columns_match_catalog`, `test_tenant_tables_have_tenant_id_and_composite_unique`, `test_users_created_at_column`, `test_users_created_at_defaults_on_insert` | 5 | "no tables" / "<table>: no table" (M020) |
+| `test_owner_exclusion_does_not_hide_wrong_owner`, `test_oracle_distinguishes_table_and_column_grants`, `test_oracle_detects_unexpected_grant`, `test_oracle_detects_membership_privilege` | 4 | `UndefinedTable` on `nexus.tasks`/`tenants`/`users` (M020) |
+| `test_new_function_gets_no_public_execute`, `test_new_type_gets_no_public_usage` | 2 | PUBLIC `EXECUTE`/`USAGE` still granted: no default ACL (M010) |
+| `test_definer_composite_return_callable_without_type_usage` (D6) | 1 | `(True, True) == (False, False)`: PUBLIC, and so `nexus_mailer`, still has type `USAGE` with no default ACL (M010). The bracket transfer inside it succeeded. |
+| `test_oracle_detects_missing_grant` | 1 | Empty diff: `nexus_mailer` holds no schema `USAGE` to revoke before M010 |
+| `test_ledger_rows_match_files` | 1 | `[] == ['010_schema', '020_tables']` (no migrations applied) |
+| `test_applied_migration_missing_rejected` | 1 | `FileNotFoundError`: `010_schema.sql` does not exist yet, so `migrate` is never called |
+
+**Residue check after R2.** This was a read-only query as `nexus_migrator`:
+
+- ledger: 0 rows;
+- relations in `nexus`/`nexus_meta`: 2 (the ledger table and its primary-key index);
+- functions: 0; standalone types: 0;
+- `pg_default_acl`: 0 rows;
+- `zz*` roles: 0;
+- both schemas are owned by `nexus_migrator`, with `nspacl` NULL (owner only).
+
+The database is at stage B0, as bootstrap left it.
