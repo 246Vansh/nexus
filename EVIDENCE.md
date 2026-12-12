@@ -507,3 +507,24 @@ The fail-closed suggestion was taken anyway. A statement containing `GRANT` with
 - **Info, existing behaviour:**
   - `REVOKE GRANT OPTION FOR …` is rejected with a misleading reason. It fails closed, and no migration needs it.
   - `… WITH GRANT OPTION` on an allow-listed privilege is accepted statically. The oracle detects a grant option at run time. A static rule is optional.
+
+**Rule 8 coverage fix, `419e779` (test-only).** This closes the Low from the `ddf23fa` review. Two tests were added to `tests/test_apply_unit.py`:
+
+- `test_rule8_rejects_role_membership_grant_with_comment_and_newline` uses `GRANT/**/nexus_mail_prepare_owner\nTO nexus_app WITH ADMIN OPTION;`. It asserts rule 8's exact message, `line 1: GRANT statement without a readable privilege list is not allowed`.
+- `test_rule8_is_the_only_rule_that_rejects_it` builds a mutant from the live `check_owner_transfers` source with only rule 8's `raise` removed. The mutant accepts the statement, so no other rule rejects it. A count guard fails the test if rule 8's code changes.
+
+Run, no database: `test_apply_unit.py` 169 passed. With the command in this section, **202 passed** (169, plus `test_gen_env.py` 6, plus the no-DB `test_privileges.py` tests 27).
+
+**Independent focused review of `419e779`** (a fresh Opus reviewer, read-only, no database): **no open High or Medium.**
+
+- **Verified by test run and probes:**
+  - The commit is test-only: `tests/test_apply_unit.py`, 31 lines added.
+  - 169 passed, and the `rule8` tests also pass on their own.
+  - The real function rejects the statement with rule 8's unique reason, and the mutant accepts it.
+  - The mutant uses a copied namespace, so the module's state is not changed.
+  - The count guard catches drift in rule 8's code. `_OWNER_TO` does not match `…_owner\nTO`.
+- **Low (optional, not applied).** The mutant's second check (`G + A`) proves only the unclosed-bracket rule survives the edit. Adding `GRANT ALL ON SCHEMA nexus TO x;` would show the allow-list survives too.
+- **Info:**
+  - The mutant's traceback line numbers are offset.
+  - `import inspect` sits in the middle of the file.
+  - The live-source mutant is preferred over copying the rules' regexes into a table.
