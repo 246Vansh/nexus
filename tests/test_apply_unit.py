@@ -586,6 +586,8 @@ def test_owner_transfer_bracket_accepted(text):
     ('ALTER DEFAULT PRIVILEGES FOR ROLE nexus_migrator GRANT "create" ON SCHEMAS TO nexus_app;\n', 1,
      "temporary owner-transfer grant"),
     ("GRANT TEMPORARY ON DATABASE nexus_g2 TO nexus_app;\n", 1, "temporary owner-transfer grant"),
+    ("GRANT nexus_mail_prepare_owner TO nexus_app;\n", 1, "without a readable privilege list"),
+    ('GRANT\n"create"\n/* x */ON SCHEMA nexus TO nexus_app;\n', 1, "temporary owner-transfer grant"),
     ("ALTER FUNCTION nexus.f(uuid) OWNER TO nexus_app;\n", 1, "outside a temporary CREATE bracket"),
     ('ALTER FUNCTION nexus.f(uuid) OWNER TO "nexus_mail_prepare_owner";\n', 1, "outside a temporary CREATE bracket"),
     ("SELECT 1;\nREASSIGN OWNED BY nexus_migrator TO nexus_mail_prepare_owner;\n", 2, "REASSIGN OWNED"),
@@ -594,7 +596,7 @@ def test_owner_transfer_bracket_accepted(text):
         "set-role-inside", "grant-to-runtime-role", "grant-to-migrator", "grant-on-nexus-meta", "quoted-schema",
         "grant-list-with-create", "grant-all-schema", "grant-all-table", "grant-create-database",
         "default-privileges-create", "quoted-create", "quoted-create-in-list", "default-privileges-quoted",
-        "temporary", "owner-to-runtime-role", "owner-to-quoted-role", "reassign-owned"])
+        "temporary", "role-membership-grant", "quoted-create-odd-spacing", "owner-to-runtime-role", "owner-to-quoted-role", "reassign-owned"])
 def test_owner_transfer_bracket_rejected(text, line, reason):
     with pytest.raises(MigrationError) as e:
         apply.check_owner_transfers(text)

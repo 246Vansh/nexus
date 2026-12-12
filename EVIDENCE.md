@@ -493,3 +493,7 @@ That is `test_apply_unit.py` 160 (128 + 32 owner-transfer cases), `test_gen_env.
 
 - New lock: `8361359c07800e3a6267c317172fac2b9a2d3469ba6a1d50fc6f315d52385eaf`. The lock material is 341 lines and 25,105 bytes.
 - Run with the same command as above: **198 passed**. That is `test_apply_unit.py` 165, `test_gen_env.py` 6, and the no-DB `test_privileges.py` tests 27.
+
+**Automated review of `a033621` (Medium, parser differential, incomplete fix).** Checked, and not exploitable as described. The scanner replaces comments and quoted constructs with space-padded markers, and then collapses whitespace to single ASCII spaces, so `GRANT`, the privilege list and `ON` always reach the regex with single spaces between them. Unicode whitespace is not whitespace to PostgreSQL, so the server rejects such a statement as a syntax error.
+
+The fail-closed suggestion was taken anyway. A statement containing `GRANT` with no readable `GRANT … ON` list, including a role-membership grant, is now rejected (plan §3.5.2 rule 8). Two new rejected cases cover it. Run: **200 passed** (`test_apply_unit.py` 167, `test_gen_env.py` 6, the no-DB `test_privileges.py` tests 27).

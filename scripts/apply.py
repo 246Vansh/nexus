@@ -332,7 +332,12 @@ def check_owner_transfers(sql_text: str) -> None:
                 raise _fail_at(sql_text, at, "CREATE may be granted only to an owner role, for an ownership transfer")
             open_role, open_at = g.group(1).lower(), at
             continue
-        for privs in _GRANT_PRIVS.finditer(stmt):  # also ALTER DEFAULT PRIVILEGES ... GRANT ... ON
+        grants = list(_GRANT_PRIVS.finditer(stmt))
+        if not grants and re.search(r"\bGRANT\b", stmt, re.I | re.ASCII):
+            # Fail closed: a GRANT whose privilege list cannot be read (including role-membership
+            # grants, which migrations never make; C-4) is rejected.
+            raise _fail_at(sql_text, at, "GRANT statement without a readable privilege list is not allowed")
+        for privs in grants:  # also ALTER DEFAULT PRIVILEGES ... GRANT ... ON
             # Allow-list, fail closed: PostgreSQL accepts a privilege spelled as a quoted identifier
             # ("create"), which the scanner sees only as a placeholder.
             items = _COLUMN_LIST.sub(" ", privs.group(1)).split(",")
