@@ -207,3 +207,13 @@ Bootstrap applied with `uv run python scripts/apply.py bootstrap` (output: `boot
 | PASSED | `tests/test_server_config.py::test_application_names` |  |
 
 Summary: `90 passed in 3.02s`
+
+## 4. Accepted residuals (security review, Phase B)
+- L3: temp-file pre-hardening handle race. It requires a local attacker, as another principal, to win a race on a random temp name; the ACL is verified before any secret is written.
+- L4: the allowed principal is derived from environment variables (single local account here).
+- L5: `check_segments` ignores string literals and dollar quotes; the server rejects CREATE DATABASE inside an implicit transaction anyway, so this fails safe.
+- Role settings are stored without `IN DATABASE` scope (roles cannot connect to other databases).
+- template0 keeps PUBLIC CONNECT (`datallowconn = false`); the revoke is deferred to the Task 2 bootstrap rebuild.
+- Role settings are user-overridable defaults, not a privilege boundary.
+- Login roles can change their own password (PostgreSQL cannot revoke this).
+- `.gitignore` ignores `.env*` (except `.env.example`), covering any `.env.tmp-<hex>` file left by a hard-killed gen_env.

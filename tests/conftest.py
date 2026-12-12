@@ -4,8 +4,30 @@ import g2db
 
 # Superuser connections are denied by default under pytest; the hook below opens the
 # gate only while running an item that carries privileged_harness. The check lives in
-# g2db.admin_conn itself, so session/module fixtures and direct imports cannot bypass it.
+# g2db.admin_conn itself, so direct imports cannot bypass it. Rule: superuser connections
+# are opened only in function-scoped fixtures or test bodies. Fixtures of any wider scope
+# are set up with the gate forced closed (hook below), so they cannot open one that would
+# outlive the marked test.
 g2db.set_gate(False)
+
+
+@pytest.hookimpl(wrapper=True)
+def pytest_fixture_setup(fixturedef, request):
+    if fixturedef.scope == "function":
+        return (yield)
+    prev = g2db._gate_open
+    g2db.set_gate(False)
+    try:
+        return (yield)
+    finally:
+        g2db.set_gate(prev)
+
+
+def pytest_collection_modifyitems(session, items):
+    for item in items:
+        defs = item._fixtureinfo.name2fixturedefs.get("harness")
+        if defs and defs[-1].scope != "function":
+            raise pytest.UsageError("the harness fixture must be function-scoped")
 
 
 @pytest.hookimpl(wrapper=True)

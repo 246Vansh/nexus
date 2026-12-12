@@ -46,14 +46,19 @@ def check_segments(segs: list[tuple[str, str]]) -> None:
             die("a segment containing CREATE DATABASE must contain nothing else")
 
 
+def check_passwords(env: dict[str, str]) -> None:
+    """Every login-role password key must exist, be non-empty and at least 32 characters."""
+    bad = [k for r in g2db.LOGIN_ROLES if len(env.get(k := f"{r.upper()}_PASSWORD", "")) < 32]
+    if bad:
+        die(f"missing, empty or short (<32 chars) .env keys: {bad}")
+
+
 def bootstrap() -> None:
     path = g2db.ROOT / "bootstrap" / "00_cluster.sql"
     segs = split_segments(path.read_text(encoding="utf-8"))
     check_segments(segs)
     env = g2db.load_env()
-    missing_keys = [f"{r.upper()}_PASSWORD" for r in g2db.LOGIN_ROLES if f"{r.upper()}_PASSWORD" not in env]
-    if missing_keys:
-        die(f"missing .env keys: {missing_keys}")
+    check_passwords(env)
     with g2db.admin_conn(application_name="g2-bootstrap") as c:
         fresh = not (
             c.execute("SELECT 1 FROM pg_database WHERE datname = %s", (g2db.DBNAME,)).fetchone()
@@ -73,6 +78,7 @@ def bootstrap() -> None:
         # Keep any plaintext out of the server log, even if a statement fails.
         c.execute("SET log_statement = 'none'")
         c.execute("SET log_min_error_statement = 'panic'")
+        c.execute("SET log_min_duration_statement = -1")
         for role in g2db.LOGIN_ROLES:
             pw = env[f"{role.upper()}_PASSWORD"]
             verifier = c.pgconn.encrypt_password(pw.encode(), role.encode(), b"scram-sha-256").decode()

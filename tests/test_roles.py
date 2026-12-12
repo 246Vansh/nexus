@@ -107,3 +107,17 @@ def test_no_predefined_role_membership(harness, role):
 def test_admin_conn_gated_without_marker():
     with pytest.raises(RuntimeError):
         g2db.admin_conn()
+
+
+@pytest.fixture(scope="module")
+def _wide_scope_admin_attempt():
+    try:
+        g2db.admin_conn()
+    except RuntimeError as e:
+        return e
+    return None
+
+
+@pytest.mark.privileged_harness
+def test_wide_scope_fixture_cannot_open_admin_conn(_wide_scope_admin_attempt):
+    assert isinstance(_wide_scope_admin_attempt, RuntimeError)
