@@ -33,11 +33,17 @@ def password_for(role: str) -> str:
     return load_env()[f"{role.upper()}_PASSWORD"]
 
 
-def admin_conn(dbname: str = "postgres", autocommit: bool = True) -> psycopg.Connection:
-    """Cluster-admin connection: bootstrap, DB setup/teardown, privileged_harness only."""
+def admin_conn(
+    dbname: str = "postgres", autocommit: bool = True, application_name: str = "g2-harness"
+) -> psycopg.Connection:
+    """Cluster-admin connection: bootstrap, DB setup/teardown, privileged_harness only.
+
+    Under pytest, tests/conftest.py makes this raise unless the test carries privileged_harness.
+    """
     return psycopg.connect(
         host=HOST, port=PORT, dbname=dbname, user="postgres",
         password=load_env()["POSTGRES_PASSWORD"], autocommit=autocommit,
+        application_name=application_name,
     )
 
 
@@ -47,13 +53,16 @@ def runtime_conn(role: str, autocommit: bool = False) -> psycopg.Connection:
     conn = psycopg.connect(
         host=HOST, port=PORT, dbname=DBNAME, user=role,
         password=password_for(role), autocommit=autocommit,
+        application_name="g2-runtime",
     )
     try:
         row = conn.execute(
             "SELECT current_user, r.rolsuper FROM pg_roles r WHERE r.rolname = current_user"
         ).fetchone()
-        assert row is not None and row[0] == role, f"current_user {row} != {role}"
-        assert row[1] is False, f"{role} is superuser"
+        if row is None or row[0] != role:
+            raise RuntimeError(f"runtime_conn: current_user mismatch for {role!r}")
+        if row[1] is not False:
+            raise RuntimeError(f"runtime_conn: {role!r} is superuser")
         conn.rollback()
     except BaseException:
         conn.close()
@@ -65,6 +74,7 @@ def migrator_conn(autocommit: bool = False) -> psycopg.Connection:
     return psycopg.connect(
         host=HOST, port=PORT, dbname=DBNAME, user="nexus_migrator",
         password=password_for("nexus_migrator"), autocommit=autocommit,
+        application_name="g2-migrator",
     )
 
 
@@ -75,17 +85,16 @@ def harness_conn(request) -> psycopg.Connection:
     return admin_conn(DBNAME, autocommit=True)
 
 
-def wait_until_blocked(pid: int, timeout: float = 10.0) -> None:
-    """Harness polls until backend `pid` waits on a heavyweight lock."""
+def wait_until_blocked(harness: psycopg.Connection, pid: int, timeout: float = 10.0) -> None:
+    """Poll (on the caller's harness connection) until backend `pid` waits on a heavyweight lock."""
     deadline = time.monotonic() + timeout
-    with admin_conn(DBNAME) as c:
-        while time.monotonic() < deadline:
-            row = c.execute(
-                "SELECT 1 FROM pg_stat_activity a JOIN pg_locks l ON l.pid = a.pid AND NOT l.granted "
-                "WHERE a.pid = %s AND a.wait_event_type = 'Lock'",
-                (pid,),
-            ).fetchone()
-            if row:
-                return
-            time.sleep(0.05)
+    while time.monotonic() < deadline:
+        row = harness.execute(
+            "SELECT 1 FROM pg_stat_activity a JOIN pg_locks l ON l.pid = a.pid AND NOT l.granted "
+            "WHERE a.pid = %s AND a.wait_event_type = 'Lock'",
+            (pid,),
+        ).fetchone()
+        if row:
+            return
+        time.sleep(0.05)
     raise TimeoutError(f"backend {pid} not blocked on a lock within {timeout}s")

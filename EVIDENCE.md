@@ -52,4 +52,20 @@ Notes:
 - The container-log review for item 4 (superuser sessions carrying only harness statements) needs `docker logs`, which only the user can run; it is performed later from log output the user supplies. Task 1 provides the fixture-level guarantees only: `runtime_conn` allow-list `nexus_app` / `nexus_outbox_relay` / `nexus_mailer` checked before connecting, then `current_user = role` and `NOT rolsuper` after; `harness_conn` fails unless the test carries `privileged_harness`.
 
 ### Phase A status
-Suite collects (29 tests, no import errors): `uv run pytest --collect-only -q`. RED/GREEN results are recorded below in Phase B.
+Suite collects (30 tests, no import errors): `uv run pytest --collect-only -q`. RED/GREEN results are recorded below in Phase B.
+
+### Accepted risks and hardening decisions (fix round 1)
+- F5: the superuser password is in the container environment, readable only by root in WSL (`docker inspect`, `/proc/1/environ`). Accepted. The user must never paste `docker inspect` or `docker compose config` output.
+- F8: optional hardening (`cap_drop`, `read_only`) not applied; `no-new-privileges` is kept.
+- F9: tmpfs pages may be swapped to the WSL2 swap file. Accepted for throw-away random data.
+- Server auth: `--auth-host=scram-sha-256 --auth-local=scram-sha-256` at initdb; `log_line_prefix` records user, database and application_name (`g2-bootstrap`, `g2-migrator`, `g2-harness`, `g2-runtime`) for the superuser-session log review.
+- Password setting: `apply.py` sends only client-side SCRAM verifiers, with `log_statement=none` and `log_min_error_statement=panic` in that session.
+- Superuser connections: `admin_conn` is refused under pytest unless the test carries `privileged_harness` (conftest autouse gate).
+
+### `.env` file ACL (observed with `icacls .env`, no secrets in this output)
+```
+.env BUILTIN\Administrators:(F)
+     NT AUTHORITY\SYSTEM:(F)
+     DESKTOP-TCJGVC1\Admin:(F)
+```
+The file is created 0600 and, on Windows, `gen_env.py` removes inheritance on this one file and grants only the current user, SYSTEM and Administrators, then verifies. Before this, the inherited ACL also granted read to `CodexSandboxUsers`. No other file or folder ACL was touched.

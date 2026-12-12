@@ -3,9 +3,12 @@
   python scripts/apply.py bootstrap   # B0 as cluster admin, then login-role passwords from .env
   python scripts/apply.py migrate     # migrations/*.sql in name order, as nexus_migrator
 
-B0 is split into segments by lines of the form `-- @@ <dbname>`; each segment runs in
-autocommit on that database (CREATE DATABASE cannot run inside a transaction block).
-Passwords are never in SQL files and never printed.
+B0 is split into segments by lines of the form `-- @@ <dbname>`; each segment runs on that
+database in autocommit. A multi-statement string sent as one simple query runs as a single
+implicit transaction, so a segment containing CREATE DATABASE must contain nothing else
+(enforced before anything is executed). Bootstrap refuses a non-fresh cluster and has no
+resume logic: on any error, recreate the disposable container (compose down + up).
+Passwords are never in SQL files and never printed; only SCRAM verifiers are sent.
 """
 import re
 import sys
@@ -27,16 +30,42 @@ def split_segments(text: str) -> list[tuple[str, str]]:
     return [(db, body) for db, body in segs if body.strip()]
 
 
+def check_segments(segs: list[tuple[str, str]]) -> None:
+    for _, body in segs:
+        if re.search(r"\bCREATE\s+DATABASE\b", body, re.I):
+            code = re.sub(r"--[^\n]*", "", body).strip().rstrip(";").strip()
+            if ";" in code:
+                raise SystemExit("a segment containing CREATE DATABASE must contain nothing else")
+
+
 def bootstrap() -> None:
     path = g2db.ROOT / "bootstrap" / "00_cluster.sql"
-    for db, body in split_segments(path.read_text(encoding="utf-8")):
-        with g2db.admin_conn(db) as c:
-            c.execute(body)
+    segs = split_segments(path.read_text(encoding="utf-8"))
+    check_segments(segs)
     env = g2db.load_env()
-    with g2db.admin_conn() as c:
+    with g2db.admin_conn(application_name="g2-bootstrap") as c:
+        fresh = not (
+            c.execute("SELECT 1 FROM pg_database WHERE datname = %s", (g2db.DBNAME,)).fetchone()
+            or c.execute("SELECT 1 FROM pg_roles WHERE rolname LIKE 'nexus\\_%'").fetchone()
+        )
+        if not fresh:
+            raise SystemExit("cluster is not fresh (nexus_g2 or nexus_* roles exist)")
+    for db, body in segs:
+        with g2db.admin_conn(db, application_name="g2-bootstrap") as c:
+            c.execute(body)
+    with g2db.admin_conn(application_name="g2-bootstrap") as c:
+        existing = {r[0] for r in c.execute(
+            "SELECT rolname FROM pg_roles WHERE rolname = ANY(%s)", (list(g2db.LOGIN_ROLES),))}
+        missing = set(g2db.LOGIN_ROLES) - existing
+        if missing:
+            raise SystemExit(f"login roles missing, no password set: {sorted(missing)}")
+        # Keep any plaintext out of the server log, even if a statement fails.
+        c.execute("SET log_statement = 'none'")
+        c.execute("SET log_min_error_statement = 'panic'")
         for role in g2db.LOGIN_ROLES:
             pw = env[f"{role.upper()}_PASSWORD"]
-            c.execute(sql.SQL("ALTER ROLE {} PASSWORD {}").format(sql.Identifier(role), sql.Literal(pw)))
+            verifier = c.pgconn.encrypt_password(pw.encode(), role.encode(), b"scram-sha-256").decode()
+            c.execute(sql.SQL("ALTER ROLE {} PASSWORD {}").format(sql.Identifier(role), sql.Literal(verifier)))
     print("bootstrap applied")
 
 
@@ -53,4 +82,13 @@ if __name__ == "__main__":
     cmds = {"bootstrap": bootstrap, "migrate": migrate}
     if len(sys.argv) != 2 or sys.argv[1] not in cmds:
         sys.exit(__doc__)
-    cmds[sys.argv[1]]()
+    try:
+        cmds[sys.argv[1]]()
+    except SystemExit:
+        raise
+    except Exception as e:  # message only: never echo statements or values
+        msg = getattr(getattr(e, "diag", None), "message_primary", None) or type(e).__name__
+        sys.exit(
+            f"{sys.argv[1]} failed: {msg}\n"
+            "Recreate the disposable container (compose down, then up) and retry."
+        )
