@@ -497,3 +497,13 @@ That is `test_apply_unit.py` 160 (128 + 32 owner-transfer cases), `test_gen_env.
 **Automated review of `a033621` (Medium, parser differential, incomplete fix).** Checked, and not exploitable as described. The scanner replaces comments and quoted constructs with space-padded markers, and then collapses whitespace to single ASCII spaces, so `GRANT`, the privilege list and `ON` always reach the regex with single spaces between them. Unicode whitespace is not whitespace to PostgreSQL, so the server rejects such a statement as a syntax error.
 
 The fail-closed suggestion was taken anyway. A statement containing `GRANT` with no readable `GRANT … ON` list, including a role-membership grant, is now rejected (plan §3.5.2 rule 8). Two new rejected cases cover it. Run: **200 passed** (`test_apply_unit.py` 167, `test_gen_env.py` 6, the no-DB `test_privileges.py` tests 27).
+
+**Independent focused security review of `ddf23fa`** (a fresh Opus reviewer, read-only, no database): **no open High or Medium.**
+
+- **Verified by test run and probes.** It ran `test_apply_unit.py` (167 passed) and about 36 crafted statements through `check_owner_transfers`, with no database. No bypass was found. Role-membership grants are rejected in every form tried: quoted and `U&` names, comments, tabs, newlines, `WITH ADMIN/INHERIT/SET`, `GRANTED BY`, and `CREATE SCHEMA … GRANT`. Object grants are caught by the allow-list.
+- **Static acceptances the server rejects anyway:** `GʀANT` (Unicode small-capital R) is a syntax error in PostgreSQL. `DO` bodies are opaque by design, and the run-time gate SEC-L4 (plan §13) covers them.
+- **No false positives on the M010/M020 forms** in plan §3.2 and §3.3. The error message is a fixed reason with a line number only.
+- **Low, test coverage.** The `quoted-create-odd-spacing` case is caught by the existing allow-list rule, so it does not exercise the new rule. Only `role-membership-grant` does. Suggested addition: `GRANT/**/r\nTO x WITH ADMIN OPTION;`, expecting "without a readable privilege list". Not applied: code changes were out of scope for this round.
+- **Info, existing behaviour:**
+  - `REVOKE GRANT OPTION FOR …` is rejected with a misleading reason. It fails closed, and no migration needs it.
+  - `… WITH GRANT OPTION` on an allow-listed privilege is accepted statically. The oracle detects a grant option at run time. A static rule is optional.
