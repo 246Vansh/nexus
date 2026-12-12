@@ -108,3 +108,102 @@ Run against the fresh container (commit `5af4f73`), `.env` unchanged. The three 
 | ERROR | `tests/test_roles.py::test_no_predefined_role_membership[nexus_mailer]` | database "nexus_g2" does not exist |
 
 Summary: `3 passed, 27 errors in 3.78s`
+
+## 3. B0 applied and GREEN
+
+Bootstrap applied with `uv run python scripts/apply.py bootstrap` (output: `bootstrap applied`; passwords set as client-side SCRAM verifiers, nothing logged). Then `uv run pytest -v -rA` on the full suite (role tests, server-config tests, and the database-free unit tests for gen_env and apply.py):
+
+| Outcome | Test | Reason |
+|---|---|---|
+| PASSED | `tests/test_apply_unit.py::test_create_database_with_other_statement_refused[CREATE/**/DATABASE` |  |
+| PASSED | `tests/test_apply_unit.py::test_create_database_with_other_statement_refused[create` |  |
+| PASSED | `tests/test_apply_unit.py::test_create_database_with_other_statement_refused[CREATE` |  |
+| PASSED | `tests/test_apply_unit.py::test_lone_create_database_accepted[CREATE` |  |
+| PASSED | `tests/test_apply_unit.py::test_lone_create_database_accepted[--` |  |
+| PASSED | `tests/test_apply_unit.py::test_lone_create_database_accepted[/*` |  |
+| PASSED | `tests/test_apply_unit.py::test_other_multistatement_segments_allowed` |  |
+| PASSED | `tests/test_gen_env.py::test_acl_accepts_exact_principals` |  |
+| PASSED | `tests/test_gen_env.py::test_acl_rejects_lookalikes[DESKTOP-X/Administrator]` |  |
+| PASSED | `tests/test_gen_env.py::test_acl_rejects_lookalikes[DESKTOP-X/AdminHelper]` |  |
+| PASSED | `tests/test_gen_env.py::test_acl_rejects_lookalikes[OTHERDOM/Admin]` |  |
+| PASSED | `tests/test_gen_env.py::test_force_never_writes_unverified_and_keeps_target` |  |
+| PASSED | `tests/test_gen_env.py::test_secure_write_replaces_and_leaves_no_temp` |  |
+| PASSED | `tests/test_roles.py::test_server_version` |  |
+| PASSED | `tests/test_roles.py::test_login_roles_not_privileged` |  |
+| PASSED | `tests/test_roles.py::test_owner_roles_nologin_noinherit` |  |
+| PASSED | `tests/test_roles.py::test_memberships_exact` |  |
+| PASSED | `tests/test_roles.py::test_no_runtime_role_reaches_owner[nexus_invitation_lookup-nexus_app]` |  |
+| PASSED | `tests/test_roles.py::test_no_runtime_role_reaches_owner[nexus_invitation_lookup-nexus_outbox_relay]` |  |
+| PASSED | `tests/test_roles.py::test_no_runtime_role_reaches_owner[nexus_invitation_lookup-nexus_mailer]` |  |
+| PASSED | `tests/test_roles.py::test_no_runtime_role_reaches_owner[nexus_mail_prepare_owner-nexus_app]` |  |
+| PASSED | `tests/test_roles.py::test_no_runtime_role_reaches_owner[nexus_mail_prepare_owner-nexus_outbox_relay]` |  |
+| PASSED | `tests/test_roles.py::test_no_runtime_role_reaches_owner[nexus_mail_prepare_owner-nexus_mailer]` |  |
+| PASSED | `tests/test_roles.py::test_no_runtime_role_reaches_owner[nexus_mail_token_owner-nexus_app]` |  |
+| PASSED | `tests/test_roles.py::test_no_runtime_role_reaches_owner[nexus_mail_token_owner-nexus_outbox_relay]` |  |
+| PASSED | `tests/test_roles.py::test_no_runtime_role_reaches_owner[nexus_mail_token_owner-nexus_mailer]` |  |
+| PASSED | `tests/test_roles.py::test_no_runtime_role_reaches_owner[nexus_mail_complete_owner-nexus_app]` |  |
+| PASSED | `tests/test_roles.py::test_no_runtime_role_reaches_owner[nexus_mail_complete_owner-nexus_outbox_relay]` |  |
+| PASSED | `tests/test_roles.py::test_no_runtime_role_reaches_owner[nexus_mail_complete_owner-nexus_mailer]` |  |
+| PASSED | `tests/test_roles.py::test_no_runtime_role_reaches_owner[nexus_token_consume_owner-nexus_app]` |  |
+| PASSED | `tests/test_roles.py::test_no_runtime_role_reaches_owner[nexus_token_consume_owner-nexus_outbox_relay]` |  |
+| PASSED | `tests/test_roles.py::test_no_runtime_role_reaches_owner[nexus_token_consume_owner-nexus_mailer]` |  |
+| PASSED | `tests/test_roles.py::test_runtime_settings[nexus_app]` |  |
+| PASSED | `tests/test_roles.py::test_runtime_settings[nexus_outbox_relay]` |  |
+| PASSED | `tests/test_roles.py::test_runtime_settings[nexus_mailer]` |  |
+| PASSED | `tests/test_roles.py::test_runtime_settings[nexus_migrator]` |  |
+| PASSED | `tests/test_roles.py::test_runtime_fixture_refuses_superuser` |  |
+| PASSED | `tests/test_roles.py::test_harness_conn_requires_marker` |  |
+| PASSED | `tests/test_roles.py::test_harness_conn_with_marker_is_allowed` |  |
+| PASSED | `tests/test_roles.py::test_no_predefined_role_membership[nexus_app]` |  |
+| PASSED | `tests/test_roles.py::test_no_predefined_role_membership[nexus_outbox_relay]` |  |
+| PASSED | `tests/test_roles.py::test_no_predefined_role_membership[nexus_mailer]` |  |
+| PASSED | `tests/test_roles.py::test_admin_conn_gated_without_marker` |  |
+| PASSED | `tests/test_server_config.py::test_server_settings[password_encryption-scram-sha-256]` |  |
+| PASSED | `tests/test_server_config.py::test_server_settings[log_connections-receipt,authentication,authorization]` |  |
+| PASSED | `tests/test_server_config.py::test_server_settings[log_disconnections-on]` |  |
+| PASSED | `tests/test_server_config.py::test_server_settings[log_line_prefix-%m` |  |
+| PASSED | `tests/test_server_config.py::test_hba_only_scram` |  |
+| PASSED | `tests/test_server_config.py::test_login_role_password_is_scram[nexus_app]` |  |
+| PASSED | `tests/test_server_config.py::test_login_role_password_is_scram[nexus_outbox_relay]` |  |
+| PASSED | `tests/test_server_config.py::test_login_role_password_is_scram[nexus_mailer]` |  |
+| PASSED | `tests/test_server_config.py::test_login_role_password_is_scram[nexus_migrator]` |  |
+| PASSED | `tests/test_server_config.py::test_no_role_connects_to_other_databases[postgres-nexus_app]` |  |
+| PASSED | `tests/test_server_config.py::test_no_role_connects_to_other_databases[postgres-nexus_outbox_relay]` |  |
+| PASSED | `tests/test_server_config.py::test_no_role_connects_to_other_databases[postgres-nexus_mailer]` |  |
+| PASSED | `tests/test_server_config.py::test_no_role_connects_to_other_databases[postgres-nexus_migrator]` |  |
+| PASSED | `tests/test_server_config.py::test_no_role_connects_to_other_databases[postgres-nexus_invitation_lookup]` |  |
+| PASSED | `tests/test_server_config.py::test_no_role_connects_to_other_databases[postgres-nexus_mail_prepare_owner]` |  |
+| PASSED | `tests/test_server_config.py::test_no_role_connects_to_other_databases[postgres-nexus_mail_token_owner]` |  |
+| PASSED | `tests/test_server_config.py::test_no_role_connects_to_other_databases[postgres-nexus_mail_complete_owner]` |  |
+| PASSED | `tests/test_server_config.py::test_no_role_connects_to_other_databases[postgres-nexus_token_consume_owner]` |  |
+| PASSED | `tests/test_server_config.py::test_no_role_connects_to_other_databases[template1-nexus_app]` |  |
+| PASSED | `tests/test_server_config.py::test_no_role_connects_to_other_databases[template1-nexus_outbox_relay]` |  |
+| PASSED | `tests/test_server_config.py::test_no_role_connects_to_other_databases[template1-nexus_mailer]` |  |
+| PASSED | `tests/test_server_config.py::test_no_role_connects_to_other_databases[template1-nexus_migrator]` |  |
+| PASSED | `tests/test_server_config.py::test_no_role_connects_to_other_databases[template1-nexus_invitation_lookup]` |  |
+| PASSED | `tests/test_server_config.py::test_no_role_connects_to_other_databases[template1-nexus_mail_prepare_owner]` |  |
+| PASSED | `tests/test_server_config.py::test_no_role_connects_to_other_databases[template1-nexus_mail_token_owner]` |  |
+| PASSED | `tests/test_server_config.py::test_no_role_connects_to_other_databases[template1-nexus_mail_complete_owner]` |  |
+| PASSED | `tests/test_server_config.py::test_no_role_connects_to_other_databases[template1-nexus_token_consume_owner]` |  |
+| PASSED | `tests/test_server_config.py::test_nexus_g2_database_privileges[nexus_app]` |  |
+| PASSED | `tests/test_server_config.py::test_nexus_g2_database_privileges[nexus_outbox_relay]` |  |
+| PASSED | `tests/test_server_config.py::test_nexus_g2_database_privileges[nexus_mailer]` |  |
+| PASSED | `tests/test_server_config.py::test_nexus_g2_database_privileges[nexus_migrator]` |  |
+| PASSED | `tests/test_server_config.py::test_nexus_g2_database_privileges[nexus_invitation_lookup]` |  |
+| PASSED | `tests/test_server_config.py::test_nexus_g2_database_privileges[nexus_mail_prepare_owner]` |  |
+| PASSED | `tests/test_server_config.py::test_nexus_g2_database_privileges[nexus_mail_token_owner]` |  |
+| PASSED | `tests/test_server_config.py::test_nexus_g2_database_privileges[nexus_mail_complete_owner]` |  |
+| PASSED | `tests/test_server_config.py::test_nexus_g2_database_privileges[nexus_token_consume_owner]` |  |
+| PASSED | `tests/test_server_config.py::test_public_has_nothing_on_database_or_public_schema` |  |
+| PASSED | `tests/test_server_config.py::test_no_role_has_create_or_usage_on_public_schema[nexus_app]` |  |
+| PASSED | `tests/test_server_config.py::test_no_role_has_create_or_usage_on_public_schema[nexus_outbox_relay]` |  |
+| PASSED | `tests/test_server_config.py::test_no_role_has_create_or_usage_on_public_schema[nexus_mailer]` |  |
+| PASSED | `tests/test_server_config.py::test_no_role_has_create_or_usage_on_public_schema[nexus_migrator]` |  |
+| PASSED | `tests/test_server_config.py::test_no_role_has_create_or_usage_on_public_schema[nexus_invitation_lookup]` |  |
+| PASSED | `tests/test_server_config.py::test_no_role_has_create_or_usage_on_public_schema[nexus_mail_prepare_owner]` |  |
+| PASSED | `tests/test_server_config.py::test_no_role_has_create_or_usage_on_public_schema[nexus_mail_token_owner]` |  |
+| PASSED | `tests/test_server_config.py::test_no_role_has_create_or_usage_on_public_schema[nexus_mail_complete_owner]` |  |
+| PASSED | `tests/test_server_config.py::test_no_role_has_create_or_usage_on_public_schema[nexus_token_consume_owner]` |  |
+| PASSED | `tests/test_server_config.py::test_application_names` |  |
+
+Summary: `90 passed in 3.02s`
