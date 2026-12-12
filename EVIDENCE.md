@@ -644,3 +644,43 @@ nothing to apply
 ```
 
 A read-only check followed: the ledger rows are `010_schema` and `020_tables`, both with `applied_by = nexus_migrator`, and each stored checksum equals `file_checksum` of the committed file. The database is at stage M020. GREEN (Step 9) has not been run.
+
+### 8.3 Step 9: GREEN (stage M020)
+
+**Command.** The complete suite ran with nothing deselected (plan §5 row G, §5.1):
+
+```
+uv run pytest -q -W error -rA -p no:cacheprovider
+433 passed in 34.65s
+```
+
+- **Passed:** 433. **Failed:** 0. **Errors:** 0. **Skipped:** 0. **xfail:** 0. **Warnings:** 0. With `-W error`, any warning would have failed the run.
+- **Plan count:** 96 Task 1 tests + 337 new tests = 433.
+
+**Tests that failed at B0 now pass.** These include:
+
+- the three deferred `m020_stage` tests: `test_changed_checksum_rejected`, `test_out_of_order_rejected`, `test_carried_over_session_state_cannot_split_a_migration`;
+- all 27 expected B0 failures from §5.1, among them:
+  - `test_ledger_rows_match_files` and `test_applied_migration_missing_rejected`;
+  - the 12 `test_default_acl_revokes_public` cases;
+  - `test_new_function_gets_no_public_execute` and `test_new_type_gets_no_public_usage`;
+  - D6 `test_definer_composite_return_callable_without_type_usage`;
+  - `test_every_table_classified` and `test_spec_columns_match_catalog`.
+
+**Migration checksums.** `file_checksum` was computed before and after the run. Both values were identical, and each matches the stored ledger checksum:
+
+- `010_schema`: `a3e5c1b9e0bd8d7ea7040867bbd4cb85fa6fd251344764281cfb61e4e35a304e`
+- `020_tables`: `0bced9e5bc93204ee96faa67ce7518230b8e61d292dc81c92e3e790c802af57a`
+
+The `m020_stage` guard checked this itself, before and after each deferred test.
+
+**Database state afterwards.** This was a read-only check as `nexus_migrator`:
+
+- **ledger:** `010_schema` and `020_tables`, both with `applied_by = nexus_migrator`, checksums equal to the files;
+- **tables in `nexus`:** exactly the 9 tables, all with 0 rows;
+- **objects:** 0 functions, 0 standalone types, 0 `zz*` relations, 0 `zz*` roles;
+- **default ACLs:** 12 `pg_default_acl` rows;
+- **schema `CREATE`:** held by no non-owner on `nexus` or `nexus_meta`;
+- **oracle:** `privspec.diff(expected_acl(spec, 'M020'), actual_acl)` is empty both ways.
+
+The tests left no residue, and the database is at stage M020. M010 and M020 were not modified, and Step 10 has not been started.
