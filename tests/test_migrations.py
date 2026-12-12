@@ -110,9 +110,9 @@ def test_out_of_order_rejected(migrator, tmp_path):
 
 
 @pytest.mark.parametrize("name, body, reason", [
-    ("999_fail.sql", "CREATE TABLE nexus.zz_fail (id uuid);\nSELECT 1/0;\n", "division by zero"),
+    ("999_fail.sql", "CREATE TABLE nexus.zz_fail (id uuid);\nSELECT 1/0;\n", "SQLSTATE 22012"),  # division by zero
     ("999_do_commit.sql", "CREATE TABLE nexus.zz_fail (id uuid);\nDO $$ BEGIN COMMIT; END $$;\n",
-     "invalid transaction termination"),
+     "SQLSTATE 2D000"),  # invalid transaction termination
 ])
 def test_failed_migration_leaves_no_trace(migrator, tmp_path, name, body, reason):
     before = _state(migrator)
@@ -198,3 +198,59 @@ def test_runtime_roles_cannot_reach_ledger(migrator, runtime, role):
         conn.execute("SELECT 1 FROM nexus_meta.schema_migrations")
     assert e.value.sqlstate == "42501"
     conn.rollback()
+
+
+# ---------------------------------------------------------------- fix round 1, finding M1
+
+# The scanner (standard_conforming_strings = on) sees ONE statement here: 'a\' closes the first
+# string, '; COMMIT; SELECT ' is the second, and "-- \' ' --" is a line comment. With
+# standard_conforming_strings = off the server would instead see SELECT 'a'' ', a top-level
+# COMMIT, then SELECT '-- '' ', committing zz_exploit with no ledger row. migrate pins the
+# setting per transaction (SET LOCAL), so the server lexes it like the scanner: one statement,
+# which is a syntax error (adjacent literals on one line), and the whole file rolls back.
+EXPLOIT = "CREATE TABLE nexus.zz_exploit (id uuid);\nSELECT 'a\\' '; COMMIT; SELECT '-- \\' ' --\n;\n"
+
+
+def _cleanup_exploit(conn, ledger_ids):
+    """Restore the shared database: the SET-only first file has no objects, just a ledger row."""
+    conn.execute("DROP TABLE IF EXISTS nexus.zz_exploit")
+    conn.execute("DELETE FROM nexus_meta.schema_migrations WHERE migration_id = ANY(%s)", (list(ledger_ids),))
+    conn.commit()
+
+
+def test_carried_over_session_state_cannot_split_a_migration(migrator, tmp_path):
+    before = _state(migrator)
+    apply.check_no_transaction_control(EXPLOIT)  # the scanner accepts it (one statement)
+    assert len(apply.scan_statements(EXPLOIT)) == 2  # CREATE TABLE, then the single SELECT
+    d = _copy(tmp_path)
+    (d / "900_scs_off.sql").write_text("SET standard_conforming_strings = off;\n", encoding="utf-8", newline="\n")
+    (d / "901_exploit.sql").write_text(EXPLOIT, encoding="utf-8", newline="\n")
+    try:
+        with pytest.raises(apply.MigrationError) as e:
+            apply.migrate(d)
+        assert "901_exploit" in str(e.value) and "SQLSTATE 42601" in str(e.value)
+        assert not _exists(migrator, "nexus.zz_exploit")  # no COMMIT effect
+        ids = [r[0] for r in _ledger(migrator)]
+        assert "901_exploit" not in ids
+        # the first file was either rolled back or recorded atomically with its (session-only) effect
+        assert ids in (["010_schema", "020_tables"], ["010_schema", "020_tables", "900_scs_off"])
+    finally:
+        _cleanup_exploit(migrator, ["900_scs_off"])
+    assert _state(migrator) == before
+
+
+def test_pgoptions_session_state_cannot_split_a_migration(migrator, tmp_path, monkeypatch):
+    before = _state(migrator)
+    d = _copy(tmp_path)
+    (d / "900_exploit.sql").write_text(EXPLOIT, encoding="utf-8", newline="\n")
+    monkeypatch.setenv("PGOPTIONS", "-c standard_conforming_strings=off -c search_path=nexus,pg_catalog")
+    try:
+        with pytest.raises(apply.MigrationError) as e:
+            apply.migrate(d)
+        assert "900_exploit" in str(e.value) and "SQLSTATE 42601" in str(e.value)
+        assert not _exists(migrator, "nexus.zz_exploit")
+        assert "900_exploit" not in [r[0] for r in _ledger(migrator)]
+    finally:
+        monkeypatch.delenv("PGOPTIONS")
+        _cleanup_exploit(migrator, [])
+    assert _state(migrator) == before

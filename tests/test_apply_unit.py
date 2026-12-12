@@ -59,6 +59,8 @@ def test_missing_password_key_refused():
 # ================================================================ Task 2: ledger, scanner, migrate (no DB)
 
 import hashlib  # noqa: E402
+import re  # noqa: E402
+from types import SimpleNamespace  # noqa: E402
 
 import psycopg  # noqa: E402
 
@@ -234,12 +236,15 @@ class FakeConn:
     """Records every statement per transaction; answers migrate's queries from in-memory state."""
 
     def __init__(self, *, user="nexus_migrator", superuser=False, ledger=None, regclass="nexus_meta.schema_migrations",
-                 ledger_reads=None, xact_ids=None, fail_on=None, lock_error_on=None):
+                 ledger_reads=None, xact_ids=None, fail_on=None, lock_error_on=None, session_ok=None,
+                 error_cls=psycopg.errors.DivisionByZero):
         self.user, self.superuser, self.regclass = user, superuser, regclass
         self.ledger = dict(ledger or {})
         self.ledger_reads = list(ledger_reads) if ledger_reads is not None else None
         self.xact_ids = list(xact_ids) if xact_ids is not None else None
         self.fail_on, self.lock_error_on = fail_on, lock_error_on
+        self.session_ok = list(session_ok) if session_ok is not None else None
+        self.error_cls = error_cls
         self.txs = [[]]
         self.calls = []
         self.pending_inserts = {}
@@ -272,6 +277,10 @@ class FakeConn:
         q = str(query)
         self.txs[-1].append((q, params))
         self.calls.append("execute")
+        if q.startswith("SET LOCAL "):
+            return FakeCursor([])
+        if "current_setting('standard_conforming_strings')" in q:
+            return FakeCursor([(self.session_ok.pop(0) if self.session_ok else True,)])
         if IDENTITY in q and "rolsuper" in q:
             return FakeCursor([(self.user, self.superuser)])
         if "set_config" in q:
@@ -295,7 +304,7 @@ class FakeConn:
             return FakeCursor(sorted(state.items()))
         self.files_executed.append(q)
         if self.fail_on and self.fail_on in q:
-            raise psycopg.errors.DivisionByZero()
+            raise self.error_cls()
         return FakeCursor([])
 
 
@@ -327,6 +336,10 @@ def fake(monkeypatch):
 
 
 def _kind(stmt):
+    if stmt.startswith("SET LOCAL "):
+        return "pin"
+    if "current_setting('standard_conforming_strings')" in stmt:
+        return "session_check"
     if IDENTITY in stmt and "rolsuper" in stmt:
         return "identity"
     for marker, kind in (("set_config", "set_config"), ("pg_advisory_xact_lock", "advisory"),
@@ -361,7 +374,9 @@ def test_advisory_lock_is_first_in_every_transaction(tmp_path, fake, capsys):
         assert kinds[:a] == (["identity", "set_config"] if i == 0 else ["set_config"]), kinds
         assert tx[a][1] == apply.MIGRATE_LOCK_KEY
         assert tx[a - 1][1] == (apply.MIGRATE_LOCK_TIMEOUT,)
-        assert all(k not in ("regclass", "lock_table", "read", "file", "insert") for k in kinds[:a])
+        # then the session pin and its check, and only then the ledger (M1)
+        assert kinds[a + 1:a + 5] == ["pin", "pin", "session_check", "regclass"], kinds
+        assert all(k not in ("regclass", "lock_table", "read", "file", "insert") for k in kinds[:a + 4])
     for s in conn.statements:
         assert "pg_advisory_lock" not in s and "pg_advisory_unlock" not in s
         if "set_config" in s:
@@ -389,7 +404,7 @@ def test_missing_ledger_rejected_after_lock(tmp_path, fake):
     with pytest.raises(MigrationError, match=r"ledger missing \(run bootstrap\)"):
         apply.migrate(_dir(tmp_path, TWO))
     kinds = [_kind(s) for s in conn.statements]
-    assert kinds == ["identity", "set_config", "advisory", "regclass"]
+    assert kinds == ["identity", "set_config", "advisory", "pin", "pin", "session_check", "regclass"]
     assert conn.files_executed == [] and conn.ledger == {}
     assert conn.calls[-1] == "rollback"
 
@@ -414,7 +429,7 @@ def test_failure_rolls_back_file_and_ledger(tmp_path, fake, capsys):
                         "040_d.sql": "SELECT 4;\n"})
     with pytest.raises(MigrationError) as e:
         apply.migrate(d)
-    assert "030_c" in str(e.value)
+    assert "030_c" in str(e.value) and "SQLSTATE 22012" in str(e.value)
     assert conn.calls[-1] == "rollback"
     assert set(conn.ledger) == {"010_a", "020_b"}
     assert not any("SELECT 4" in s for s in conn.files_executed)
@@ -438,3 +453,77 @@ def test_migrate_refuses_wrong_identity(tmp_path, fake, user, superuser):
         apply.migrate(_dir(tmp_path, TWO))
     assert [_kind(s) for s in conn.statements] == ["identity"]
     assert conn.files_executed == []
+
+
+# ---------------------------------------------------------------- fix round 1: M1 (session state) and R-L2
+
+def test_session_state_pinned_and_checked_in_every_transaction(tmp_path, fake):
+    conn = fake()
+    apply.migrate(_dir(tmp_path, TWO))
+    txs = [tx for tx in conn.txs if tx]
+    assert len(txs) == 3
+    for tx in txs:
+        stmts = [q for q, _ in tx]
+        kinds = [_kind(q) for q in stmts]
+        a = kinds.index("pin")
+        assert kinds[a - 2:a] == ["set_config", "advisory"]
+        assert stmts[a:a + 2] == ["SET LOCAL standard_conforming_strings = on",
+                                  "SET LOCAL search_path = pg_catalog, pg_temp"]
+        assert kinds[a + 2] == "session_check"
+        check = stmts[a + 2]
+        assert "current_user OPERATOR(pg_catalog.=) 'nexus_migrator'" in check
+        assert "pg_catalog.current_setting('search_path') OPERATOR(pg_catalog.=) 'pg_catalog, pg_temp'" in check
+        if "file" in kinds:
+            assert kinds.index("file") > a + 2
+
+
+@pytest.mark.parametrize("session_ok, txs_before_failure", [([False], 0), ([True, False], 1)],
+                         ids=["pre-flight", "per-file"])
+def test_wrong_session_state_rejected_before_execution(tmp_path, fake, session_ok, txs_before_failure):
+    conn = fake(session_ok=session_ok)
+    with pytest.raises(MigrationError) as e:
+        apply.migrate(_dir(tmp_path, TWO))
+    assert "session state check failed" in str(e.value)
+    assert conn.files_executed == []
+    assert conn.ledger == {}
+    assert conn.calls[-1] == "rollback"
+    failing = [tx for tx in conn.txs if tx][-1]
+    assert [_kind(q) for q, _ in failing][-1] == "session_check"  # nothing after the failed check
+
+
+def test_catalog_calls_are_schema_qualified(tmp_path, fake):
+    conn = fake()
+    apply.migrate(_dir(tmp_path, TWO))
+    names = ("set_config", "pg_advisory_xact_lock", "to_regclass", "pg_current_xact_id", "current_setting",
+             "pg_roles")
+    checked = 0
+    for q in conn.statements:
+        if _kind(q) == "file":
+            continue
+        for name in names:
+            for m in re.finditer(name, q):
+                checked += 1
+                assert q[:m.start()].endswith("pg_catalog."), (name, q)
+        assert " = " not in q.replace("SET LOCAL standard_conforming_strings = on", "").replace(
+            "SET LOCAL search_path = pg_catalog, pg_temp", ""), q  # operators qualified too
+    assert checked >= 10
+
+
+class _LeakyError(psycopg.errors.SyntaxError):
+    """A server error whose message_primary echoes SQL text (ruling R-L2)."""
+
+    @property
+    def diag(self):
+        return SimpleNamespace(message_primary='syntax error at or near "zz_secret_col"')
+
+
+def test_error_output_is_sqlstate_and_fixed_reason_only(tmp_path, fake, capsys):
+    fake(fail_on="zz_trigger", error_cls=_LeakyError)
+    d = _dir(tmp_path, {"010_a.sql": "SELECT zz_trigger;\n"})
+    with pytest.raises(MigrationError) as e:
+        apply.migrate(d)
+    msg = str(e.value)
+    assert msg == "010_a: migration failed, database error (SQLSTATE 42601)"
+    out = capsys.readouterr()
+    for text in (msg, out.out, out.err):
+        assert "zz_secret_col" not in text and "syntax error" not in text and "zz_trigger" not in text

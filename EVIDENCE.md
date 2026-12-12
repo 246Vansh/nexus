@@ -403,3 +403,49 @@ The canonical material (`privspec.final_lock_material`) is UTF-8 text with LF li
 3. The SHA-256 hex digest of that text is the lock.
 
 Checked without a database: removing one column from a final grant changes the digest. Changing only a `since` does not, because the lock covers the final state; per-stage expectations are covered by `test_stages_monotonic` and `test_final_stage_is_complete_matrix`.
+
+### 8.1.3 Fix round 1: security finding M1 and ruling R-L2 (no database)
+
+**M1, session state carried between migration transactions.**
+
+Every migrate transaction now runs in this order:
+
+1. `pg_catalog.set_config('lock_timeout', …, true)`;
+2. `pg_catalog.pg_advisory_xact_lock(…)`;
+3. `SET LOCAL standard_conforming_strings = on` and `SET LOCAL search_path = pg_catalog, pg_temp`;
+4. one check query: `current_user` = `nexus_migrator`, `standard_conforming_strings` = `on`, `search_path` = `pg_catalog, pg_temp`;
+5. then the ledger, and in a per-file transaction, the file.
+
+If the check fails, migrate raises `MigrationError("session state check failed …")`. The reason is fixed and carries no values, the transaction rolls back, and nothing executes. The pre-flight transaction applies the same pin and check.
+
+Every catalog function, relation and operator that `apply.py` uses is schema-qualified (`pg_catalog.*`, `OPERATOR(pg_catalog.=)`, `::pg_catalog.text`). This covers the identity query too.
+
+The server lexes the whole file before it executes any of it. So a `SET` left by an earlier migration, by `PGOPTIONS`, or by a role setting can no longer change how the file is lexed, and cannot shadow the lock or the transaction-ID backstop.
+
+**R-L2, error output.** Database errors are now reported as the migration ID, the SQLSTATE and a fixed reason, for example `030_x: migration failed, database error (SQLSTATE 22012)` or `lock timeout (SQLSTATE 55P03)`. `diag.message_primary` is no longer used, because it can echo SQL fragments or values.
+
+**Constraint for Step 8 and every later migration.** Files run with `search_path = pg_catalog, pg_temp`, so M010, M020 and all later migrations must schema-qualify every object they create or reference (`nexus.<table>`, `nexus_meta.<table>`, `nexus.<type>`). An unqualified `CREATE TABLE` would target `pg_catalog` and fail. A file may still `SET` within its own transaction. The next transaction re-pins the session.
+
+**Tests:**
+
+- Unit tests, with the fake connection:
+  - `test_session_state_pinned_and_checked_in_every_transaction`;
+  - `test_wrong_session_state_rejected_before_execution` (pre-flight and per-file);
+  - `test_catalog_calls_are_schema_qualified`;
+  - `test_error_output_is_sqlstate_and_fixed_reason_only` (a fake error whose `message_primary` contains SQL text is never printed);
+  - `test_advisory_lock_is_first_in_every_transaction` and `test_missing_ledger_rejected_after_lock`, updated for the pin-then-check order.
+- Integration tests in `test_migrations.py`, written now; they first run at GREEN:
+  - `test_carried_over_session_state_cannot_split_a_migration`: the reviewer's two-file exploit, `900_scs_off` then `901_exploit`;
+  - `test_pgoptions_session_state_cannot_split_a_migration`: the same file under `PGOPTIONS` `standard_conforming_strings=off` and `search_path=nexus,pg_catalog`.
+
+  Both expect SQLSTATE 42601 for the exploit file, no `nexus.zz_exploit`, and no ledger row for it. Cleanup removes the session-only `900_scs_off` ledger row, so the database ends as it began.
+- `test_failed_migration_leaves_no_trace` now expects SQLSTATE `22012` and `2D000`, not the message text.
+
+Command and output:
+
+```
+uv run pytest -q -W error tests/test_apply_unit.py <the 8 no-DB test_privileges.py functions, as in s8.1.1>
+145 passed in 1.82s
+```
+
+That is `test_apply_unit.py` 128 (123 + 5 new) and `test_privileges.py` no-DB 17. `tests/test_gen_env.py`: 6 passed. Full collection: 376 tests.

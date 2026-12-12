@@ -302,23 +302,47 @@ def plan_pending(files: list[Path], applied: dict[str, bytes], *,
     return pending
 
 
-_IDENTITY_SQL = "SELECT current_user, rolsuper FROM pg_roles WHERE rolname = current_user"
+# Every catalog function, relation and operator that migrate uses is schema-qualified, so session
+# state left by an earlier migration (a carried-over search_path) cannot shadow it.
+_IDENTITY_SQL = ("SELECT current_user, r.rolsuper FROM pg_catalog.pg_roles r "
+                 "WHERE r.rolname OPERATOR(pg_catalog.=) current_user")
+_PINNED_SEARCH_PATH = "pg_catalog, pg_temp"
+_SESSION_CHECK_SQL = (
+    "SELECT current_user OPERATOR(pg_catalog.=) 'nexus_migrator' "
+    "AND pg_catalog.current_setting('standard_conforming_strings') OPERATOR(pg_catalog.=) 'on' "
+    f"AND pg_catalog.current_setting('search_path') OPERATOR(pg_catalog.=) '{_PINNED_SEARCH_PATH}'")
 
 
 def _db_reason(e: psycopg.Error) -> str:
+    """Fixed reason plus SQLSTATE only: message_primary can echo SQL fragments or values (ruling R-L2)."""
     if e.sqlstate == "55P03":
-        return "lock timeout"
-    return e.diag.message_primary or type(e).__name__
+        return "lock timeout (SQLSTATE 55P03)"
+    return f"database error (SQLSTATE {e.sqlstate or 'none'})"
 
 
 def _take_lock(conn) -> None:
     """First statements of every migrate transaction (FC-1): own lock bound, then the advisory key."""
-    conn.execute("SELECT set_config('lock_timeout', %s, true)", (MIGRATE_LOCK_TIMEOUT,))
-    conn.execute("SELECT pg_advisory_xact_lock(%s, %s)", MIGRATE_LOCK_KEY)
+    conn.execute("SELECT pg_catalog.set_config('lock_timeout', %s, true)", (MIGRATE_LOCK_TIMEOUT,))
+    conn.execute("SELECT pg_catalog.pg_advisory_xact_lock(%s, %s)", MIGRATE_LOCK_KEY)
+
+
+def _pin_session(conn) -> None:
+    """Pin, then verify, the session state the static scanner assumes (finding M1).
+
+    The server lexes a whole simple-query string with the session's standard_conforming_strings
+    before running any of it, and one connection serves every file, so a plain SET committed by an
+    earlier migration (or PGOPTIONS, or a role setting) would otherwise carry over. SET LOCAL lasts
+    only for this transaction. Fails closed with a fixed reason and no values.
+    """
+    conn.execute("SET LOCAL standard_conforming_strings = on")
+    conn.execute(f"SET LOCAL search_path = {_PINNED_SEARCH_PATH}")
+    (ok,) = conn.execute(_SESSION_CHECK_SQL).fetchone()
+    if ok is not True:
+        raise MigrationError("session state check failed (identity, standard_conforming_strings or search_path)")
 
 
 def _read_ledger(conn) -> dict[str, bytes]:
-    (reg,) = conn.execute("SELECT to_regclass('nexus_meta.schema_migrations')").fetchone()
+    (reg,) = conn.execute("SELECT pg_catalog.to_regclass('nexus_meta.schema_migrations')").fetchone()
     if reg is None:
         raise MigrationError("ledger missing (run bootstrap)")
     conn.execute("LOCK TABLE nexus_meta.schema_migrations IN ACCESS EXCLUSIVE MODE")
@@ -346,6 +370,7 @@ def _migrate(conn, mdir: Path) -> None:
     try:
         # 3. Pre-flight transaction.
         _take_lock(conn)
+        _pin_session(conn)
         plan = plan_pending(files, _read_ledger(conn), checksums=checksums)
         conn.commit()
         if not plan:
@@ -355,6 +380,7 @@ def _migrate(conn, mdir: Path) -> None:
         for idx, f in enumerate(plan):
             mid = f.stem
             _take_lock(conn)
+            _pin_session(conn)
             fresh = _read_ledger(conn)
             try:
                 again = plan_pending(files, fresh, checksums=checksums)
@@ -362,12 +388,12 @@ def _migrate(conn, mdir: Path) -> None:
                 raise MigrationError("ledger changed concurrently") from None
             if again != plan[idx:]:
                 raise MigrationError("ledger changed concurrently")
-            (xid,) = conn.execute("SELECT pg_current_xact_id()::text").fetchone()
+            (xid,) = conn.execute("SELECT pg_catalog.pg_current_xact_id()::pg_catalog.text").fetchone()
             try:
                 conn.execute(texts[mid])
             except psycopg.Error as e:
-                raise MigrationError(f"{mid}: {_db_reason(e)}") from None
-            (xid_after,) = conn.execute("SELECT pg_current_xact_id()::text").fetchone()
+                raise MigrationError(f"{mid}: migration failed, {_db_reason(e)}") from None
+            (xid_after,) = conn.execute("SELECT pg_catalog.pg_current_xact_id()::pg_catalog.text").fetchone()
             if xid_after != xid:
                 raise MigrationError(f"{mid}: transaction ended inside migration")
             conn.execute(
