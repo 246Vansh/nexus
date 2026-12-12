@@ -206,7 +206,7 @@ Bootstrap applied with `uv run python scripts/apply.py bootstrap` (output: `boot
 | PASSED | `tests/test_server_config.py::test_no_role_has_create_or_usage_on_public_schema[nexus_token_consume_owner]` |  |
 | PASSED | `tests/test_server_config.py::test_application_names` |  |
 
-Summary: `90 passed in 3.02s`
+Summary: `90 passed in 3.02s` (at commit `00cb062`). Superseded by the final run in §5: 96 passed at `9574543`.
 
 ## 4. Accepted residuals (security review, Phase B)
 - L3: temp-file pre-hardening handle race. It requires a local attacker, as another principal, to win a race on a random temp name; the ACL is verified before any secret is written.
@@ -217,3 +217,87 @@ Summary: `90 passed in 3.02s`
 - Role settings are user-overridable defaults, not a privilege boundary.
 - Login roles can change their own password (PostgreSQL cannot revoke this).
 - `.gitignore` ignores `.env*` (except `.env.example`), covering any `.env.tmp-<hex>` file left by a hard-killed gen_env.
+
+## 5. Final test run (fix round 2, commit `9574543`)
+
+`uv run pytest -q -W error`, run again by the controller for this evidence update against the running container (bootstrap not re-run, `.env` untouched):
+
+```
+96 passed in 2.08s
+```
+
+The 96 are the 90 in §3 plus six added in fix round 2:
+
+| Test | Purpose |
+|---|---|
+| `tests/test_roles.py::test_wide_scope_fixture_cannot_open_admin_conn` | A module-scoped fixture cannot open a superuser connection, even for a marked test |
+| `tests/test_apply_unit.py::test_valid_passwords_accepted` | `check_passwords` accepts valid keys |
+| `tests/test_apply_unit.py::test_empty_or_short_password_refused_naming_only_key[]` | Empty value refused; message names only the key |
+| `tests/test_apply_unit.py::test_empty_or_short_password_refused_naming_only_key[abc123XYZ]` | Short value refused |
+| `tests/test_apply_unit.py::test_empty_or_short_password_refused_naming_only_key[xxx…(31)]` | 31-character value refused |
+| `tests/test_apply_unit.py::test_missing_password_key_refused` | Missing key refused |
+
+## 6. Server logging verification and connection reconciliation
+
+All log figures in this section come from `docker logs g2-postgres`, which only the user can run (sudo, no docker group). The user ran read-only commands supplied by the controller and pasted their output. The controller did not see the raw log.
+
+### 6.1 Logging verification
+- Authentication: every logged authentication used SCRAM-SHA-256. There were no matches for weak methods (`trust`, `md5`, `password`) and no secret values in the log.
+- Attribution: `log_line_prefix` is `%m [%p] %q%u@%d/%a ` (source: command line). Each session's application name (`g2-bootstrap`, `g2-migrator`, `g2-harness`, `g2-runtime`) is in the `application_name=` field of its `connection authorized` message and in the `%a` prefix of its `disconnection` line.
+- The `%a` prefix shows `[unknown]` on `connection authorized` lines. This is expected: PostgreSQL logs that message before the client's `application_name` setting is applied. The message text still carries the name. No configuration change was made.
+- Limit: `log_statement` is off by design (the password session must not log statements), so the log shows **who** held each superuser session and **when**, but not **what** it ran. The "superuser sessions carry only harness statements" check (§1 Notes, item 4) is therefore covered by the fixture guarantees, not by the log.
+
+### 6.2 Reconciling `g2-harness` connections and disconnections
+At first the log showed more `g2-harness` `connection authorized` lines than `disconnection` lines: 719 against 420, a gap of 299. The controller confirmed that no harness session was still open (`pg_stat_activity` showed only the controller's own check session). The user then ran the read-only reconcile script (`reconcile-harness.sh`). For each `g2-harness` authorized backend, keyed by PID, it looks for that PID's `disconnection` line and, failing that, its startup `FATAL`. It masks quoted names as `"*"` and prints no statement text. Its output, as the user reported it:
+
+```
+g2-harness authorized=812
+with_disconnection=513
+FATAL_during_startup=299
+neither=0
+All 299 startup failures: FATAL: database "*" does not exist
+```
+
+Explanation:
+- PostgreSQL writes `connection authorized` after authentication, before it looks up the requested database. A missing database then ends the backend with `FATAL` before the session's disconnection logging is set up. So these backends have an authorized line but no `disconnection` line.
+- `g2-harness` connections only ever target `postgres` (the `admin_conn` default, which always exists) or `nexus_g2` (`harness_conn`) (`tests/g2db.py`). So the masked database can only be `nexus_g2`, which did not exist before B0 was applied. This matches the RED run in §2, where every harness connection failed with `database "nexus_g2" does not exist`.
+- The gap stayed at exactly 299 between the two readings (719/420, then 812/513), although 93 more harness sessions ran in between and all of them disconnected normally. So no startup failures happened after bootstrap.
+- 299 = 13 × 23, and each pre-bootstrap full run makes 23 failing harness connections (§2). This is consistent with 13 runs before bootstrap. The number of runs is not independently confirmed.
+- `neither=0`: every authorized `g2-harness` backend either disconnected normally or failed at startup on the missing database. No harness session leaked or went unexplained.
+
+Limits of the reconciliation: backends are paired by PID, so a reused PID would merge two sessions into one entry. The container runs in its own PID namespace and has started on the order of a thousand backends, so PID reuse is unlikely, but the script does not rule it out. The counts cover the log up to the moment the user ran the script. The controller's later test run (§5) is not included.
+
+## 7. Task 1 check against the approved plan
+
+Plan: `docs/superpowers/plans/2026-12-12-g2-security-prototype.md`, Task 1.
+
+| Plan item | Status | Evidence |
+|---|---|---|
+| Files: `compose.yaml`, `pyproject.toml`, `.env.example`, `bootstrap/00_cluster.sql`, `scripts/apply.py`, `tests/conftest.py`, `tests/test_roles.py` | Done | All present at `9574543`; `.env.example` tracked, `.env*` otherwise ignored |
+| Interface `runtime_conn(role)` (autocommit configurable; refuses superuser) | Done | `tests/g2db.py`: allow-list before connecting, `current_user` and `NOT rolsuper` checked after (ruling R2) |
+| Interface `migrator_conn()` | Done | `tests/g2db.py` |
+| Interface `harness_conn()` (needs `privileged_harness`) | Done, signature differs | `harness_conn(request)`: it takes the pytest request to read the marker. The gate is also enforced inside `admin_conn` |
+| Interface `wait_until_blocked(pid)` | Done, signature differs | `wait_until_blocked(harness, pid, timeout=10.0)`: it polls on the caller's harness connection. Not exercised until a later task |
+| Step 1: the 8 tests in the plan table | Done | All 8 present (30 parametrised cases in `test_roles.py`, plus the server-config and unit tests) |
+| `test_server_version` (>= 180007) | Pass | §5 |
+| `test_login_roles_not_privileged` | Pass | §5 |
+| `test_owner_roles_nologin_noinherit` | Pass | §5 |
+| `test_memberships_exact` | Pass | §5 |
+| `test_no_runtime_role_reaches_owner` (15 cases) | Pass | §5 |
+| `test_runtime_settings` (read committed, `search_path = nexus`, relay/mailer `lock_timeout` 2s and `statement_timeout` 10s) | Pass | §5 |
+| `test_runtime_fixture_refuses_superuser` | Pass | §5 |
+| `test_no_predefined_role_membership` | Pass | §5 |
+| Step 2: RED fails at connection | Done | §2: 3 passed, 27 errors, all at connection time |
+| Step 3: `00_cluster.sql` (B0) and `apply.py` | Done | `a4c7639`; schema `nexus` deferred to Task 2 (ruling R1) |
+| Step 4: GREEN | Done | §3 (90 at `00cb062`), §5 (96 at `9574543`) |
+| Step 5: record results in `EVIDENCE.md` | Done | §1–§7. Results are in §2–§6, not only §1 |
+
+Reviews: Phase A security review approved for container start after fix round 1 (`e0d1528`). Phase B task review approved; Phase B security review approved with no Critical, High or Medium findings. Fix round 2 (`9574543`) approved on scoped re-review.
+
+### Carried to Task 2 (not done in Task 1)
+- `CREATE SCHEMA nexus AUTHORIZATION nexus_migrator` goes into the cluster-admin bootstrap (ruling R1).
+- `REVOKE CONNECT ON DATABASE template0 FROM PUBLIC` and `IN DATABASE nexus_g2` scoping of role settings, applied at the Task 2 bootstrap rebuild (ruling R14).
+- Any future GRANT to `nexus_migrator` must say `WITH INHERIT FALSE`.
+- Default privileges must cover the owner roles.
+- Deferred minors from review: the eager migrator fixture; a weak POSIX `--force` test; wide-scope fixture finalizers running under the item's gate state (hypothetical); the private `_gate_open` read in conftest.
+- ADR-005 stays **Proposed**.
