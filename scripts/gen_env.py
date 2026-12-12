@@ -1,4 +1,8 @@
-"""Write a git-ignored .env with fresh random passwords. Never prints secrets."""
+"""Write a git-ignored .env with fresh random passwords. Never prints secrets.
+
+The secrets are written only into a temp file whose ACL has been hardened and verified,
+which is then moved onto .env with os.replace (an existing .env is untouched on failure).
+"""
 import os
 import secrets
 import subprocess
@@ -15,6 +19,31 @@ KEYS = [
 ENV_PATH = Path(__file__).resolve().parent.parent / ".env"
 
 
+def allowed_principals(env=os.environ) -> set[str]:
+    """Exact (lower-cased) principals allowed on the secrets file."""
+    user = env.get("USERNAME", "")
+    domains = {d for d in (env.get("COMPUTERNAME"), env.get("USERDOMAIN")) if d}
+    bs = chr(92)
+    allowed = {f"nt authority{bs}system", f"builtin{bs}administrators"}
+    allowed |= {f"{d}{bs}{user}".lower() for d in domains}
+    return allowed
+
+
+def acl_violations(icacls_output: str, path: str, allowed: set[str]) -> list[str]:
+    """Principals in `icacls <path>` output that are not exactly in `allowed`."""
+    bad = []
+    for line in icacls_output.splitlines():
+        line = line.strip()
+        if line.startswith(path):
+            line = line[len(path):].strip()
+        if not line or line.startswith("Successfully") or ":(" not in line:
+            continue
+        principal = line.split(":(", 1)[0].strip()
+        if principal.lower() not in allowed:
+            bad.append(principal)
+    return bad
+
+
 def harden_windows_acl(path: Path) -> None:
     """Restrict THIS file only: drop inherited ACEs, grant current user, SYSTEM, Administrators."""
     user = os.environ["USERNAME"]
@@ -25,21 +54,33 @@ def harden_windows_acl(path: Path) -> None:
     )
 
 
-def check_windows_acl(path: Path) -> None:
-    """Verify (never loosen) that only the current user, SYSTEM and Administrators have access."""
+def check_windows_acl(path: Path) -> list[str]:
     out = subprocess.run(["icacls", str(path)], capture_output=True, text=True, check=True).stdout
-    user = os.environ.get("USERNAME", "").lower()
-    allowed = ("nt authority\\system", "builtin\\administrators", "\\" + user)
-    bad = []
-    for line in out.splitlines():
-        line = line.replace(str(path), "").strip()
-        if not line or line.startswith("Successfully"):
-            continue
-        if not any(a in line.lower() for a in allowed):
-            bad.append(line.split(":")[0])
-    if bad:
-        print(f"WARNING: {path.name} ACL grants access to: {bad}", file=sys.stderr)
-        sys.exit(2)
+    return acl_violations(out, str(path), allowed_principals())
+
+
+def write_secure(target: Path, text: str, harden=harden_windows_acl, verify=check_windows_acl) -> int:
+    """Create temp (O_EXCL, 0600), harden+verify its ACL, then write secrets and replace target."""
+    tmp = target.with_name(f"{target.name}.tmp-{secrets.token_hex(4)}")
+    fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_EXCL | getattr(os, "O_BINARY", 0), 0o600)
+    try:
+        if os.name != "nt":
+            os.fchmod(fd, 0o600)
+        os.close(fd)  # empty file so far: no secret has been written
+        if os.name == "nt":
+            harden(tmp)
+            bad = verify(tmp)
+            if bad:
+                print(f"{target.name} not written: temp ACL grants access to {bad}", file=sys.stderr)
+                tmp.unlink(missing_ok=True)
+                return 2
+        with open(tmp, "w", encoding="utf-8", newline="\n") as f:
+            f.write(text)
+        os.replace(tmp, target)
+    except BaseException:
+        tmp.unlink(missing_ok=True)
+        raise
+    return 0
 
 
 def main(argv: list[str]) -> int:
@@ -48,15 +89,10 @@ def main(argv: list[str]) -> int:
         print(f"{ENV_PATH.name} exists; use --force to overwrite", file=sys.stderr)
         return 1
     text = "".join(f"{k}={secrets.token_urlsafe(32)}\n" for k in KEYS)
-    fd = os.open(ENV_PATH, os.O_WRONLY | os.O_CREAT | os.O_TRUNC | getattr(os, "O_BINARY", 0), 0o600)
-    with os.fdopen(fd, "w", encoding="utf-8", newline="\n") as f:
-        if os.name == "nt":  # restrict the still-empty file before any secret is written
-            harden_windows_acl(ENV_PATH)
-        f.write(text)
-    if os.name == "nt":
-        check_windows_acl(ENV_PATH)
-    print(f"wrote {ENV_PATH.name} with keys: {', '.join(KEYS)}")
-    return 0
+    rc = write_secure(ENV_PATH, text)
+    if rc == 0:
+        print(f"wrote {ENV_PATH.name} with keys: {', '.join(KEYS)}")
+    return rc
 
 
 if __name__ == "__main__":

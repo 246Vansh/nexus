@@ -19,6 +19,14 @@ OWNER_ROLES = (
 ALL_ROLES = LOGIN_ROLES + OWNER_ROLES
 
 
+_gate_open: bool | None = None  # None: not enforced (scripts); set by tests/conftest.py under pytest
+
+
+def set_gate(allowed: bool | None) -> None:
+    global _gate_open
+    _gate_open = allowed
+
+
 def load_env() -> dict[str, str]:
     env: dict[str, str] = {}
     for line in (ROOT / ".env").read_text(encoding="utf-8").splitlines():
@@ -38,8 +46,11 @@ def admin_conn(
 ) -> psycopg.Connection:
     """Cluster-admin connection: bootstrap, DB setup/teardown, privileged_harness only.
 
-    Under pytest, tests/conftest.py makes this raise unless the test carries privileged_harness.
+    Under pytest the gate (set by conftest per test item) must be open, i.e. the running
+    test carries privileged_harness. Scripts outside pytest never set the gate.
     """
+    if _gate_open is False:
+        raise RuntimeError("admin_conn requires @pytest.mark.privileged_harness")
     return psycopg.connect(
         host=HOST, port=PORT, dbname=dbname, user="postgres",
         password=load_env()["POSTGRES_PASSWORD"], autocommit=autocommit,

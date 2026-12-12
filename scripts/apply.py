@@ -30,12 +30,20 @@ def split_segments(text: str) -> list[tuple[str, str]]:
     return [(db, body) for db, body in segs if body.strip()]
 
 
+HINT = "Recreate the disposable container (compose down, then up) and retry."
+_COMMENTS = re.compile(r"/\*.*?\*/|--[^\n]*", re.S)
+_CREATE_DB = re.compile(r"\bCREATE\s+DATABASE\b", re.I)
+
+
+def die(msg: str) -> None:
+    raise SystemExit(f"{msg}\n{HINT}")
+
+
 def check_segments(segs: list[tuple[str, str]]) -> None:
     for _, body in segs:
-        if re.search(r"\bCREATE\s+DATABASE\b", body, re.I):
-            code = re.sub(r"--[^\n]*", "", body).strip().rstrip(";").strip()
-            if ";" in code:
-                raise SystemExit("a segment containing CREATE DATABASE must contain nothing else")
+        code = _COMMENTS.sub(" ", body)  # a comment between CREATE and DATABASE counts as whitespace
+        if _CREATE_DB.search(code) and ";" in code.strip().rstrip(";"):
+            die("a segment containing CREATE DATABASE must contain nothing else")
 
 
 def bootstrap() -> None:
@@ -43,13 +51,16 @@ def bootstrap() -> None:
     segs = split_segments(path.read_text(encoding="utf-8"))
     check_segments(segs)
     env = g2db.load_env()
+    missing_keys = [f"{r.upper()}_PASSWORD" for r in g2db.LOGIN_ROLES if f"{r.upper()}_PASSWORD" not in env]
+    if missing_keys:
+        die(f"missing .env keys: {missing_keys}")
     with g2db.admin_conn(application_name="g2-bootstrap") as c:
         fresh = not (
             c.execute("SELECT 1 FROM pg_database WHERE datname = %s", (g2db.DBNAME,)).fetchone()
             or c.execute("SELECT 1 FROM pg_roles WHERE rolname LIKE 'nexus\\_%'").fetchone()
         )
         if not fresh:
-            raise SystemExit("cluster is not fresh (nexus_g2 or nexus_* roles exist)")
+            die("cluster is not fresh (nexus_g2 or nexus_* roles exist)")
     for db, body in segs:
         with g2db.admin_conn(db, application_name="g2-bootstrap") as c:
             c.execute(body)
@@ -58,7 +69,7 @@ def bootstrap() -> None:
             "SELECT rolname FROM pg_roles WHERE rolname = ANY(%s)", (list(g2db.LOGIN_ROLES),))}
         missing = set(g2db.LOGIN_ROLES) - existing
         if missing:
-            raise SystemExit(f"login roles missing, no password set: {sorted(missing)}")
+            die(f"login roles missing, no password set: {sorted(missing)}")
         # Keep any plaintext out of the server log, even if a statement fails.
         c.execute("SET log_statement = 'none'")
         c.execute("SET log_min_error_statement = 'panic'")
