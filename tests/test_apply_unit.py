@@ -631,3 +631,34 @@ def test_owner_transfer_failure_rolls_back_whole_file(tmp_path, fake):
     with pytest.raises(MigrationError):
         apply.migrate(_dir(tmp_path, {"060_x.sql": CANONICAL}))
     assert conn.calls[-1] == "rollback" and conn.ledger == {}
+
+
+# ---------------------------------------------------------------- rule 8 coverage (review of ddf23fa, Low)
+
+import inspect  # noqa: E402
+
+RULE8_REASON = "GRANT statement without a readable privilege list is not allowed"
+RULE8_CASE = "GRANT/**/nexus_mail_prepare_owner\nTO nexus_app WITH ADMIN OPTION;\n"  # role-membership grant
+
+
+def _without_rule8():
+    """check_owner_transfers with only rule 8's raise removed (a mutant built from the live source)."""
+    src = inspect.getsource(apply.check_owner_transfers)
+    target = f'raise _fail_at(sql_text, at, "{RULE8_REASON}")'
+    assert src.count(target) == 1, "rule 8 not found: update this test with the code"
+    ns = dict(vars(apply))
+    exec(compile(src.replace(target, "pass"), apply.__file__, "exec"), ns)
+    return ns["check_owner_transfers"]
+
+
+def test_rule8_rejects_role_membership_grant_with_comment_and_newline():
+    apply.check_no_transaction_control(RULE8_CASE)  # not a transaction-control statement
+    with pytest.raises(MigrationError) as e:
+        apply.check_owner_transfers(RULE8_CASE)
+    assert str(e.value) == f"line 1: {RULE8_REASON}"  # rule 8's reason, not another rule's
+
+
+def test_rule8_is_the_only_rule_that_rejects_it():
+    _without_rule8()(RULE8_CASE)  # no other rule rejects it: without rule 8 it is accepted
+    with pytest.raises(MigrationError):
+        _without_rule8()(G + A)  # the mutant still enforces the other rules
