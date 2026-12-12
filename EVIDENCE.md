@@ -602,3 +602,5 @@ These are unrelated database changes. All three run at GREEN (Step 9), where the
 - both schemas are owned by `nexus_migrator`, with `nspacl` NULL (owner only).
 
 The database is at stage B0, as bootstrap left it.
+
+**Owner decision (2026-12-12, after Step 7).** The stage-specific test selection is approved: the three M020-only tests are deselected at B0, and GREEN runs the complete suite. Recorded in plan §5.1 (revision 3.2). Guard: those three tests now use the `m020_stage` fixture in `tests/test_migrations.py`. Before the body, it **fails** unless every real migration file is applied, with matching checksums, and `010_schema` and `020_tables` are in the ledger. After the body, it checks that the real `migrations/*.sql` files are unchanged. A run at the wrong stage therefore fails before `migrate()` is called, and cannot commit a probe migration. The R2 record above is unchanged.

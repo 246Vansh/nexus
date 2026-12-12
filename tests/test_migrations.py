@@ -63,6 +63,29 @@ def _exists(conn, rel):
     return ok
 
 
+def _real_files():
+    return {p.name: apply.file_checksum(p) for p in sorted(MIGRATIONS.glob("*.sql"))}
+
+
+@pytest.fixture
+def m020_stage(migrator):
+    """Guard for tests whose temporary copy relies on the real migrations being applied (plan s5).
+
+    Before: 010_schema and 020_tables are in the ledger and every real migration file is applied with
+    a matching checksum, so a copy holds no pending real file and migrate() rejects before executing
+    anything. At any other stage (e.g. B0) the test fails here, before migrate() can commit a probe.
+    After: the real migration files are byte-for-byte unchanged.
+    """
+    files = _real_files()
+    ledger = {r[0]: bytes(r[1]) for r in _ledger(migrator)}
+    if not {"010_schema", "020_tables"} <= ledger.keys() or ledger != {
+            n.removesuffix(".sql"): c for n, c in files.items()}:
+        pytest.fail("requires stage M020 or later with every migration file applied (plan s5); "
+                    "not run, so migrate() could not commit a probe migration", pytrace=False)
+    yield
+    assert _real_files() == files, "real migration files changed"
+
+
 def test_ledger_rows_match_files(migrator):
     rows = _ledger(migrator)
     assert [r[0] for r in rows] == ["010_schema", "020_tables"]
@@ -80,6 +103,7 @@ def test_migrate_rerun_is_noop(migrator, capsys):
     assert _state(migrator) == before
 
 
+@pytest.mark.usefixtures("m020_stage")
 def test_changed_checksum_rejected(migrator, tmp_path):
     before = _state(migrator)
     d = _copy(tmp_path)
@@ -99,6 +123,7 @@ def test_applied_migration_missing_rejected(migrator, tmp_path):
     assert _state(migrator) == before
 
 
+@pytest.mark.usefixtures("m020_stage")
 def test_out_of_order_rejected(migrator, tmp_path):
     before = _state(migrator)
     d = _copy(tmp_path)
@@ -250,6 +275,7 @@ def _cleanup_exploit(conn, ledger_ids):
     conn.commit()
 
 
+@pytest.mark.usefixtures("m020_stage")
 def test_carried_over_session_state_cannot_split_a_migration(migrator, tmp_path):
     before = _state(migrator)
     apply.check_no_transaction_control(EXPLOIT)  # the scanner accepts it (one statement)
