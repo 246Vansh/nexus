@@ -15,5 +15,20 @@ Defined once in `scripts/apply.py`; listed here so the values are reviewable nex
 
 | Name | Value | Meaning |
 |---|---|---|
-| `MIGRATE_LOCK_KEY` | `(0x4E58, 0x0001)` = `(20056, 1)` | `pg_advisory_xact_lock` key: class `0x4E58` ("NX"), object 1 ("migrate"). Taken first in every migrate transaction (FC-1). |
+| `MIGRATE_LOCK_KEY` | `(0x4E58, 0x0001)` = `(20056, 1)` | `pg_advisory_xact_lock` key: class `0x4E58` ("NX"), object 1 ("migrate"). Taken first in every migrate transaction (FC-1). Cooperative: it serialises `migrate` runs only, is released at every commit, and needs no privilege to take (plan §3.5.3, L-1 to L-8). |
 | `MIGRATE_LOCK_TIMEOUT` | `5s` | Transaction-local `lock_timeout` that `migrate()` sets on its own connection at the start of every transaction. Bounds the advisory-lock and ledger table-lock waits. |
+
+## Ownership transfers (plan §3.5.2)
+
+A migration that hands a function or type to an owner role wraps the transfer in a temporary
+schema-`CREATE` bracket, all in the file's one transaction:
+
+```
+GRANT CREATE ON SCHEMA nexus TO <owner role>;
+ALTER FUNCTION nexus.<fn>(<args>) OWNER TO <owner role>;   -- and/or ALTER TYPE nexus.<type> ...
+REVOKE CREATE ON SCHEMA nexus FROM <owner role>;
+DO $assert$ ... $assert$;   -- no role but the schema owner holds CREATE on nexus
+```
+
+Canonical text: `tests/owner_transfer.py` (`bracket()`). `apply.check_owner_transfers` rejects any
+other `CREATE` grant, any ownership change outside a bracket, and an unclosed bracket.

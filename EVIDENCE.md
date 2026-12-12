@@ -449,3 +449,39 @@ uv run pytest -q -W error tests/test_apply_unit.py <the 8 no-DB test_privileges.
 ```
 
 That is `test_apply_unit.py` 128 (123 + 5 new) and `test_privileges.py` no-DB 17. `tests/test_gen_env.py`: 6 passed. Full collection: 376 tests.
+
+### 8.1.4 Revision 3 corrections R3-1 to R3-4 (no database)
+
+Requested by the project owner after Steps 1–5 (plan §10, revision 3). The container and the database were not touched. No database command was run. The DB-backed tests below are written, but they run for the first time at R2/GREEN, after the separately approved rebuild (D1).
+
+**R3-1, ownership-transfer bracket (finding C1 / I-1).**
+
+- A non-superuser `ALTER FUNCTION|TYPE … OWNER TO r` needs `r` to hold `CREATE` on the schema, and the owner roles hold only `USAGE`. Each transfer therefore runs inside `GRANT CREATE ON SCHEMA nexus TO r; ALTER … OWNER TO r; REVOKE CREATE ON SCHEMA nexus FROM r;`, followed by a `DO` assertion that no role other than the schema owner holds `CREATE` on `nexus`. All of it is in the file's one transaction (plan §3.5.2).
+- `apply.check_owner_transfers` enforces the bracket statically. It runs in `migrate` step 2, before any lock or ledger access.
+- `tests/owner_transfer.py` holds the canonical text and the probe objects.
+- `test_definer_composite_return_callable_without_type_usage` (D6) now transfers ownership through the bracket.
+- **DB tests written, not yet run:**
+  - `test_owner_transfer_requires_temporary_create` (negative control, `42501`);
+  - `test_owner_transfer_bracket_transfers_ownership`;
+  - `test_owner_transfer_grant_invisible_to_other_sessions`;
+  - `test_no_persistent_create_on_schemas`;
+  - `test_failed_owner_transfer_leaves_no_trace` (2 cases, real `migrate()`).
+
+**R3-2.** The plan's §3.5 now documents the session pin (`search_path = pg_catalog, pg_temp`), the schema-qualification constraint and the fixed-reason message forms, as implemented in fix round 1 (§8.1.3). Code is unchanged for R3-2.
+
+**R3-3.** `nexus.invitation_lookup(bytea)` and `nexus.invitation_lookup_result` are marked `name_provisional: O-1`. The final-spec lock now excludes the ACL entries of provisional objects. In their place it records only the ADR-005 §2.4 contract line, `contract|function|nexus_invitation_lookup|True|EXECUTE=nexus_app`.
+
+- New lock: `4e9d063cada20a5362e2feb085166be9a5ecc14901a6904375e1f3febac02c57` (was `bbb60288…537a`).
+- Lock material: 340 lines, 25,029 bytes. That is 239 `acl` lines (4 function entries instead of 5), 1 `contract` line and 100 `count` lines.
+
+**R3-4.** The advisory-lock coverage limits L-1 to L-8 are in plan §3.5.3, and a pointer is in `migrations/000_constants.md`. Code is unchanged for R3-4.
+
+Command and output:
+
+```
+uv run pytest -q -W error tests/test_apply_unit.py tests/test_gen_env.py <the 10 no-DB test_privileges.py functions:
+  the 8 in s8.1.1 + test_final_lock_excludes_provisional_names + test_spec_rejects_bad_provisional_marker>
+190 passed
+```
+
+That is `test_apply_unit.py` 160 (128 + 32 owner-transfer cases), `test_gen_env.py` 6, and the no-DB `test_privileges.py` tests 24 (17 + 6 + 1). Full collection: 419 tests.

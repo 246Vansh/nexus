@@ -5,17 +5,23 @@ always rolled back, and re-verify afterwards that actual_acl is unchanged. All o
 run on the nexus_migrator connection (catalogs are world-readable) or need no database.
 """
 import copy
+import sys
 import uuid
 from contextlib import contextmanager
 from datetime import datetime, timezone
 from types import SimpleNamespace
 
+import psycopg
 import pytest
 import yaml
 
 import g2db
+import owner_transfer as OT
 import privspec
 from privspec import PUBLIC, AclEntry, CatalogObject, Mismatch
+
+sys.path.insert(0, str(g2db.ROOT / "scripts"))
+import apply  # noqa: E402
 
 NEXUS_TABLES = (
     "tenants", "users", "user_credentials", "sessions", "auth_tokens", "outbox_events",
@@ -142,6 +148,42 @@ def test_final_spec_lock(spec):
         "was added, removed or altered. Update the lock in the same commit (spec reviewer approval)."
     )
 
+
+
+def _lookup(doc):
+    return doc["functions"]["nexus.invitation_lookup"]
+
+
+def _rename_lookup(doc):
+    doc["functions"]["nexus.zz_any_name"] = doc["functions"].pop("nexus.invitation_lookup")
+    doc["types"]["nexus.zz_any_result"] = doc["types"].pop("nexus.invitation_lookup_result")
+
+
+@pytest.mark.parametrize("mutate, changes", [
+    (_rename_lookup, False),
+    (lambda d: _lookup(d).update(args="text"), False),
+    (lambda d: _lookup(d)["grants"]["EXECUTE"].append("nexus_mailer"), True),
+    (lambda d: _lookup(d).update(security_definer=False), True),
+    (lambda d: _lookup(d).update(owner="nexus_mail_prepare_owner"), True),
+    (lambda d: _lookup(d).pop("name_provisional"), True),
+], ids=["rename", "change-args", "add-grantee", "not-definer", "other-owner", "unmark"])
+def test_final_lock_excludes_provisional_names(tmp_path, spec, mutate, changes):
+    """O-1: the lock holds the s2.4 contract of the lookup function, never its invented name or args."""
+    material = privspec.final_lock_material(spec)
+    assert "invitation_lookup(" not in material and "invitation_lookup_result" not in material
+    assert "contract|function|nexus_invitation_lookup|True|EXECUTE=nexus_app" in material.splitlines()
+    doc = yaml.safe_load(privspec.SPEC_PATH.read_text(encoding="utf-8"))
+    mutate(doc)
+    other = privspec.load_privilege_spec(_write_spec(tmp_path, doc))
+    assert (privspec.final_lock_digest(other) != privspec.final_lock_digest(spec)) is changes
+
+
+def test_spec_rejects_bad_provisional_marker(tmp_path):
+    doc = yaml.safe_load(privspec.SPEC_PATH.read_text(encoding="utf-8"))
+    _lookup(doc)["name_provisional"] = "maybe"
+    with pytest.raises(ValueError) as e:
+        privspec.load_privilege_spec(_write_spec(tmp_path, doc))
+    assert "name_provisional" in str(e.value)
 
 def test_stages_monotonic(spec):
     stages = spec["stages"]
@@ -567,18 +609,14 @@ def test_new_type_gets_no_public_usage(oracle, harness):
 
 @pytest.mark.privileged_harness
 def test_definer_composite_return_callable_without_type_usage(oracle, harness):
+    """D6. Ownership moves through the canonical temporary-CREATE bracket, as M060 will (s3.5.2)."""
     before = _snapshot(oracle.conn)
     with _rolled_back(harness):
         harness.execute("SET ROLE nexus_migrator")
-        harness.execute("CREATE TYPE nexus.zz_probe_result AS (status text, n bigint)")
-        harness.execute(
-            "CREATE FUNCTION nexus.zz_probe_fn() RETURNS nexus.zz_probe_result LANGUAGE sql SECURITY DEFINER "
-            "SET search_path = pg_catalog, pg_temp AS $$ SELECT 'ok'::text, 1::bigint $$")
-        harness.execute("REVOKE EXECUTE ON FUNCTION nexus.zz_probe_fn() FROM PUBLIC")
-        harness.execute("GRANT EXECUTE ON FUNCTION nexus.zz_probe_fn() TO nexus_mailer")
-        harness.execute("ALTER TYPE nexus.zz_probe_result OWNER TO nexus_mail_prepare_owner")
-        harness.execute("ALTER FUNCTION nexus.zz_probe_fn() OWNER TO nexus_mail_prepare_owner")
+        harness.execute(OT.probe_migration())
         harness.execute("RESET ROLE")
+        assert _probe_owners(harness) == (OT.PROBE_OWNER, OT.PROBE_OWNER)
+        assert _create_holders(harness, "nexus") == set()
         pub, mailer = harness.execute(
             "SELECT has_type_privilege('public', 'nexus.zz_probe_result', 'USAGE'), "
             "has_type_privilege('nexus_mailer', 'nexus.zz_probe_result', 'USAGE')").fetchone()
@@ -587,6 +625,116 @@ def test_definer_composite_return_callable_without_type_usage(oracle, harness):
         assert harness.execute("SELECT * FROM nexus.zz_probe_fn()").fetchone() == ("ok", 1)
         assert harness.execute("SELECT status FROM nexus.zz_probe_fn()").fetchone() == ("ok",)
     assert _snapshot(oracle.conn) == before
+
+
+# ---------------------------------------------------------------- owner-transfer bracket (s3.5.2, C1)
+# These run on the nexus_migrator connection, not the harness: the migrator is the only role that
+# ever runs the bracket. Each runs the probe exactly as migrate runs a file (static checks, then the
+# lock, the session pin and one statement string in one transaction) and always rolls back.
+
+def _probe_owners(conn):
+    return conn.execute(
+        "SELECT (SELECT pg_catalog.pg_get_userbyid(p.proowner)::pg_catalog.text FROM pg_catalog.pg_proc p "
+        "        WHERE p.oid OPERATOR(pg_catalog.=) pg_catalog.to_regprocedure('nexus.zz_probe_fn()')), "
+        "       (SELECT pg_catalog.pg_get_userbyid(t.typowner)::pg_catalog.text FROM pg_catalog.pg_type t "
+        "        WHERE t.oid OPERATOR(pg_catalog.=) pg_catalog.to_regtype('nexus.zz_probe_result'))").fetchone()
+
+
+def _create_holders(conn, schema):
+    """Roles (and PUBLIC) other than the schema owner with effective or ACL-listed CREATE on `schema`."""
+    names = list(g2db.ALL_ROLES) + ["public"]
+    eff = {g for (g,) in conn.execute(
+        "SELECT g FROM pg_catalog.unnest(%s::pg_catalog.text[]) AS gg(g), pg_catalog.pg_namespace n "
+        "WHERE n.nspname OPERATOR(pg_catalog.=) %s AND n.nspowner OPERATOR(pg_catalog.<>) "
+        "      CASE WHEN g OPERATOR(pg_catalog.=) 'public' THEN 0::pg_catalog.oid ELSE pg_catalog.to_regrole(g) END "
+        "  AND pg_catalog.has_schema_privilege(g::pg_catalog.name, n.oid, 'CREATE')", (names, schema)).fetchall()}
+    acl = {g for (g,) in conn.execute(
+        "SELECT CASE WHEN a.grantee OPERATOR(pg_catalog.=) 0 THEN 'public' "
+        "            ELSE pg_catalog.pg_get_userbyid(a.grantee)::pg_catalog.text END "
+        "FROM pg_catalog.pg_namespace n, pg_catalog.aclexplode(n.nspacl) a "
+        "WHERE n.nspname OPERATOR(pg_catalog.=) %s AND a.privilege_type OPERATOR(pg_catalog.=) 'CREATE' "
+        "  AND a.grantee OPERATOR(pg_catalog.<>) n.nspowner", (schema,)).fetchall()}
+    return eff | acl
+
+
+def _run_like_migrate(conn, text):
+    apply.check_no_transaction_control(text)
+    apply.check_owner_transfers(text)
+    apply._take_lock(conn)
+    apply._pin_session(conn)
+    conn.execute(text)
+
+
+def _probe_gone(conn):
+    (gone,) = conn.execute(
+        "SELECT pg_catalog.to_regtype('nexus.zz_probe_result') IS NULL "
+        "AND pg_catalog.to_regprocedure('nexus.zz_probe_fn()') IS NULL").fetchone()
+    conn.rollback()
+    return gone
+
+
+def test_owner_transfer_requires_temporary_create(oracle):
+    """Negative control for C1: without the bracket the non-superuser transfer is refused (42501)."""
+    conn = oracle.conn
+    before = _snapshot(conn)
+    try:
+        apply._take_lock(conn)
+        apply._pin_session(conn)
+        with pytest.raises(psycopg.errors.InsufficientPrivilege):
+            conn.execute(OT.PROBE_OBJECTS + f"ALTER FUNCTION {OT.PROBE_FN} OWNER TO {OT.PROBE_OWNER};\n")
+    finally:
+        conn.rollback()
+    assert _probe_gone(conn)
+    assert _snapshot(conn) == before
+
+
+def test_owner_transfer_bracket_transfers_ownership(oracle):
+    conn = oracle.conn
+    before = _snapshot(conn)
+    schema_before = _for(before, kinds={"schema"}, objects={"nexus", "nexus_meta"})
+    try:
+        _run_like_migrate(conn, OT.probe_migration())
+        # Same transaction, after the bracket: ownership moved, no CREATE left for anyone but the owner.
+        assert _probe_owners(conn) == (OT.PROBE_OWNER, OT.PROBE_OWNER)
+        assert _create_holders(conn, "nexus") == set()
+        assert _create_holders(conn, "nexus_meta") == set()
+        assert _for(privspec.actual_acl(conn), kinds={"schema"}, objects={"nexus", "nexus_meta"}) == schema_before
+        fn_acl = _for(privspec.actual_acl(conn), kinds={"function"}, objects={"nexus.zz_probe_fn()"})
+        assert fn_acl == {AclEntry("function", "nexus.zz_probe_fn()", None, "nexus_mailer", "EXECUTE", False,
+                                   OT.PROBE_OWNER)}  # grantor follows the new owner; PUBLIC stays revoked
+    finally:
+        conn.rollback()
+    assert _probe_gone(conn)
+    assert _create_holders(conn, "nexus") == set()
+    conn.rollback()
+    assert _snapshot(conn) == before
+
+
+def test_owner_transfer_grant_invisible_to_other_sessions(oracle):
+    """While the bracket is open, no other session sees the temporary CREATE (MVCC catalog rows)."""
+    conn = oracle.conn
+    before = _snapshot(conn)
+    other = g2db.migrator_conn()
+    try:
+        apply._take_lock(conn)
+        apply._pin_session(conn)
+        conn.execute(f"GRANT CREATE ON SCHEMA nexus TO {OT.PROBE_OWNER}")
+        assert _create_holders(conn, "nexus") == {OT.PROBE_OWNER}  # sanity: visible inside
+        assert _create_holders(other, "nexus") == set()            # invisible outside
+        other.rollback()
+    finally:
+        conn.rollback()
+        other.close()
+    assert _create_holders(conn, "nexus") == set()
+    conn.rollback()
+    assert _snapshot(conn) == before
+
+
+def test_no_persistent_create_on_schemas(oracle):
+    """At the applied stage no role but the schema owner, and not PUBLIC, holds CREATE on either schema."""
+    for schema in ("nexus", "nexus_meta"):
+        assert _create_holders(oracle.conn, schema) == set(), schema
+    oracle.conn.rollback()
 
 
 @pytest.mark.privileged_harness

@@ -527,3 +527,98 @@ def test_error_output_is_sqlstate_and_fixed_reason_only(tmp_path, fake, capsys):
     out = capsys.readouterr()
     for text in (msg, out.out, out.err):
         assert "zz_secret_col" not in text and "syntax error" not in text and "zz_trigger" not in text
+
+
+# ---------------------------------------------------------------- owner-transfer bracket (s3.5.2, C1)
+
+import owner_transfer  # noqa: E402
+
+OWNER = "nexus_mail_prepare_owner"
+CANONICAL = owner_transfer.bracket(
+    OWNER, ["TYPE nexus.mail_prepare_result", "FUNCTION nexus.mail_prepare(uuid, bigint, text)"])
+G = f"GRANT CREATE ON SCHEMA nexus TO {OWNER};\n"
+A = f"ALTER FUNCTION nexus.f(uuid) OWNER TO {OWNER};\n"
+R = f"REVOKE CREATE ON SCHEMA nexus FROM {OWNER};\n"
+
+
+@pytest.mark.parametrize("text", [
+    CANONICAL,
+    owner_transfer.bracket("nexus_invitation_lookup", ["FUNCTION nexus.f(bytea)"])
+    + owner_transfer.bracket("nexus_token_consume_owner", ["FUNCTION nexus.g(text, bytea)"]),
+    "grant  create\n on schema nexus to NEXUS_MAIL_PREPARE_OWNER;\n"
+    "alter type nexus.t owner to nexus_mail_prepare_owner;\n"
+    "revoke create on schema nexus from nexus_mail_prepare_owner;\n",
+    "CREATE TABLE nexus.a (id uuid);\nALTER TABLE nexus.a OWNER TO nexus_migrator;\n",
+    "GRANT SELECT (created_at) ON nexus.users TO nexus_app;\n",
+    "-- GRANT CREATE ON SCHEMA nexus TO nexus_app;\nSELECT 'ALTER FUNCTION f() OWNER TO nexus_app';\n",
+], ids=["canonical", "two-brackets", "case-and-whitespace", "owner-to-migrator", "column-created_at",
+        "quoted-and-commented"])
+def test_owner_transfer_bracket_accepted(text):
+    apply.check_no_transaction_control(text)
+    apply.check_owner_transfers(text)
+
+
+@pytest.mark.parametrize("text, line, reason", [
+    (G + A, 1, "not revoked in the same migration"),
+    (A, 1, "outside a temporary CREATE bracket"),
+    (G + R + A, 3, "outside a temporary CREATE bracket"),
+    (R, 1, "does not match the open grant"),
+    (G + "REVOKE CREATE ON SCHEMA nexus FROM nexus_mail_token_owner;\n", 2, "does not match the open grant"),
+    (G + G, 2, "while another is open"),
+    (G + "CREATE TABLE nexus.zz (id uuid);\n" + R, 2, "only ALTER FUNCTION/TYPE"),
+    (G + "ALTER TABLE nexus.tasks OWNER TO nexus_mail_prepare_owner;\n" + R, 2, "only ALTER FUNCTION/TYPE"),
+    (G + "ALTER FUNCTION nexus.f(uuid) OWNER TO nexus_mail_token_owner;\n" + R, 2, "only ALTER FUNCTION/TYPE"),
+    (G + "ALTER FUNCTION public.f(uuid) OWNER TO nexus_mail_prepare_owner;\n" + R, 2, "only ALTER FUNCTION/TYPE"),
+    (G + "SET ROLE nexus_mail_prepare_owner;\n" + R, 2, "only ALTER FUNCTION/TYPE"),
+    ("GRANT CREATE ON SCHEMA nexus TO nexus_app;\n", 1, "only to an owner role"),
+    ("GRANT CREATE ON SCHEMA nexus TO nexus_migrator;\n", 1, "only to an owner role"),
+    ("GRANT CREATE ON SCHEMA nexus_meta TO nexus_mail_prepare_owner;\n", 1, "temporary owner-transfer grant"),
+    ('GRANT CREATE ON SCHEMA "nexus" TO nexus_mail_prepare_owner;\n', 1, "temporary owner-transfer grant"),
+    ("GRANT USAGE, CREATE ON SCHEMA nexus TO nexus_mail_prepare_owner;\n", 1, "temporary owner-transfer grant"),
+    ("GRANT ALL ON SCHEMA nexus TO nexus_app;\n", 1, "temporary owner-transfer grant"),
+    ("GRANT ALL PRIVILEGES ON nexus.tasks TO nexus_app;\n", 1, "temporary owner-transfer grant"),
+    ("GRANT CREATE ON DATABASE nexus_g2 TO nexus_app;\n", 1, "temporary owner-transfer grant"),
+    ("ALTER DEFAULT PRIVILEGES FOR ROLE nexus_migrator GRANT CREATE ON SCHEMAS TO nexus_app;\n", 1,
+     "temporary owner-transfer grant"),
+    ("ALTER FUNCTION nexus.f(uuid) OWNER TO nexus_app;\n", 1, "outside a temporary CREATE bracket"),
+    ('ALTER FUNCTION nexus.f(uuid) OWNER TO "nexus_mail_prepare_owner";\n', 1, "outside a temporary CREATE bracket"),
+    ("SELECT 1;\nREASSIGN OWNED BY nexus_migrator TO nexus_mail_prepare_owner;\n", 2, "REASSIGN OWNED"),
+], ids=["no-revoke", "alter-without-grant", "alter-after-revoke", "revoke-without-grant", "revoke-other-role",
+        "nested-grant", "other-statement-inside", "table-owner-inside", "other-owner-inside", "other-schema-inside",
+        "set-role-inside", "grant-to-runtime-role", "grant-to-migrator", "grant-on-nexus-meta", "quoted-schema",
+        "grant-list-with-create", "grant-all-schema", "grant-all-table", "grant-create-database",
+        "default-privileges-create", "owner-to-runtime-role", "owner-to-quoted-role", "reassign-owned"])
+def test_owner_transfer_bracket_rejected(text, line, reason):
+    with pytest.raises(MigrationError) as e:
+        apply.check_owner_transfers(text)
+    msg = str(e.value)
+    assert msg.startswith(f"line {line}: ") and reason in msg, msg
+    assert "nexus." not in msg and "nexus_" not in msg  # fixed reason, never SQL text or names
+
+
+def test_owner_transfer_check_runs_before_any_db_access(tmp_path, fake):
+    conn = fake()
+    d = _dir(tmp_path, {"010_a.sql": "SELECT 1;\n", "060_x.sql": "SELECT 1;\n" + G + A})
+    with pytest.raises(MigrationError) as e:
+        apply.migrate(d)
+    assert str(e.value) == "060_x: line 2: temporary CREATE grant is not revoked in the same migration"
+    assert [_kind(s) for s in conn.statements] == ["identity"]
+    assert conn.files_executed == []
+    assert conn.calls[-1] == "rollback"
+
+
+def test_owner_transfer_bracket_runs_as_one_file_transaction(tmp_path, fake):
+    """The whole bracket, grant to assertion, is sent as one statement string inside the file's transaction,
+    between the ledger re-read and the ledger insert: a failure anywhere rolls the grant back."""
+    conn = fake()
+    apply.migrate(_dir(tmp_path, {"060_x.sql": CANONICAL}))
+    tx = [_kind(s) for s, _ in [t for t in conn.txs if t][1]]
+    assert tx[-3:] == ["file", "xact", "insert"] and tx.count("file") == 1
+    assert conn.files_executed == [CANONICAL]
+
+
+def test_owner_transfer_failure_rolls_back_whole_file(tmp_path, fake):
+    conn = fake(fail_on="REVOKE CREATE")
+    with pytest.raises(MigrationError):
+        apply.migrate(_dir(tmp_path, {"060_x.sql": CANONICAL}))
+    assert conn.calls[-1] == "rollback" and conn.ledger == {}

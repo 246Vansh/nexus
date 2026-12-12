@@ -15,6 +15,7 @@ import psycopg
 import pytest
 
 import g2db
+import owner_transfer as OT
 import privspec
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "scripts"))
@@ -124,6 +125,37 @@ def test_failed_migration_leaves_no_trace(migrator, tmp_path, name, body, reason
     assert reason in str(e.value)
     assert "zz_fail" not in str(e.value)  # no SQL text in the message
     assert not _exists(migrator, "nexus.zz_fail")
+    assert name.removesuffix(".sql") not in [r[0] for r in _ledger(migrator)]
+    assert _state(migrator) == before
+
+
+_OT_GRANT = f"GRANT CREATE ON SCHEMA nexus TO {OT.PROBE_OWNER};\n"
+_OT_REVOKE = f"REVOKE CREATE ON SCHEMA nexus FROM {OT.PROBE_OWNER};\n"
+
+
+@pytest.mark.parametrize("name, body, reason", [
+    # fails at the transfer, while the temporary grant is open (undefined function)
+    ("999_owner_fail.sql",
+     OT.PROBE_OBJECTS + _OT_GRANT + f"ALTER FUNCTION nexus.zz_missing() OWNER TO {OT.PROBE_OWNER};\n" + _OT_REVOKE,
+     "SQLSTATE 42883"),
+    # the whole bracket succeeds, then a later statement in the same file fails
+    ("999_owner_late_fail.sql", OT.probe_migration() + "SELECT 1/0;\n", "SQLSTATE 22012"),
+], ids=["fails-inside-bracket", "fails-after-bracket"])
+def test_failed_owner_transfer_leaves_no_trace(migrator, tmp_path, name, body, reason):
+    """s3.5.2: grant and revoke share the file's transaction, so a failure leaves no CREATE behind."""
+    before = _state(migrator)
+    d = _copy(tmp_path)
+    (d / name).write_text(body, encoding="utf-8")
+    apply.check_no_transaction_control(body)
+    apply.check_owner_transfers(body)  # both pass the static checks; they fail only at run time
+    with pytest.raises(apply.MigrationError) as e:
+        apply.migrate(d)
+    assert str(e.value) == f"{name.removesuffix('.sql')}: migration failed, database error ({reason})"
+    (gone, create) = migrator.execute(
+        "SELECT to_regtype('nexus.zz_probe_result') IS NULL AND to_regprocedure('nexus.zz_probe_fn()') IS NULL, "
+        "has_schema_privilege(%s, 'nexus', 'CREATE')", (OT.PROBE_OWNER,)).fetchone()
+    migrator.rollback()
+    assert gone is True and create is False
     assert name.removesuffix(".sql") not in [r[0] for r in _ledger(migrator)]
     assert _state(migrator) == before
 

@@ -282,6 +282,76 @@ def check_no_transaction_control(sql_text: str) -> None:
             raise _fail_at(sql_text, p[m.start(1)], "transaction control statement is not allowed")
 
 
+# ---------------------------------------------------------------- owner-transfer bracket (plan s3.5.2, C1)
+#
+# A non-superuser ALTER FUNCTION/TYPE ... OWNER TO <r> needs <r> to hold CREATE on the object's
+# schema. The owner roles hold only USAGE on nexus, so a migration grants CREATE for the transfer
+# and revokes it again in the same file, which migrate runs as one transaction:
+#
+#   GRANT CREATE ON SCHEMA nexus TO <owner role>;
+#   ALTER FUNCTION nexus.f(...) OWNER TO <owner role>;     -- and/or ALTER TYPE nexus.t ...
+#   REVOKE CREATE ON SCHEMA nexus FROM <owner role>;
+#
+# This check enforces the bracket statically, before any database access. DO/CALL bodies are
+# opaque to it; the privilege oracle checks the committed state after every stage.
+
+_WS = re.compile(r"\s+")
+_GRANT_TMP = re.compile(r"GRANT CREATE ON SCHEMA nexus TO ([a-z_][a-z0-9_]*)", re.I)
+_REVOKE_TMP = re.compile(r"REVOKE CREATE ON SCHEMA nexus FROM ([a-z_][a-z0-9_]*)", re.I)
+_GRANT_PRIVS = re.compile(r"\bGRANT (.*?) ON ", re.I)
+_OWNER_TO = re.compile(r"\bOWNER TO (\S+)$", re.I)
+_TRANSFER = re.compile(r"ALTER (?:FUNCTION|TYPE) nexus\.\S.* OWNER TO ([a-z_][a-z0-9_]*)", re.I)
+
+
+def check_owner_transfers(sql_text: str) -> None:
+    """Reject any CREATE grant, ownership change or REASSIGN OWNED outside the bracket above.
+
+    Rules: CREATE (or ALL) is granted only as `GRANT CREATE ON SCHEMA nexus TO <owner role>`;
+    one bracket is open at a time; only `ALTER FUNCTION|TYPE nexus.… OWNER TO <that role>` runs
+    inside it; it is closed by `REVOKE CREATE ON SCHEMA nexus FROM <that role>` in the same file;
+    no statement transfers ownership to an owner role outside a bracket; REASSIGN OWNED is never
+    allowed. Errors carry a line number and a fixed reason, never SQL text.
+    """
+    owners = set(g2db.OWNER_ROLES)
+    open_role: str | None = None
+    open_at = 0
+    for s, p in _split(sql_text):
+        lead = len(s) - len(s.lstrip())
+        at = p[lead] if lead < len(p) else p[-1]
+        stmt = _WS.sub(" ", s).strip()
+        upper = stmt.upper()
+        if upper.startswith("REASSIGN "):
+            raise _fail_at(sql_text, at, "REASSIGN OWNED is not allowed")
+        g = _GRANT_TMP.fullmatch(stmt)
+        if g:
+            if open_role is not None:
+                raise _fail_at(sql_text, at, "temporary CREATE grant opened while another is open")
+            if g.group(1).lower() not in owners:
+                raise _fail_at(sql_text, at, "CREATE may be granted only to an owner role, for an ownership transfer")
+            open_role, open_at = g.group(1).lower(), at
+            continue
+        for privs in _GRANT_PRIVS.finditer(stmt):  # also ALTER DEFAULT PRIVILEGES ... GRANT ... ON
+            if set(re.findall(r"[A-Z]+", privs.group(1).upper())) & {"CREATE", "ALL"}:
+                raise _fail_at(sql_text, at, "CREATE may be granted only as a temporary owner-transfer grant")
+        r = _REVOKE_TMP.fullmatch(stmt)
+        if r:
+            if open_role is None or r.group(1).lower() != open_role:
+                raise _fail_at(sql_text, at, "temporary CREATE revoke does not match the open grant")
+            open_role = None
+            continue
+        if open_role is not None:
+            t = _TRANSFER.fullmatch(stmt)
+            if not t or t.group(1).lower() != open_role:
+                raise _fail_at(sql_text, at,
+                               "only ALTER FUNCTION/TYPE ... OWNER TO the bracketed role may run while CREATE is granted")
+            continue
+        o = _OWNER_TO.search(stmt)
+        if o and o.group(1).lower() != "nexus_migrator":
+            raise _fail_at(sql_text, at, "ownership transfer to a role other than the migrator outside a temporary CREATE bracket")
+    if open_role is not None:
+        raise _fail_at(sql_text, open_at, "temporary CREATE grant is not revoked in the same migration")
+
+
 # ---------------------------------------------------------------- ledger planning and migrate
 
 def plan_pending(files: list[Path], applied: dict[str, bytes], *,
@@ -356,13 +426,15 @@ def _migrate(conn, mdir: Path) -> None:
     row = conn.execute(_IDENTITY_SQL).fetchone()
     if row is None or row[0] != "nexus_migrator" or row[1] is not False:
         raise MigrationError("identity check failed: migrate runs only as nexus_migrator, never as a superuser")
-    # 2. Static scan of every file, applied or pending. No database call.
+    # 2. Static scan of every file, applied or pending: transaction control (FC-2) and the
+    #    owner-transfer bracket (s3.5.2). No database call.
     texts: dict[str, str] = {}
     files = discover(mdir)
     for f in files:
         text = _read_normalised(f)
         try:
             check_no_transaction_control(text)
+            check_owner_transfers(text)
         except MigrationError as e:
             raise MigrationError(f"{f.stem}: {e}") from None
         texts[f.stem] = text

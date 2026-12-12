@@ -12,6 +12,8 @@
 #
 # Transcription choices T-1..T-9 and interpretations are in the Task 2 plan s4.1 and
 # EVIDENCE s8.5. Changing any final permission changes spec/privileges.final.sha256.
+# `name_provisional: O-n` marks a function or type whose name or signature no approved document
+# fixes; the lock then records only the approved contract (owner, definer flag, grantees).
 
 version: 2
 source: "ADR-005 rev 2.7, s2.8.8.4 (+ s2.8.8.1-3, s2.4)"
@@ -250,7 +252,7 @@ tables:
 
 types:                                # standalone composite return types; no USAGE for anyone (D6)
   nexus.mail_prepare_result:    {owner: nexus_mail_prepare_owner, since: M060, grants: {}}
-  nexus.invitation_lookup_result: {owner: nexus_invitation_lookup, since: M070, grants: {}}   # name: open item O-1
+  nexus.invitation_lookup_result: {owner: nexus_invitation_lookup, since: M070, grants: {}, name_provisional: O-1}
 
 functions:
   nexus.mail_prepare:
@@ -262,9 +264,12 @@ functions:
   nexus.mail_mark_sent:
     {args: "uuid, bigint, text", owner: nexus_mail_complete_owner, security_definer: true, since: M060,
      grants: {EXECUTE: [nexus_mailer]}}
-  nexus.invitation_lookup:            # s2.4; name: open item O-1
+  # s2.4 fixes the owner, SECURITY DEFINER and EXECUTE for nexus_app only. It fixes neither the
+  # function's name nor its argument type, and no standalone result type: name, args and the
+  # result type above are placeholders (open item O-1) and are kept out of the final-spec lock.
+  nexus.invitation_lookup:
     {args: "bytea", owner: nexus_invitation_lookup, security_definer: true, since: M070,
-     grants: {EXECUTE: [nexus_app]}}
+     grants: {EXECUTE: [nexus_app]}, name_provisional: O-1}
   nexus.auth_consume_token:           # s2.8.8.2 (Proposed)
     {args: "text, bytea", owner: nexus_token_consume_owner, security_definer: true, since: M070,
      grants: {EXECUTE: [nexus_app]}}

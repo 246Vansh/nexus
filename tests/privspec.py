@@ -216,8 +216,11 @@ def _validate(doc) -> None:
     for section, priv_name in (("types", "USAGE"), ("functions", "EXECUTE")):
         for name, o in (doc.get(section) or {}).items():
             k = f"{section}.{name}"
-            allowed = {"owner", "since", "grants"} | ({"args", "security_definer"} if section == "functions" else set())
+            allowed = {"owner", "since", "grants", "name_provisional"} | (
+                {"args", "security_definer"} if section == "functions" else set())
             _mapping(k, o, allowed)
+            if "name_provisional" in o and not re.fullmatch(r"O-[0-9]+", str(o["name_provisional"])):
+                _fail(f"{k}.name_provisional", "expected an open-item ID such as O-1")
             role(f"{k}.owner", o.get("owner"))
             s = stage(f"{k}.since", o.get("since"))
             if section == "functions":
@@ -539,16 +542,33 @@ def ownership_mismatches(conn, spec: dict, stage: str) -> list[tuple[str, str | 
 
 # ---------------------------------------------------------------- completeness lock (s4.4)
 
+def provisional_objects(spec: dict) -> set[str]:
+    """ACL object keys of functions and types whose name or signature no approved document fixes."""
+    out = {function_object(n, f["args"]) for n, f in (spec.get("functions") or {}).items() if "name_provisional" in f}
+    out |= {n for n, t in (spec.get("types") or {}).items() if "name_provisional" in t}
+    return out
+
+
 def final_lock_material(spec: dict) -> str:
     """Canonical text hashed into spec/privileges.final.sha256.
 
     One `acl|kind|object|column|grantee|privilege|grantable|grantor` line per entry of
-    expected_acl(spec, "M080") (None rendered as empty), sorted; then one
+    expected_acl(spec, "M080") (None rendered as empty), sorted, EXCEPT entries on objects
+    marked `name_provisional`. For each such function, one name-free line carries only what an
+    approved document fixes: `contract|function|owner|security_definer|privilege=grantees`
+    (grantees sorted, comma-separated); provisional types contribute nothing. Then one
     `count|grantee|table|n` line per (role or PUBLIC, YAML table), tables sorted, grantees in
     spec order then PUBLIC, n = table- plus column-level entries. LF line ends, trailing LF.
     """
-    entries = expected_acl(spec, FINAL_STAGE)
+    provisional = provisional_objects(spec)
+    entries = frozenset(e for e in expected_acl(spec, FINAL_STAGE) if e.object not in provisional)
     lines = sorted("acl|" + "|".join("" if v is None else str(v) for v in e) for e in entries)
+    contracts = []
+    for f in (spec.get("functions") or {}).values():
+        if "name_provisional" in f:
+            grants = ";".join(f"{p}={','.join(sorted(g))}" for p, g in sorted((f.get("grants") or {}).items()))
+            contracts.append(f"contract|function|{f['owner']}|{f['security_definer']}|{grants}")
+    lines += sorted(contracts)
     for table in sorted(spec["tables"]):
         for g in list(spec["roles"]) + [PUBLIC]:
             n = sum(1 for e in entries if e.kind in ("table", "column") and e.object == table and e.grantee == g)
