@@ -275,7 +275,7 @@ def test_spec_columns_match_catalog(oracle):
         (rel,) = oracle.conn.execute("SELECT to_regclass(%s)::oid", (name,)).fetchone()
         assert rel is not None, f"{name}: no table"
         cols = [r[0] for r in oracle.conn.execute(
-            "SELECT attname FROM pg_attribute WHERE attrelid = %s AND attnum > 0 AND NOT attisdropped "
+            "SELECT attname FROM pg_attribute WHERE attrelid = %s::int8::oid AND attnum > 0 AND NOT attisdropped "
             "ORDER BY attnum", (rel,))]
         assert cols == t["columns"], name
 
@@ -288,10 +288,10 @@ def test_tenant_tables_have_tenant_id_and_composite_unique(oracle):
         assert rel is not None, f"{name}: no table"
         row = oracle.conn.execute(
             "SELECT format_type(atttypid, atttypmod), attnotnull FROM pg_attribute "
-            "WHERE attrelid = %s AND attname = 'tenant_id' AND NOT attisdropped", (rel,)).fetchone()
+            "WHERE attrelid = %s::int8::oid AND attname = 'tenant_id' AND NOT attisdropped", (rel,)).fetchone()
         assert row == ("uuid", True), name
         (ok,) = oracle.conn.execute(
-            "SELECT EXISTS (SELECT 1 FROM pg_constraint k WHERE k.conrelid = %s AND k.contype = 'u' AND "
+            "SELECT EXISTS (SELECT 1 FROM pg_constraint k WHERE k.conrelid = %s::int8::oid AND k.contype = 'u' AND "
             "(SELECT array_agg(a.attname::text ORDER BY u.ord) FROM unnest(k.conkey) WITH ORDINALITY u(attnum, ord) "
             " JOIN pg_attribute a ON a.attrelid = k.conrelid AND a.attnum = u.attnum) = ARRAY['tenant_id', 'id'])",
             (rel,)).fetchone()
@@ -330,7 +330,7 @@ def test_users_created_at_column(oracle):
     row = oracle.conn.execute(
         "SELECT format_type(a.atttypid, a.atttypmod), a.attnotnull, pg_get_expr(d.adbin, d.adrelid) "
         "FROM pg_attribute a LEFT JOIN pg_attrdef d ON d.adrelid = a.attrelid AND d.adnum = a.attnum "
-        "WHERE a.attrelid = %s AND a.attname = 'created_at' AND NOT a.attisdropped", (rel,)).fetchone()
+        "WHERE a.attrelid = %s::int8::oid AND a.attname = 'created_at' AND NOT a.attisdropped", (rel,)).fetchone()
     assert row == ("timestamp with time zone", True, "now()")
 
 

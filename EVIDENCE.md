@@ -361,3 +361,45 @@ Command: `uv run pytest -q -W error -rA`, run once against the live Task 1 clust
 Totals: `NotImplementedError` 128 (111 + 12 failed, 5 setup errors); schema `nexus` missing 129; schema `nexus_meta` missing 12; `template0` PUBLIC `CONNECT` present 1; unscoped settings 1. That is 271, with no other reason. The output contains no secret and no SQL text from the product code.
 
 `spec/privileges.final.sha256` holds a placeholder at this commit (controller ruling P1). It is computed in Step 4 from the implemented `expected_acl(spec, "M080")` (§8.1.2).
+
+### 8.1.1 Phase U: unit GREEN (no database)
+
+`tests/privspec.py` and the `scripts/apply.py` ledger, scanner and migrate functions are implemented (Step 4). The cluster is unchanged. Nothing in this phase connected to the database: `migrate()` ran only against the fake connection in `test_apply_unit.py`, which `g2db.migrator_conn` is patched to return.
+
+Command (the no-DB `test_privileges.py` tests are named explicitly, so no DB-backed test is collected):
+
+```
+uv run pytest -q -W error -rA tests/test_apply_unit.py \
+  tests/test_privileges.py::test_spec_loads_and_validates tests/test_privileges.py::test_spec_rejects_bad_entries \
+  tests/test_privileges.py::test_final_spec_lock tests/test_privileges.py::test_stages_monotonic \
+  tests/test_privileges.py::test_final_stage_is_complete_matrix tests/test_privileges.py::test_expected_acl_stage_filtering \
+  tests/test_privileges.py::test_oracle_parametrisation_nonempty tests/test_privileges.py::test_owner_exclusion_rules
+```
+
+```
+140 passed in 2.25s
+```
+
+- `test_apply_unit.py`: 123, that is the 12 Task 1 cases plus 111 new ones (72 transaction-control rejections, 14 scanner acceptances, 10 fail-closed cases, and the checksum, discover, plan, lock-order, lock-timeout, missing-ledger, concurrent-change, rollback, transaction-ID and identity tests).
+- `test_privileges.py` (no DB): 17, namely `test_spec_loads_and_validates`, `test_spec_rejects_bad_entries` (10 cases), `test_final_spec_lock`, `test_stages_monotonic`, `test_final_stage_is_complete_matrix`, `test_expected_acl_stage_filtering`, `test_oracle_parametrisation_nonempty` and `test_owner_exclusion_rules`.
+- `tests/test_gen_env.py` (no DB, Task 1) was also re-run: `6 passed`.
+
+Expected-state sizes from `expected_acl(spec, stage)`: B0 4; M010 to M040 24 (4 database, 8 schema `USAGE`, 12 default-ACL self-entries); M050 142; M060 221; M070 and M080 240.
+
+### 8.1.2 Final-spec lock (`spec/privileges.final.sha256`)
+
+Value: `bbb602885c581b52e241ef14da26239a070a99e80883e39440e286788880537a`
+
+Computed in Step 4 from the implemented oracle, per plan §4.4 and controller ruling P1, by `privspec.final_lock_digest(load_privilege_spec())`. To re-derive it:
+
+```
+uv run python -c "import sys; sys.path.insert(0, 'tests'); import privspec; print(privspec.final_lock_digest(privspec.load_privilege_spec()))"
+```
+
+The canonical material (`privspec.final_lock_material`) is UTF-8 text with LF line ends and a trailing LF, 340 lines and 25,057 bytes:
+
+1. One line per entry of `expected_acl(spec, "M080")`: `acl|kind|object|column|grantee|privilege|grantable|grantor`, with `None` rendered as an empty field and `grantable` as `False`. The lines are sorted as strings. There are 240: 197 column, 14 table, 12 default ACL, 8 schema, 5 function and 4 database entries.
+2. Then one line per (grantee, YAML table): `count|grantee|table|n`, where `n` is the number of table- and column-level entries. Tables are in sorted order, and grantees follow the spec's `roles` order, then `PUBLIC`. That is 10 tables × 10 grantees = 100 lines, including zero counts.
+3. The SHA-256 hex digest of that text is the lock.
+
+Checked without a database: removing one column from a final grant changes the digest. Changing only a `since` does not, because the lock covers the final state; per-stage expectations are covered by `test_stages_monotonic` and `test_final_stage_is_complete_matrix`.

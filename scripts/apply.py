@@ -1,7 +1,7 @@
 """Apply bootstrap (B0) and ordered migrations (M*) to the local G2 container.
 
   python scripts/apply.py bootstrap   # B0 as cluster admin, then login-role passwords from .env
-  python scripts/apply.py migrate     # migrations/*.sql in name order, as nexus_migrator
+  python scripts/apply.py migrate     # pending migrations/NNN_*.sql, each atomically with its ledger row
 
 B0 is split into segments by lines of the form `-- @@ <dbname>`; each segment runs on that
 database in autocommit. A multi-statement string sent as one simple query runs as a single
@@ -10,12 +10,14 @@ implicit transaction, so a segment containing CREATE DATABASE must contain nothi
 resume logic: on any error, recreate the disposable container (compose down + up).
 Passwords are never in SQL files and never printed; only SCRAM verifiers are sent.
 """
+import hashlib
 import re
 import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "tests"))
 
+import psycopg  # noqa: E402
 from psycopg import sql  # noqa: E402
 
 import g2db  # noqa: E402
@@ -96,28 +98,304 @@ MIGRATE_LOCK_KEY: tuple[int, int] = (0x4E58, 0x0001)  # class "NX", object 1 "mi
 MIGRATE_LOCK_TIMEOUT: str = "5s"                     # lock wait bound; see migrations/000_constants.md
 
 
+_MIGRATION_ID = re.compile(r"^[0-9]{3}_[a-z0-9_]+$")
+
+
+def _read_normalised(path: Path) -> str:
+    """Strict UTF-8 decode, then CRLF and CR normalised to LF."""
+    try:
+        text = path.read_bytes().decode("utf-8", errors="strict")
+    except UnicodeDecodeError:
+        raise MigrationError(f"{path.stem}: not valid UTF-8") from None
+    return text.replace("\r\n", "\n").replace("\r", "\n")
+
+
 def file_checksum(path: Path) -> bytes:
-    raise NotImplementedError
+    """SHA-256 of the file's normalised text (see _read_normalised)."""
+    return hashlib.sha256(_read_normalised(path).encode("utf-8")).digest()
 
 
 def discover(dir: Path) -> list[Path]:
-    raise NotImplementedError
+    """NNN_*.sql in name order. Rejects duplicate prefixes and malformed .sql names; ignores other files."""
+    files = sorted((p for p in Path(dir).glob("*.sql") if p.is_file()), key=lambda p: p.name)
+    seen: dict[str, str] = {}
+    for p in files:
+        if not _MIGRATION_ID.match(p.stem):
+            raise MigrationError(f"{p.name}: migration file name must match NNN_<a-z0-9_>.sql")
+        prefix = p.stem[:3]
+        if prefix in seen:
+            raise MigrationError(f"duplicate migration prefix {prefix}: {seen[prefix]}, {p.stem}")
+        seen[prefix] = p.stem
+    return files
+
+
+# ---------------------------------------------------------------- static scanner (s3.5.1, FC-2)
+
+_PLACEHOLDER = " _q_ "  # stands in for a string, quoted identifier or dollar-quoted body
+_DOLLAR_TAG = re.compile(r"\$(?:[A-Za-z_\u0080-\U0010FFFF][A-Za-z0-9_\u0080-\U0010FFFF]*)?\$")
+_BEGIN_ATOMIC = re.compile(r"\bBEGIN\s+ATOMIC\b", re.I)
+_FIRST_WORDS = re.compile(r"\s*([A-Za-z_]+)(?:\s+([A-Za-z_]+))?")
+_TX_CONTROL = {"BEGIN", "START", "COMMIT", "END", "ROLLBACK", "ABORT", "SAVEPOINT", "RELEASE"}
+
+
+def _line(text: str, i: int) -> int:
+    return text.count("\n", 0, i) + 1
+
+
+def _fail_at(text: str, i: int, reason: str) -> MigrationError:
+    return MigrationError(f"line {_line(text, i)}: {reason}")
+
+
+def _is_ident_char(ch: str) -> bool:
+    return ch.isalnum() or ch in "_$" or ord(ch) >= 0x80
+
+
+def _end_quoted(text: str, j: int, quote: str, start: int, what: str) -> int:
+    """Standard rules: a doubled quote is an escaped quote; a backslash is ordinary."""
+    while True:
+        k = text.find(quote, j)
+        if k < 0:
+            raise _fail_at(text, start, f"unterminated {what}")
+        if text.startswith(quote, k + 1):
+            j = k + 2
+            continue
+        return k + 1
+
+
+def _end_escape_string(text: str, j: int, start: int) -> int:
+    """E'...': a backslash escapes the next character; a doubled quote is also an escaped quote."""
+    n = len(text)
+    while j < n:
+        ch = text[j]
+        if ch == "\\":
+            j += 2
+        elif ch == "'":
+            if text.startswith("'", j + 1):
+                j += 2
+            else:
+                return j + 1
+        else:
+            j += 1
+    raise _fail_at(text, start, "unterminated escape string")
+
+
+def _split(text: str) -> list[tuple[str, list[int]]]:
+    """One left-to-right pass. Returns top-level statements with the source offset of each character."""
+    nul = text.find("\x00")
+    if nul >= 0:
+        raise _fail_at(text, nul, "NUL character")
+    stmts: list[tuple[str, list[int]]] = []
+    buf: list[str] = []
+    pos: list[int] = []
+
+    def emit(piece: str, at: int) -> None:
+        buf.append(piece)
+        pos.extend([at] * len(piece))
+
+    def flush() -> None:
+        s = "".join(buf)
+        if s.strip():
+            stmts.append((s, list(pos)))
+        buf.clear()
+        pos.clear()
+
+    i, n = 0, len(text)
+    while i < n:
+        c = text[i]
+        prev_ident = i > 0 and _is_ident_char(text[i - 1])
+        if c == "\\" and not text[text.rfind("\n", 0, i) + 1:i].strip():
+            raise _fail_at(text, i, "backslash command at the start of a line (psql meta-command)")
+        if text.startswith("--", i):
+            j = text.find("\n", i)
+            emit(" ", i)
+            i = n if j < 0 else j
+            continue
+        if text.startswith("/*", i):
+            depth, j = 1, i + 2
+            while depth:
+                if j >= n:
+                    raise _fail_at(text, i, "unterminated block comment")
+                if text.startswith("/*", j):
+                    depth, j = depth + 1, j + 2
+                elif text.startswith("*/", j):
+                    depth, j = depth - 1, j + 2
+                else:
+                    j += 1
+            emit(" ", i)
+            i = j
+            continue
+        end = None
+        if not prev_ident and c in "Ee" and text.startswith("'", i + 1):
+            end = _end_escape_string(text, i + 2, i)
+        elif not prev_ident and c in "Uu" and text.startswith("&'", i + 1):
+            end = _end_quoted(text, i + 3, "'", i, "string")
+        elif not prev_ident and c in "Uu" and text.startswith('&"', i + 1):
+            end = _end_quoted(text, i + 3, '"', i, "quoted identifier")
+        elif not prev_ident and c in "BbXxNn" and text.startswith("'", i + 1):
+            end = _end_quoted(text, i + 2, "'", i, "string")
+        elif c == "'":
+            end = _end_quoted(text, i + 1, "'", i, "string")
+        elif c == '"':
+            end = _end_quoted(text, i + 1, '"', i, "quoted identifier")
+        elif c == "$" and not prev_ident:
+            m = _DOLLAR_TAG.match(text, i)
+            if m:  # $tag$ ... $tag$ (case-sensitive); $1 and a lone $ do not match
+                k = text.find(m.group(0), m.end())
+                if k < 0:
+                    raise _fail_at(text, i, "unterminated dollar-quoted body")
+                end = k + len(m.group(0))
+        if end is not None:
+            emit(_PLACEHOLDER, i)
+            i = end
+            continue
+        if c == ";":
+            flush()
+        else:
+            emit(c, i)
+        i += 1
+    flush()
+    for s, p in stmts:
+        m = _BEGIN_ATOMIC.search(s)
+        if m:
+            raise _fail_at(text, p[m.start()], "SQL-standard routine body is not allowed (use a dollar-quoted body)")
+    return stmts
 
 
 def scan_statements(sql_text: str) -> list[str]:
-    raise NotImplementedError
+    """Top-level statements, comments replaced by a space and quoted constructs by a placeholder.
+
+    Fails closed (MigrationError with a line number, never SQL text) on unterminated
+    constructs, BEGIN ATOMIC bodies, NUL characters and psql meta-commands.
+    """
+    return [s.strip() for s, _ in _split(sql_text)]
 
 
 def check_no_transaction_control(sql_text: str) -> None:
-    raise NotImplementedError
+    """Reject top-level transaction control (BEGIN, START, COMMIT, END, ROLLBACK, ABORT,
+    SAVEPOINT, RELEASE, PREPARE TRANSACTION). Bodies of DO/CALL are opaque by design."""
+    for s, p in _split(sql_text):
+        m = _FIRST_WORDS.match(s)
+        if not m:
+            continue
+        first, second = m.group(1).upper(), (m.group(2) or "").upper()
+        if first in _TX_CONTROL or (first == "PREPARE" and second == "TRANSACTION"):
+            raise _fail_at(sql_text, p[m.start(1)], "transaction control statement is not allowed")
 
 
-def plan_pending(files: list[Path], applied: dict[str, bytes]) -> list[Path]:
-    raise NotImplementedError
+# ---------------------------------------------------------------- ledger planning and migrate
+
+def plan_pending(files: list[Path], applied: dict[str, bytes], *,
+                 checksums: dict[str, bytes] | None = None) -> list[Path]:
+    """Pending files, after checking every ledger row against the files (whole run rejected otherwise)."""
+    by_id = {f.stem: f for f in files}
+    for mid in sorted(applied):
+        if mid not in by_id:
+            raise MigrationError(f"{mid}: applied migration missing")
+        current = checksums[mid] if checksums is not None else file_checksum(by_id[mid])
+        if bytes(current) != bytes(applied[mid]):
+            raise MigrationError(f"{mid}: changed checksum")
+    pending = [f for f in files if f.stem not in applied]
+    top = max(applied) if applied else None
+    for f in pending:
+        if top is not None and f.stem < top:
+            raise MigrationError(f"{f.stem}: out of order (highest applied is {top})")
+    return pending
+
+
+_IDENTITY_SQL = "SELECT current_user, rolsuper FROM pg_roles WHERE rolname = current_user"
+
+
+def _db_reason(e: psycopg.Error) -> str:
+    if e.sqlstate == "55P03":
+        return "lock timeout"
+    return e.diag.message_primary or type(e).__name__
+
+
+def _take_lock(conn) -> None:
+    """First statements of every migrate transaction (FC-1): own lock bound, then the advisory key."""
+    conn.execute("SELECT set_config('lock_timeout', %s, true)", (MIGRATE_LOCK_TIMEOUT,))
+    conn.execute("SELECT pg_advisory_xact_lock(%s, %s)", MIGRATE_LOCK_KEY)
+
+
+def _read_ledger(conn) -> dict[str, bytes]:
+    (reg,) = conn.execute("SELECT to_regclass('nexus_meta.schema_migrations')").fetchone()
+    if reg is None:
+        raise MigrationError("ledger missing (run bootstrap)")
+    conn.execute("LOCK TABLE nexus_meta.schema_migrations IN ACCESS EXCLUSIVE MODE")
+    rows = conn.execute(
+        "SELECT migration_id, checksum FROM nexus_meta.schema_migrations ORDER BY migration_id").fetchall()
+    return {mid: bytes(cs) for mid, cs in rows}
+
+
+def _migrate(conn, mdir: Path) -> None:
+    # 1. Identity: the only database access before the static scan.
+    row = conn.execute(_IDENTITY_SQL).fetchone()
+    if row is None or row[0] != "nexus_migrator" or row[1] is not False:
+        raise MigrationError("identity check failed: migrate runs only as nexus_migrator, never as a superuser")
+    # 2. Static scan of every file, applied or pending. No database call.
+    texts: dict[str, str] = {}
+    files = discover(mdir)
+    for f in files:
+        text = _read_normalised(f)
+        try:
+            check_no_transaction_control(text)
+        except MigrationError as e:
+            raise MigrationError(f"{f.stem}: {e}") from None
+        texts[f.stem] = text
+    checksums = {mid: hashlib.sha256(t.encode("utf-8")).digest() for mid, t in texts.items()}
+    try:
+        # 3. Pre-flight transaction.
+        _take_lock(conn)
+        plan = plan_pending(files, _read_ledger(conn), checksums=checksums)
+        conn.commit()
+        if not plan:
+            print("nothing to apply")
+            return
+        # 4. One transaction per pending file.
+        for idx, f in enumerate(plan):
+            mid = f.stem
+            _take_lock(conn)
+            fresh = _read_ledger(conn)
+            try:
+                again = plan_pending(files, fresh, checksums=checksums)
+            except MigrationError:
+                raise MigrationError("ledger changed concurrently") from None
+            if again != plan[idx:]:
+                raise MigrationError("ledger changed concurrently")
+            (xid,) = conn.execute("SELECT pg_current_xact_id()::text").fetchone()
+            try:
+                conn.execute(texts[mid])
+            except psycopg.Error as e:
+                raise MigrationError(f"{mid}: {_db_reason(e)}") from None
+            (xid_after,) = conn.execute("SELECT pg_current_xact_id()::text").fetchone()
+            if xid_after != xid:
+                raise MigrationError(f"{mid}: transaction ended inside migration")
+            conn.execute(
+                "INSERT INTO nexus_meta.schema_migrations (migration_id, checksum) VALUES (%s, %s)",
+                (mid, checksums[mid]))
+            conn.commit()
+            print(f"applied {mid}")
+    except psycopg.Error as e:
+        raise MigrationError(_db_reason(e)) from None
 
 
 def migrate(dir: Path = g2db.ROOT / "migrations") -> None:
-    raise NotImplementedError
+    """Apply pending migrations, each atomically with its ledger row (Task 2 plan s3.5).
+
+    Any error rolls back the current transaction (file effects, ledger row, advisory lock)
+    and stops; later files are not attempted. Messages never contain SQL text or values.
+    """
+    conn = g2db.migrator_conn()
+    try:
+        _migrate(conn, Path(dir))
+    except BaseException:
+        try:
+            conn.rollback()
+        except psycopg.Error:
+            pass  # the connection is unusable; the server rolls back when it closes
+        raise
+    finally:
+        conn.close()
 
 
 if __name__ == "__main__":
@@ -128,6 +406,8 @@ if __name__ == "__main__":
         cmds[sys.argv[1]]()
     except SystemExit:
         raise
+    except MigrationError as e:  # ID and reason only; nothing was left half-applied
+        sys.exit(f"migrate failed: {e}")
     except Exception as e:  # message only: never echo statements or values
         msg = getattr(getattr(e, "diag", None), "message_primary", None) or type(e).__name__
         sys.exit(
