@@ -69,3 +69,42 @@ Suite collects (30 tests, no import errors): `uv run pytest --collect-only -q`. 
      DESKTOP-TCJGVC1\Admin:(F)
 ```
 The file is created 0600 and, on Windows, `gen_env.py` removes inheritance on this one file and grants only the current user, SYSTEM and Administrators, then verifies. Before this, the inherited ACL also granted read to `CodexSandboxUsers`. No other file or folder ACL was touched.
+
+## 2. RED run (before `bootstrap/00_cluster.sql` exists)
+
+Run against the fresh container (commit `5af4f73`), `.env` unchanged. The three passing tests need no database. Each error is for the expected reason: `nexus_g2` does not exist (harness/runtime connections), or the login role does not exist (PostgreSQL reports a missing role as a password authentication failure). No harness bug: all 27 errors are connection-time.
+
+| Outcome | Test | Reason |
+|---|---|---|
+| PASSED | `tests/test_roles.py::test_runtime_fixture_refuses_superuser` |  |
+| PASSED | `tests/test_roles.py::test_harness_conn_requires_marker` |  |
+| PASSED | `tests/test_roles.py::test_admin_conn_gated_without_marker` |  |
+| ERROR | `tests/test_roles.py::test_server_version` | database "nexus_g2" does not exist |
+| ERROR | `tests/test_roles.py::test_login_roles_not_privileged` | database "nexus_g2" does not exist |
+| ERROR | `tests/test_roles.py::test_owner_roles_nologin_noinherit` | database "nexus_g2" does not exist |
+| ERROR | `tests/test_roles.py::test_memberships_exact` | database "nexus_g2" does not exist |
+| ERROR | `tests/test_roles.py::test_no_runtime_role_reaches_owner[nexus_invitation_lookup-nexus_app]` | database "nexus_g2" does not exist |
+| ERROR | `tests/test_roles.py::test_no_runtime_role_reaches_owner[nexus_invitation_lookup-nexus_outbox_relay]` | database "nexus_g2" does not exist |
+| ERROR | `tests/test_roles.py::test_no_runtime_role_reaches_owner[nexus_invitation_lookup-nexus_mailer]` | database "nexus_g2" does not exist |
+| ERROR | `tests/test_roles.py::test_no_runtime_role_reaches_owner[nexus_mail_prepare_owner-nexus_app]` | database "nexus_g2" does not exist |
+| ERROR | `tests/test_roles.py::test_no_runtime_role_reaches_owner[nexus_mail_prepare_owner-nexus_outbox_relay]` | database "nexus_g2" does not exist |
+| ERROR | `tests/test_roles.py::test_no_runtime_role_reaches_owner[nexus_mail_prepare_owner-nexus_mailer]` | database "nexus_g2" does not exist |
+| ERROR | `tests/test_roles.py::test_no_runtime_role_reaches_owner[nexus_mail_token_owner-nexus_app]` | database "nexus_g2" does not exist |
+| ERROR | `tests/test_roles.py::test_no_runtime_role_reaches_owner[nexus_mail_token_owner-nexus_outbox_relay]` | database "nexus_g2" does not exist |
+| ERROR | `tests/test_roles.py::test_no_runtime_role_reaches_owner[nexus_mail_token_owner-nexus_mailer]` | database "nexus_g2" does not exist |
+| ERROR | `tests/test_roles.py::test_no_runtime_role_reaches_owner[nexus_mail_complete_owner-nexus_app]` | database "nexus_g2" does not exist |
+| ERROR | `tests/test_roles.py::test_no_runtime_role_reaches_owner[nexus_mail_complete_owner-nexus_outbox_relay]` | database "nexus_g2" does not exist |
+| ERROR | `tests/test_roles.py::test_no_runtime_role_reaches_owner[nexus_mail_complete_owner-nexus_mailer]` | database "nexus_g2" does not exist |
+| ERROR | `tests/test_roles.py::test_no_runtime_role_reaches_owner[nexus_token_consume_owner-nexus_app]` | database "nexus_g2" does not exist |
+| ERROR | `tests/test_roles.py::test_no_runtime_role_reaches_owner[nexus_token_consume_owner-nexus_outbox_relay]` | database "nexus_g2" does not exist |
+| ERROR | `tests/test_roles.py::test_no_runtime_role_reaches_owner[nexus_token_consume_owner-nexus_mailer]` | database "nexus_g2" does not exist |
+| ERROR | `tests/test_roles.py::test_runtime_settings[nexus_app]` | password authentication failed for user "nexus_migrator" |
+| ERROR | `tests/test_roles.py::test_runtime_settings[nexus_outbox_relay]` | password authentication failed for user "nexus_migrator" |
+| ERROR | `tests/test_roles.py::test_runtime_settings[nexus_mailer]` | password authentication failed for user "nexus_migrator" |
+| ERROR | `tests/test_roles.py::test_runtime_settings[nexus_migrator]` | password authentication failed for user "nexus_migrator" |
+| ERROR | `tests/test_roles.py::test_harness_conn_with_marker_is_allowed` | database "nexus_g2" does not exist |
+| ERROR | `tests/test_roles.py::test_no_predefined_role_membership[nexus_app]` | database "nexus_g2" does not exist |
+| ERROR | `tests/test_roles.py::test_no_predefined_role_membership[nexus_outbox_relay]` | database "nexus_g2" does not exist |
+| ERROR | `tests/test_roles.py::test_no_predefined_role_membership[nexus_mailer]` | database "nexus_g2" does not exist |
+
+Summary: `3 passed, 27 errors in 3.78s`
