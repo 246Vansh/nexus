@@ -604,3 +604,43 @@ These are unrelated database changes. All three run at GREEN (Step 9), where the
 The database is at stage B0, as bootstrap left it.
 
 **Owner decision (2026-12-12, after Step 7).** The stage-specific test selection is approved: the three M020-only tests are deselected at B0, and GREEN runs the complete suite. Recorded in plan §5.1 (revision 3.2). Guard: those three tests now use the `m020_stage` fixture in `tests/test_migrations.py`. Before the body, it **fails** unless every real migration file is applied, with matching checksums, and `010_schema` and `020_tables` are in the ledger. After the body, it checks that the real `migrations/*.sql` files are unchanged. A run at the wrong stage therefore fails before `migrate()` is called, and cannot commit a probe migration. The R2 record above is unchanged.
+
+### 8.2.1 Step 8: M010 and M020
+
+**M010 form (plan §3.2 fallback).** The probe ran as `nexus_migrator` in a rolled-back transaction, one savepoint per statement:
+
+- `ALTER DEFAULT PRIVILEGES FOR ROLE <r> REVOKE EXECUTE ON FUNCTIONS` / `REVOKE USAGE ON TYPES FROM PUBLIC` **succeeded for `nexus_migrator`**.
+- The same statement **failed with SQLSTATE 42501 for all five owner roles**, because the migrator's memberships are `SET TRUE, INHERIT FALSE`.
+- The fallback `SET ROLE <owner>; ALTER DEFAULT PRIVILEGES REVOKE …; RESET ROLE` **succeeded for all five**, as a second rolled-back probe. It produced global rows (`defaclnamespace = 0`) holding only the self-entry, for example `{nexus_mail_prepare_owner=X/nexus_mail_prepare_owner}` (`f`) and `{…=U/…}` (`T`). After `RESET ROLE`, `current_user` was `nexus_migrator`.
+- After the rollback, `pg_default_acl` had 0 rows.
+- **M010 therefore uses `FOR ROLE nexus_migrator` for the migrator and the `SET ROLE` fallback for the owners.** No membership changed.
+
+**Before applying:**
+
+- Both files pass `check_no_transaction_control` and `check_owner_transfers` (25 and 13 statements, LF).
+- A rolled-back dry run ran them exactly as `migrate` does (lock, session pin, one string per file): 9 tables and 12 default-ACL rows, with `current_user` back to `nexus_migrator`. After the rollback: 0 objects, 0 default-ACL rows, ledger empty.
+- The `m020_stage` guard was shown at B0: the three M020-only tests each failed in the fixture ("requires stage M020 or later…"), before `migrate()` was called. Ledger 0 rows, `nexus.zz_late` absent.
+- **Independent pre-apply review** (a fresh Opus reviewer, read-only, no database) returned **"Approve to apply"**, with no High or Medium. It checked:
+  - M010 against plan §3.2: 8 `USAGE` grantees, no grant on `nexus_meta`, the fallback ending in `RESET ROLE`, and the session role correct for the ledger insert;
+  - M020 table by table against plan §3.3 and §3.3.1, including the column order parsed against `spec/privileges.yaml`, `UNIQUE (tenant_id, id)` on the three tenant tables, I-2, I-4, I-5, I-6 and OQ-30 = 8;
+  - full schema qualification, and the regex escapes under `standard_conforming_strings = on`.
+
+  It also left:
+
+  - **Low:** the M010 comment cited a missing EVIDENCE section. Before applying, the comment was changed to point here (§8.2.1), and this record was added.
+  - **Info:**
+    - `apply.py` does not re-check `current_user` after a file runs (defence in depth for future migrations);
+    - the foreign keys use the default `NO ACTION`;
+    - `UNIQUE (identity_provider_id, subject)` is `NULLS DISTINCT`.
+
+**Apply.**
+
+```
+uv run python scripts/apply.py migrate
+applied 010_schema
+applied 020_tables
+uv run python scripts/apply.py migrate
+nothing to apply
+```
+
+A read-only check followed: the ledger rows are `010_schema` and `020_tables`, both with `applied_by = nexus_migrator`, and each stored checksum equals `file_checksum` of the committed file. The database is at stage M020. GREEN (Step 9) has not been run.
