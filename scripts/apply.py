@@ -299,6 +299,8 @@ _WS = re.compile(r"\s+")
 _GRANT_TMP = re.compile(r"GRANT CREATE ON SCHEMA nexus TO ([a-z_][a-z0-9_]*)", re.I)
 _REVOKE_TMP = re.compile(r"REVOKE CREATE ON SCHEMA nexus FROM ([a-z_][a-z0-9_]*)", re.I)
 _GRANT_PRIVS = re.compile(r"\bGRANT (.*?) ON ", re.I)
+_COLUMN_LIST = re.compile(r"\([^()]*\)")
+_GRANTABLE_PRIVS = {"SELECT", "INSERT", "UPDATE", "DELETE", "REFERENCES", "TRIGGER", "TRUNCATE", "USAGE", "EXECUTE"}
 _OWNER_TO = re.compile(r"\bOWNER TO (\S+)$", re.I)
 _TRANSFER = re.compile(r"ALTER (?:FUNCTION|TYPE) nexus\.\S.* OWNER TO ([a-z_][a-z0-9_]*)", re.I)
 
@@ -331,7 +333,10 @@ def check_owner_transfers(sql_text: str) -> None:
             open_role, open_at = g.group(1).lower(), at
             continue
         for privs in _GRANT_PRIVS.finditer(stmt):  # also ALTER DEFAULT PRIVILEGES ... GRANT ... ON
-            if set(re.findall(r"[A-Z]+", privs.group(1).upper())) & {"CREATE", "ALL"}:
+            # Allow-list, fail closed: PostgreSQL accepts a privilege spelled as a quoted identifier
+            # ("create"), which the scanner sees only as a placeholder.
+            items = _COLUMN_LIST.sub(" ", privs.group(1)).split(",")
+            if any(i.strip().upper() not in _GRANTABLE_PRIVS for i in items):
                 raise _fail_at(sql_text, at, "CREATE may be granted only as a temporary owner-transfer grant")
         r = _REVOKE_TMP.fullmatch(stmt)
         if r:

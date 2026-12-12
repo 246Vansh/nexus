@@ -551,8 +551,9 @@ R = f"REVOKE CREATE ON SCHEMA nexus FROM {OWNER};\n"
     "CREATE TABLE nexus.a (id uuid);\nALTER TABLE nexus.a OWNER TO nexus_migrator;\n",
     "GRANT SELECT (created_at) ON nexus.users TO nexus_app;\n",
     "-- GRANT CREATE ON SCHEMA nexus TO nexus_app;\nSELECT 'ALTER FUNCTION f() OWNER TO nexus_app';\n",
+    'GRANT SELECT ("Id", tenant_id), UPDATE (name) ON nexus.tenants TO nexus_app;\n',
 ], ids=["canonical", "two-brackets", "case-and-whitespace", "owner-to-migrator", "column-created_at",
-        "quoted-and-commented"])
+        "quoted-and-commented", "quoted-column-list"])
 def test_owner_transfer_bracket_accepted(text):
     apply.check_no_transaction_control(text)
     apply.check_owner_transfers(text)
@@ -580,6 +581,11 @@ def test_owner_transfer_bracket_accepted(text):
     ("GRANT CREATE ON DATABASE nexus_g2 TO nexus_app;\n", 1, "temporary owner-transfer grant"),
     ("ALTER DEFAULT PRIVILEGES FOR ROLE nexus_migrator GRANT CREATE ON SCHEMAS TO nexus_app;\n", 1,
      "temporary owner-transfer grant"),
+    ('GRANT "create" ON SCHEMA nexus TO nexus_app;\n', 1, "temporary owner-transfer grant"),
+    ('GRANT USAGE, "CREATE" ON SCHEMA nexus TO nexus_app;\n', 1, "temporary owner-transfer grant"),
+    ('ALTER DEFAULT PRIVILEGES FOR ROLE nexus_migrator GRANT "create" ON SCHEMAS TO nexus_app;\n', 1,
+     "temporary owner-transfer grant"),
+    ("GRANT TEMPORARY ON DATABASE nexus_g2 TO nexus_app;\n", 1, "temporary owner-transfer grant"),
     ("ALTER FUNCTION nexus.f(uuid) OWNER TO nexus_app;\n", 1, "outside a temporary CREATE bracket"),
     ('ALTER FUNCTION nexus.f(uuid) OWNER TO "nexus_mail_prepare_owner";\n', 1, "outside a temporary CREATE bracket"),
     ("SELECT 1;\nREASSIGN OWNED BY nexus_migrator TO nexus_mail_prepare_owner;\n", 2, "REASSIGN OWNED"),
@@ -587,7 +593,8 @@ def test_owner_transfer_bracket_accepted(text):
         "nested-grant", "other-statement-inside", "table-owner-inside", "other-owner-inside", "other-schema-inside",
         "set-role-inside", "grant-to-runtime-role", "grant-to-migrator", "grant-on-nexus-meta", "quoted-schema",
         "grant-list-with-create", "grant-all-schema", "grant-all-table", "grant-create-database",
-        "default-privileges-create", "owner-to-runtime-role", "owner-to-quoted-role", "reassign-owned"])
+        "default-privileges-create", "quoted-create", "quoted-create-in-list", "default-privileges-quoted",
+        "temporary", "owner-to-runtime-role", "owner-to-quoted-role", "reassign-owned"])
 def test_owner_transfer_bracket_rejected(text, line, reason):
     with pytest.raises(MigrationError) as e:
         apply.check_owner_transfers(text)

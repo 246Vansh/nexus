@@ -471,7 +471,7 @@ Requested by the project owner after Steps 1–5 (plan §10, revision 3). The co
 
 **R3-3.** `nexus.invitation_lookup(bytea)` and `nexus.invitation_lookup_result` are marked `name_provisional: O-1`. The final-spec lock now excludes the ACL entries of provisional objects. In their place it records only the ADR-005 §2.4 contract line, `contract|function|nexus_invitation_lookup|True|EXECUTE=nexus_app`.
 
-- New lock: `4e9d063cada20a5362e2feb085166be9a5ecc14901a6904375e1f3febac02c57` (was `bbb60288…537a`).
+- Lock at `e867fa9`: `4e9d063c…2c57` (was `bbb60288…537a`). It was superseded by the follow-up fix below.
 - Lock material: 340 lines, 25,029 bytes. That is 239 `acl` lines (4 function entries instead of 5), 1 `contract` line and 100 `count` lines.
 
 **R3-4.** The advisory-lock coverage limits L-1 to L-8 are in plan §3.5.3, and a pointer is in `migrations/000_constants.md`. Code is unchanged for R3-4.
@@ -485,3 +485,11 @@ uv run pytest -q -W error tests/test_apply_unit.py tests/test_gen_env.py <the 10
 ```
 
 That is `test_apply_unit.py` 160 (128 + 32 owner-transfer cases), `test_gen_env.py` 6, and the no-DB `test_privileges.py` tests 24 (17 + 6 + 1). Full collection: 419 tests.
+
+**Automated security review of `e867fa9` (two findings, both fixed in the follow-up commit):**
+
+1. **High, parser differential.** `check_owner_transfers` used a deny-list (`CREATE`/`ALL`) on the privilege words. PostgreSQL also accepts a privilege spelled as a quoted identifier (`GRANT "create" ON SCHEMA nexus …`), and the scanner sees that only as a placeholder, so it passed. **Fix:** an allow-list (`SELECT INSERT UPDATE DELETE REFERENCES TRIGGER TRUNCATE USAGE EXECUTE`, with column lists ignored). Anything else, including a quoted word, is rejected, except the exact bracket grant. Four new rejected cases and one new accepted case cover it.
+2. **Medium, lock weakening.** Provisional types contributed nothing to the lock, so a grant or owner change on one was invisible. **Fix:** every provisional function or type now adds a name-free contract line holding its owner, its definer flag, its grants (or `none`) and `grantable=False`. Three new lock cases cover it.
+
+- New lock: `8361359c07800e3a6267c317172fac2b9a2d3469ba6a1d50fc6f315d52385eaf`. The lock material is 341 lines and 25,105 bytes.
+- Run with the same command as above: **198 passed**. That is `test_apply_unit.py` 165, `test_gen_env.py` 6, and the no-DB `test_privileges.py` tests 27.

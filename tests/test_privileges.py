@@ -154,6 +154,10 @@ def _lookup(doc):
     return doc["functions"]["nexus.invitation_lookup"]
 
 
+def _lookup_type(doc):
+    return doc["types"]["nexus.invitation_lookup_result"]
+
+
 def _rename_lookup(doc):
     doc["functions"]["nexus.zz_any_name"] = doc["functions"].pop("nexus.invitation_lookup")
     doc["types"]["nexus.zz_any_result"] = doc["types"].pop("nexus.invitation_lookup_result")
@@ -166,12 +170,18 @@ def _rename_lookup(doc):
     (lambda d: _lookup(d).update(security_definer=False), True),
     (lambda d: _lookup(d).update(owner="nexus_mail_prepare_owner"), True),
     (lambda d: _lookup(d).pop("name_provisional"), True),
-], ids=["rename", "change-args", "add-grantee", "not-definer", "other-owner", "unmark"])
+    (lambda d: _lookup_type(d).update(grants={"USAGE": ["nexus_app"]}), True),
+    (lambda d: _lookup_type(d).update(owner="nexus_mail_prepare_owner"), True),
+    (lambda d: _lookup_type(d).pop("name_provisional"), True),  # its contract line disappears
+], ids=["rename", "change-args", "add-grantee", "not-definer", "other-owner", "unmark",
+        "type-grant", "type-owner", "type-unmark"])
 def test_final_lock_excludes_provisional_names(tmp_path, spec, mutate, changes):
     """O-1: the lock holds the s2.4 contract of the lookup function, never its invented name or args."""
     material = privspec.final_lock_material(spec)
     assert "invitation_lookup(" not in material and "invitation_lookup_result" not in material
-    assert "contract|function|nexus_invitation_lookup|True|EXECUTE=nexus_app" in material.splitlines()
+    lines = material.splitlines()
+    assert "contract|function|nexus_invitation_lookup|True|EXECUTE=nexus_app|grantable=False" in lines
+    assert "contract|type|nexus_invitation_lookup||none|grantable=False" in lines
     doc = yaml.safe_load(privspec.SPEC_PATH.read_text(encoding="utf-8"))
     mutate(doc)
     other = privspec.load_privilege_spec(_write_spec(tmp_path, doc))

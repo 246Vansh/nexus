@@ -554,9 +554,10 @@ def final_lock_material(spec: dict) -> str:
 
     One `acl|kind|object|column|grantee|privilege|grantable|grantor` line per entry of
     expected_acl(spec, "M080") (None rendered as empty), sorted, EXCEPT entries on objects
-    marked `name_provisional`. For each such function, one name-free line carries only what an
-    approved document fixes: `contract|function|owner|security_definer|privilege=grantees`
-    (grantees sorted, comma-separated); provisional types contribute nothing. Then one
+    marked `name_provisional`. For each such function or type, one name-free line keeps its owner,
+    definer flag (functions; empty for types) and grants:
+    `contract|kind|owner|security_definer|privilege=grantees (or none)|grantable=False`
+    (grantees sorted, comma-separated); only the name and signature are left out. Then one
     `count|grantee|table|n` line per (role or PUBLIC, YAML table), tables sorted, grantees in
     spec order then PUBLIC, n = table- plus column-level entries. LF line ends, trailing LF.
     """
@@ -564,10 +565,13 @@ def final_lock_material(spec: dict) -> str:
     entries = frozenset(e for e in expected_acl(spec, FINAL_STAGE) if e.object not in provisional)
     lines = sorted("acl|" + "|".join("" if v is None else str(v) for v in e) for e in entries)
     contracts = []
-    for f in (spec.get("functions") or {}).values():
-        if "name_provisional" in f:
-            grants = ";".join(f"{p}={','.join(sorted(g))}" for p, g in sorted((f.get("grants") or {}).items()))
-            contracts.append(f"contract|function|{f['owner']}|{f['security_definer']}|{grants}")
+    for kind, section in (("function", "functions"), ("type", "types")):
+        for o in (spec.get(section) or {}).values():
+            if "name_provisional" in o:
+                grants = ";".join(f"{p}={','.join(sorted(g))}" for p, g in sorted((o.get("grants") or {}).items()))
+                definer = o.get("security_definer", "") if kind == "function" else ""
+                # grantable is always False: the loader rejects grant options anywhere.
+                contracts.append(f"contract|{kind}|{o['owner']}|{definer}|{grants or 'none'}|grantable=False")
     lines += sorted(contracts)
     for table in sorted(spec["tables"]):
         for g in list(spec["roles"]) + [PUBLIC]:
