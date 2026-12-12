@@ -78,3 +78,39 @@ def test_application_names(harness, runtime):
     assert harness.execute("SHOW application_name").fetchone()[0] == "g2-harness"
     for role in RUNTIME_ROLES:
         assert runtime(role).execute("SHOW application_name").fetchone()[0] == "g2-runtime"
+
+
+# ---------------------------------------------------------------- Task 2: C-2, C-3, X1-e
+
+def test_template0_public_connect_revoked(harness):
+    rows = harness.execute(
+        "SELECT a.privilege_type FROM pg_database d, aclexplode(coalesce(d.datacl, acldefault('d', d.datdba))) a "
+        "WHERE d.datname = 'template0' AND a.grantee = 0 AND a.privilege_type IN ('CONNECT', 'TEMPORARY')"
+    ).fetchall()
+    assert rows == [], "template0 PUBLIC CONNECT/TEMPORARY present"
+
+
+TASK1_ROLE_SETTINGS = {
+    "nexus_app": {"default_transaction_isolation=read committed", "search_path=nexus"},
+    "nexus_outbox_relay": {"default_transaction_isolation=read committed", "search_path=nexus",
+                           "lock_timeout=2s", "statement_timeout=10s"},
+    "nexus_mailer": {"default_transaction_isolation=read committed", "search_path=nexus",
+                     "lock_timeout=2s", "statement_timeout=10s"},
+    "nexus_migrator": {"default_transaction_isolation=read committed", "search_path=nexus"},
+}
+
+
+def test_role_settings_scoped_to_nexus_g2(harness):
+    rows = harness.execute(
+        "SELECT r.rolname, s.setdatabase, d.datname, s.setconfig FROM pg_db_role_setting s "
+        "JOIN pg_roles r ON r.oid = s.setrole LEFT JOIN pg_database d ON d.oid = s.setdatabase "
+        "WHERE r.rolname LIKE 'nexus\\_%'"
+    ).fetchall()
+    unscoped = sorted(r[0] for r in rows if r[1] == 0)
+    assert unscoped == [], f"unscoped settings for {unscoped}"
+    assert all(r[2] == "nexus_g2" for r in rows), sorted((r[0], r[2]) for r in rows)
+    got = {r[0]: set(r[3]) for r in rows}
+    for role, expected in TASK1_ROLE_SETTINGS.items():
+        assert got.get(role) == expected, role
+    for role, config in got.items():  # X1-e
+        assert not [c for c in config if "nexus_meta" in c], role

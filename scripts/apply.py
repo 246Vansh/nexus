@@ -86,13 +86,38 @@ def bootstrap() -> None:
     print("bootstrap applied")
 
 
-def migrate() -> None:
-    files = sorted((g2db.ROOT / "migrations").glob("[0-9][0-9][0-9]_*.sql"))
-    with g2db.migrator_conn() as c:
-        for f in files:
-            c.execute(f.read_text(encoding="utf-8"))
-            c.commit()
-            print("applied", f.name)
+# ---------------------------------------------------------------- migrate (Task 2 plan s3.5)
+
+class MigrationError(Exception):
+    """A migrate refusal or failure. Messages carry a migration ID and a reason, never SQL text."""
+
+
+MIGRATE_LOCK_KEY: tuple[int, int] = (0x4E58, 0x0001)  # class "NX", object 1 "migrate"; see migrations/000_constants.md
+MIGRATE_LOCK_TIMEOUT: str = "5s"                     # lock wait bound; see migrations/000_constants.md
+
+
+def file_checksum(path: Path) -> bytes:
+    raise NotImplementedError
+
+
+def discover(dir: Path) -> list[Path]:
+    raise NotImplementedError
+
+
+def scan_statements(sql_text: str) -> list[str]:
+    raise NotImplementedError
+
+
+def check_no_transaction_control(sql_text: str) -> None:
+    raise NotImplementedError
+
+
+def plan_pending(files: list[Path], applied: dict[str, bytes]) -> list[Path]:
+    raise NotImplementedError
+
+
+def migrate(dir: Path = g2db.ROOT / "migrations") -> None:
+    raise NotImplementedError
 
 
 if __name__ == "__main__":

@@ -54,3 +54,387 @@ def test_missing_password_key_refused():
     with pytest.raises(SystemExit) as e:
         apply.check_passwords(env)
     assert "NEXUS_MAILER_PASSWORD" in str(e.value)
+
+
+# ================================================================ Task 2: ledger, scanner, migrate (no DB)
+
+import hashlib  # noqa: E402
+
+import psycopg  # noqa: E402
+
+MigrationError = apply.MigrationError
+IDENTITY = "current_user"
+
+
+# ---------------------------------------------------------------- checksum, discover, plan
+
+def test_checksum_normalises_line_endings(tmp_path):
+    lf, crlf, cr = tmp_path / "a.sql", tmp_path / "b.sql", tmp_path / "c.sql"
+    lf.write_bytes(b"SELECT 1;\nSELECT 2;\n")
+    crlf.write_bytes(b"SELECT 1;\r\nSELECT 2;\r\n")
+    cr.write_bytes(b"SELECT 1;\rSELECT 2;\r")
+    assert apply.file_checksum(lf) == apply.file_checksum(crlf) == apply.file_checksum(cr)
+    assert apply.file_checksum(lf) == hashlib.sha256(b"SELECT 1;\nSELECT 2;\n").digest()
+    assert len(apply.file_checksum(lf)) == 32
+    changed = tmp_path / "d.sql"
+    changed.write_bytes(b"SELECT 1;\nSELECT 3;\n")
+    assert apply.file_checksum(changed) != apply.file_checksum(lf)
+    bad = tmp_path / "e.sql"
+    bad.write_bytes(b"SELECT '\xff';\n")
+    with pytest.raises(MigrationError):
+        apply.file_checksum(bad)
+
+
+def test_discover_orders_and_rejects_duplicates(tmp_path):
+    for name in ("020_b.sql", "010_a.sql", "000_constants.md", "030_c.sql"):
+        (tmp_path / name).write_text("SELECT 1;\n", encoding="utf-8")
+    assert [p.name for p in apply.discover(tmp_path)] == ["010_a.sql", "020_b.sql", "030_c.sql"]
+    (tmp_path / "010_other.sql").write_text("SELECT 1;\n", encoding="utf-8")
+    with pytest.raises(MigrationError) as e:
+        apply.discover(tmp_path)
+    assert "010" in str(e.value)
+
+
+def _files(tmp_path, *names):
+    out = []
+    for n in names:
+        p = tmp_path / f"{n}.sql"
+        p.write_text(f"SELECT '{n}';\n", encoding="utf-8")
+        out.append(p)
+    return out
+
+
+def test_plan_pending_after_applied(tmp_path):
+    f010, f020 = _files(tmp_path, "010_a", "020_b")
+    assert apply.plan_pending([f010, f020], {"010_a": apply.file_checksum(f010)}) == [f020]
+    assert apply.plan_pending([f010, f020], {p.stem: apply.file_checksum(p) for p in (f010, f020)}) == []
+    assert apply.plan_pending([f010, f020], {}) == [f010, f020]
+
+
+def test_plan_rejects_changed_missing_out_of_order(tmp_path):
+    f010, f015, f020 = _files(tmp_path, "010_a", "015_late", "020_b")
+    good = {"010_a": apply.file_checksum(f010), "020_b": apply.file_checksum(f020)}
+    with pytest.raises(MigrationError, match="010_a.*changed checksum"):
+        apply.plan_pending([f010, f020], {**good, "010_a": b"\x00" * 32})
+    with pytest.raises(MigrationError, match="010_a.*applied migration missing"):
+        apply.plan_pending([f020], good)
+    with pytest.raises(MigrationError, match="015_late.*out of order"):
+        apply.plan_pending([f010, f015, f020], good)
+
+
+# ---------------------------------------------------------------- scanner (s3.5.1)
+
+REJECTED_FORMS = [
+    "BEGIN;", "begin work;", "START TRANSACTION;", "COMMIT;", "commit prepared 'x';", "END;", "ROLLBACK;",
+    "rollback to savepoint s;", "ABORT;", "SAVEPOINT s;", "RELEASE s;", "PREPARE TRANSACTION 'x';",
+]
+
+
+def _variants(form):
+    bare = form.rstrip(";")
+    return [
+        form,                                   # alone
+        "SELECT 1;\n" + form,                   # after a valid statement
+        "/* x */ " + form,                      # leading block comment
+        "-- x\n" + form,                        # leading line comment
+        bare,                                   # no trailing ';' at end of file
+        "SELECT 1;\n" + bare,
+    ]
+
+
+@pytest.mark.parametrize("text", [v for f in REJECTED_FORMS for v in _variants(f)])
+def test_transaction_control_in_migration_rejected(text):
+    with pytest.raises(MigrationError) as e:
+        apply.check_no_transaction_control(text)
+    msg = str(e.value)
+    assert "line " in msg
+    assert text.strip() not in msg
+
+
+@pytest.mark.parametrize("text", [
+    "SELECT 'COMMIT';",
+    "SELECT 'it''s; COMMIT';",
+    "SELECT E'\\'; COMMIT; ';",
+    'SELECT 1 AS "COMMIT";',
+    'CREATE TABLE t ("COMMIT" int);',
+    "SELECT $$ BEGIN COMMIT; END; $$;",
+    "SELECT $fn$ a; $$ COMMIT; $$ b; COMMIT; $fn$;",
+    "SELECT 1; -- COMMIT;\nSELECT 2;",
+    "SELECT 1 /* COMMIT; */;",
+    "SELECT 1 /* /* COMMIT; */ ; ROLLBACK; */;",
+    "PREPARE q AS SELECT 1;",
+    "DO $$ BEGIN PERFORM 1; END $$;",
+    "SELECT U&'COMMIT; \\0041', B'01', X'1F', N'COMMIT;';",
+    'SELECT U&"COMMIT;" FROM t;',
+])
+def test_scanner_accepts_quoted_and_commented_keywords(text):
+    apply.check_no_transaction_control(text)
+
+
+def _rejected_line(text):
+    with pytest.raises(MigrationError) as e:
+        apply.check_no_transaction_control(text)
+    return str(e.value)
+
+
+def test_scanner_splits_correctly():
+    assert len(apply.scan_statements("SELECT ';'; COMMIT;")) == 2
+    assert "line 1" in _rejected_line("SELECT ';'; COMMIT;")
+    # $1 is a positional parameter and a$b is an identifier: neither opens a dollar quote
+    assert len(apply.scan_statements("SELECT $1; SELECT 2")) == 2
+    assert len(apply.scan_statements("SELECT a$b$c; COMMIT;")) == 2
+    _rejected_line("SELECT a$b$c; COMMIT;")
+    # a dollar quote ends only at the exact (case-sensitive) tag
+    assert len(apply.scan_statements("SELECT $a$ x $A$; COMMIT; $a$; COMMIT;")) == 2
+    _rejected_line("SELECT $a$ x $A$; COMMIT; $a$; COMMIT;")
+    # E'\\' : the escaped backslash closes the string, so COMMIT is top level
+    _rejected_line("SELECT E'\\\\'; COMMIT;")
+    # '\' under standard strings: the backslash is ordinary, the string closes at the second quote
+    _rejected_line("SELECT '\\'; COMMIT;")
+    # line numbers point at the offending statement
+    assert "line 3" in _rejected_line("SELECT 1;\n\nCOMMIT;\n")
+    assert apply.scan_statements("  ;; SELECT 1 ;\n -- tail\n") == ["SELECT 1"]
+
+
+@pytest.mark.parametrize("text, line", [
+    ("SELECT 1;\nSELECT 'secret-a;\n", 2),
+    ("SELECT 1;\nSELECT E'secret-b\\';\n", 2),
+    ('SELECT "secret-c;\n', 1),
+    ("SELECT 1;\n\nSELECT $$ secret-d;\n", 3),
+    ("SELECT $tag$ secret-e; $TAG$;\n", 1),
+    ("SELECT 1; /* secret-f\n", 1),
+    ("/* /* secret-g */\nSELECT 1;\n", 1),
+    ("CREATE FUNCTION f() RETURNS int LANGUAGE sql\nBEGIN ATOMIC\n  SELECT 1;\nEND;\n", 2),
+    ("SELECT 1;\nSELECT 'a\x00b';\n", 2),
+    ("SELECT 1;\n\\c other_db\nSELECT 2;\n", 2),
+], ids=["quote", "escape-quote", "ident", "dollar", "tagged-dollar", "comment", "nested-comment",
+        "begin-atomic", "nul", "psql-meta"])
+def test_scanner_fails_closed(text, line):
+    with pytest.raises(MigrationError) as e:
+        apply.scan_statements(text)
+    msg = str(e.value)
+    assert f"line {line}" in msg
+    assert "secret" not in msg and "SELECT" not in msg and "ATOMIC" not in msg and "other_db" not in msg
+
+
+# ---------------------------------------------------------------- migrate with a fake connection
+
+class FakeCursor:
+    def __init__(self, rows):
+        self._rows = rows
+
+    def fetchone(self):
+        return self._rows[0] if self._rows else None
+
+    def fetchall(self):
+        return list(self._rows)
+
+
+class FakeConn:
+    """Records every statement per transaction; answers migrate's queries from in-memory state."""
+
+    def __init__(self, *, user="nexus_migrator", superuser=False, ledger=None, regclass="nexus_meta.schema_migrations",
+                 ledger_reads=None, xact_ids=None, fail_on=None, lock_error_on=None):
+        self.user, self.superuser, self.regclass = user, superuser, regclass
+        self.ledger = dict(ledger or {})
+        self.ledger_reads = list(ledger_reads) if ledger_reads is not None else None
+        self.xact_ids = list(xact_ids) if xact_ids is not None else None
+        self.fail_on, self.lock_error_on = fail_on, lock_error_on
+        self.txs = [[]]
+        self.calls = []
+        self.pending_inserts = {}
+        self.files_executed = []
+        self.closed = False
+        self.advisory_calls = 0
+
+    @property
+    def statements(self):
+        return [s for tx in self.txs for s, _ in tx]
+
+    def _end(self, what):
+        self.calls.append(what)
+        if self.txs[-1]:
+            self.txs.append([])
+
+    def commit(self):
+        self.ledger.update(self.pending_inserts)
+        self.pending_inserts = {}
+        self._end("commit")
+
+    def rollback(self):
+        self.pending_inserts = {}
+        self._end("rollback")
+
+    def close(self):
+        self.closed = True
+
+    def execute(self, query, params=None):
+        q = str(query)
+        self.txs[-1].append((q, params))
+        self.calls.append("execute")
+        if IDENTITY in q and "rolsuper" in q:
+            return FakeCursor([(self.user, self.superuser)])
+        if "set_config" in q:
+            return FakeCursor([(apply.MIGRATE_LOCK_TIMEOUT,)])
+        if "pg_advisory_xact_lock" in q:
+            self.advisory_calls += 1
+            if self.lock_error_on is not None and self.advisory_calls == self.lock_error_on:
+                raise psycopg.errors.LockNotAvailable()
+            return FakeCursor([(None,)])
+        if "to_regclass" in q:
+            return FakeCursor([(self.regclass,)])
+        if q.lstrip().upper().startswith("LOCK TABLE"):
+            return FakeCursor([])
+        if "pg_current_xact_id" in q:
+            return FakeCursor([(self.xact_ids.pop(0) if self.xact_ids else "100",)])
+        if "INSERT INTO nexus_meta.schema_migrations" in q:
+            self.pending_inserts[params[0]] = params[1]
+            return FakeCursor([])
+        if "FROM nexus_meta.schema_migrations" in q:
+            state = self.ledger_reads.pop(0) if self.ledger_reads else self.ledger
+            return FakeCursor(sorted(state.items()))
+        self.files_executed.append(q)
+        if self.fail_on and self.fail_on in q:
+            raise psycopg.errors.DivisionByZero()
+        return FakeCursor([])
+
+
+def _dir(tmp_path, files, name="m"):
+    d = tmp_path / name
+    d.mkdir()
+    for name, body in files.items():
+        (d / name).write_text(body, encoding="utf-8", newline="\n")
+    return d
+
+
+TWO = {"010_a.sql": "CREATE TABLE nexus.a (id uuid);\n", "020_b.sql": "CREATE TABLE nexus.b (id uuid);\n"}
+
+
+@pytest.fixture
+def fake(monkeypatch):
+    made = []
+
+    def install(**kw):
+        conn = FakeConn(**kw)
+
+        def factory(*a, **k):
+            made.append(conn)
+            return conn
+        monkeypatch.setattr(apply.g2db, "migrator_conn", factory)
+        return conn
+    install.made = made
+    return install
+
+
+def _kind(stmt):
+    if IDENTITY in stmt and "rolsuper" in stmt:
+        return "identity"
+    for marker, kind in (("set_config", "set_config"), ("pg_advisory_xact_lock", "advisory"),
+                         ("to_regclass", "regclass"), ("pg_current_xact_id", "xact"),
+                         ("INSERT INTO nexus_meta.schema_migrations", "insert"),
+                         ("FROM nexus_meta.schema_migrations", "read")):
+        if marker in stmt:
+            return kind
+    if stmt.lstrip().upper().startswith("LOCK TABLE"):
+        return "lock_table"
+    return "file"
+
+
+def test_static_check_runs_before_any_db_access(tmp_path, fake):
+    conn = fake()
+    d = _dir(tmp_path, {"010_a.sql": "SELECT 1;\n", "020_b.sql": "SELECT 2;\nCOMMIT;\n"})
+    with pytest.raises(MigrationError) as e:
+        apply.migrate(d)
+    assert "020_b" in str(e.value) and "line 2" in str(e.value)
+    assert [_kind(s) for s in conn.statements] == ["identity"]
+    assert conn.files_executed == []
+
+
+def test_advisory_lock_is_first_in_every_transaction(tmp_path, fake, capsys):
+    conn = fake()
+    apply.migrate(_dir(tmp_path, TWO))
+    txs = [[(_kind(s), p) for s, p in tx] for tx in conn.txs if tx]
+    assert len(txs) == 3  # pre-flight + one per file
+    for i, tx in enumerate(txs):
+        kinds = [k for k, _ in tx]
+        a = kinds.index("advisory")
+        assert kinds[:a] == (["identity", "set_config"] if i == 0 else ["set_config"]), kinds
+        assert tx[a][1] == apply.MIGRATE_LOCK_KEY
+        assert tx[a - 1][1] == (apply.MIGRATE_LOCK_TIMEOUT,)
+        assert all(k not in ("regclass", "lock_table", "read", "file", "insert") for k in kinds[:a])
+    for s in conn.statements:
+        assert "pg_advisory_lock" not in s and "pg_advisory_unlock" not in s
+        if "set_config" in s:
+            assert "'lock_timeout'" in s and "true" in s
+    assert conn.ledger.keys() == {"010_a", "020_b"}
+    assert "applied 010_a" in capsys.readouterr().out
+
+
+def test_migrate_sets_own_lock_timeout(tmp_path, fake):
+    conn = fake()
+    apply.migrate(_dir(tmp_path, TWO))
+    assert len(fake.made) == 1
+    for tx in [t for t in conn.txs if t]:
+        assert any("set_config" in s and p == (apply.MIGRATE_LOCK_TIMEOUT,) for s, p in tx)
+    conn2 = fake(lock_error_on=1)
+    with pytest.raises(MigrationError, match="lock timeout"):
+        apply.migrate(_dir(tmp_path, TWO, name="m2"))
+    assert conn2.calls[-1] == "rollback"
+    assert conn2.files_executed == []
+    assert [_kind(s) for s in conn2.statements] == ["identity", "set_config", "advisory"]
+
+
+def test_missing_ledger_rejected_after_lock(tmp_path, fake):
+    conn = fake(regclass=None)
+    with pytest.raises(MigrationError, match=r"ledger missing \(run bootstrap\)"):
+        apply.migrate(_dir(tmp_path, TWO))
+    kinds = [_kind(s) for s in conn.statements]
+    assert kinds == ["identity", "set_config", "advisory", "regclass"]
+    assert conn.files_executed == [] and conn.ledger == {}
+    assert conn.calls[-1] == "rollback"
+
+
+@pytest.mark.parametrize("fresh", ["same", "higher"])
+def test_concurrent_ledger_change_detected(tmp_path, fake, fresh):
+    d = _dir(tmp_path, TWO)
+    cs = apply.file_checksum(d / "010_a.sql")
+    concurrent = {"010_a": cs} if fresh == "same" else {"030_z": b"\x01" * 32}
+    conn = fake(ledger_reads=[{}, concurrent])
+    with pytest.raises(MigrationError, match="ledger changed concurrently"):
+        apply.migrate(d)
+    assert conn.files_executed == []
+    assert conn.calls[-1] == "rollback"
+    assert conn.ledger == {}
+
+
+def test_failure_rolls_back_file_and_ledger(tmp_path, fake, capsys):
+    secret = "zz_marker_table_name"
+    conn = fake(fail_on=secret)
+    d = _dir(tmp_path, {**TWO, "030_c.sql": f"CREATE TABLE nexus.{secret} (id uuid);\nSELECT 1/0;\n",
+                        "040_d.sql": "SELECT 4;\n"})
+    with pytest.raises(MigrationError) as e:
+        apply.migrate(d)
+    assert "030_c" in str(e.value)
+    assert conn.calls[-1] == "rollback"
+    assert set(conn.ledger) == {"010_a", "020_b"}
+    assert not any("SELECT 4" in s for s in conn.files_executed)
+    out = capsys.readouterr()
+    for text in (str(e.value), out.out, out.err):
+        assert secret not in text and "1/0" not in text
+
+
+def test_xact_id_change_detected(tmp_path, fake):
+    conn = fake(xact_ids=["100", "101"])
+    with pytest.raises(MigrationError, match="transaction ended inside migration"):
+        apply.migrate(_dir(tmp_path, TWO))
+    assert conn.calls[-1] == "rollback"
+    assert conn.ledger == {}
+
+
+@pytest.mark.parametrize("user, superuser", [("postgres", False), ("nexus_migrator", True)])
+def test_migrate_refuses_wrong_identity(tmp_path, fake, user, superuser):
+    conn = fake(user=user, superuser=superuser)
+    with pytest.raises(MigrationError):
+        apply.migrate(_dir(tmp_path, TWO))
+    assert [_kind(s) for s in conn.statements] == ["identity"]
+    assert conn.files_executed == []

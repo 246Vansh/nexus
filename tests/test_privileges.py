@@ -1,0 +1,654 @@
+"""Privilege oracle and spec-integrity tests (Task 2 plan s4.5).
+
+Tests marked privileged_harness (plan: *) mutate privileges inside a transaction that is
+always rolled back, and re-verify afterwards that actual_acl is unchanged. All other tests
+run on the nexus_migrator connection (catalogs are world-readable) or need no database.
+"""
+import copy
+import uuid
+from contextlib import contextmanager
+from datetime import datetime, timezone
+from types import SimpleNamespace
+
+import pytest
+import yaml
+
+import g2db
+import privspec
+from privspec import PUBLIC, AclEntry, CatalogObject, Mismatch
+
+NEXUS_TABLES = (
+    "tenants", "users", "user_credentials", "sessions", "auth_tokens", "outbox_events",
+    "tenant_memberships", "invitations", "tasks",
+)
+GRANTEES = g2db.ALL_ROLES + (PUBLIC,)
+GRANT_CASES = [(g, t) for g in GRANTEES for t in NEXUS_TABLES]
+DESIGN_GLOBAL = {"tenants", "users", "user_credentials", "sessions", "auth_tokens", "outbox_events"}  # DATABASE_DESIGN s2
+DEFAULT_ACL_ROLES = ("nexus_migrator",) + g2db.OWNER_ROLES
+DEFAULT_ACL_CASES = [(r, k) for r in DEFAULT_ACL_ROLES for k in ("function", "type")]
+ORDINARY_KINDS = {"database", "schema", "table", "column", "function", "type"}
+
+
+# ---------------------------------------------------------------- helpers and fixtures
+
+def _for(entries, *, kinds, objects, grantee=None):
+    objects = {objects} if isinstance(objects, str) else set(objects)
+    return frozenset(
+        e for e in entries
+        if e.kind in kinds and e.object in objects and (grantee is None or e.grantee == grantee)
+    )
+
+
+def _show(label, entries):
+    return f"{label} ({len(entries)}):\n  " + "\n  ".join(sorted(map(str, entries)))
+
+
+def _assert_no_diff(expected, actual):
+    missing, unexpected = privspec.diff(expected, actual)
+    assert not missing and not unexpected, _show("missing", missing) + "\n" + _show("unexpected", unexpected)
+
+
+@pytest.fixture
+def spec():
+    return privspec.load_privilege_spec()
+
+
+@pytest.fixture
+def oracle(migrator):
+    """Readiness first (named R1/R2 reasons), then the spec and the database's applied stage."""
+    for nsp in ("nexus", "nexus_meta"):
+        (ok,) = migrator.execute("SELECT to_regnamespace(%s) IS NOT NULL", (nsp,)).fetchone()
+        assert ok, f"schema {nsp} missing"
+    (ok,) = migrator.execute("SELECT to_regclass('nexus_meta.schema_migrations') IS NOT NULL").fetchone()
+    assert ok, "ledger nexus_meta.schema_migrations missing"
+    migrator.rollback()
+    spec = privspec.load_privilege_spec()
+    stage = privspec.applied_stage(migrator, spec)
+    migrator.rollback()
+    return SimpleNamespace(conn=migrator, spec=spec, stage=stage)
+
+
+def _snapshot(conn):
+    acl = privspec.actual_acl(conn)
+    conn.rollback()
+    return acl
+
+
+@contextmanager
+def _rolled_back(harness):
+    harness.execute("BEGIN")
+    try:
+        yield harness
+    finally:
+        harness.execute("ROLLBACK")
+
+
+def _write_spec(tmp_path, doc):
+    p = tmp_path / "privileges.yaml"
+    p.write_text(yaml.safe_dump(doc, sort_keys=False), encoding="utf-8")
+    return p
+
+
+# ---------------------------------------------------------------- spec integrity (no DB)
+
+def test_spec_loads_and_validates(spec):
+    assert tuple(spec["roles"]) == g2db.ALL_ROLES
+    for name, t in spec["tables"].items():
+        assert t["scope"] in ("global", "tenant", "tooling"), name
+
+
+def _set(path, value):
+    def mutate(doc):
+        node = doc
+        for k in path[:-1]:
+            node = node[k]
+        node[path[-1]] = value
+    return mutate
+
+
+def _append_column(doc):
+    doc["tables"]["nexus.users"]["grants"]["nexus_app"]["SELECT"]["columns"].append("password_plain")
+
+
+APP_TASKS = ("tables", "nexus.tasks", "grants", "nexus_app")
+
+
+@pytest.mark.parametrize("mutate, key", [
+    (_set(("tables", "nexus.tasks", "since"), "M999"), "since"),
+    (_set(APP_TASKS + ("since",), "M010"), "since"),
+    (_set(APP_TASKS + ("until",), "M070"), "until"),
+    (_set(APP_TASKS + ("revoke",), "table"), "revoke"),
+    (_set(APP_TASKS + ("MAINTAIN",), "table"), "MAINTAIN"),
+    (_set(APP_TASKS + ("TRUNCATE",), "table"), "TRUNCATE"),
+    (_set(APP_TASKS + ("SELECT",), {"columns": ["id"], "grantable": True}), "grantable"),
+    (_append_column, "password_plain"),
+    (_set(("tables", "nexus.tasks", "grants", "nexus_root"), {"since": "M050", "SELECT": "table"}), "nexus_root"),
+    (_set(APP_TASKS + ("SELEKT",), "table"), "SELEKT"),
+], ids=["unknown-stage", "grant-before-object", "until", "revoke", "maintain", "truncate",
+        "grant-option", "undeclared-column", "unknown-role", "unknown-privilege"])
+def test_spec_rejects_bad_entries(tmp_path, mutate, key):
+    doc = yaml.safe_load(privspec.SPEC_PATH.read_text(encoding="utf-8"))
+    bad = copy.deepcopy(doc)
+    mutate(bad)
+    with pytest.raises(ValueError) as e:
+        privspec.load_privilege_spec(_write_spec(tmp_path, bad))
+    assert key in str(e.value)
+
+
+def test_final_spec_lock(spec):
+    recorded = privspec.LOCK_PATH.read_text(encoding="utf-8").strip()
+    assert recorded == privspec.final_lock_digest(spec), (
+        "spec/privileges.final.sha256 does not match the final expected state: a final permission "
+        "was added, removed or altered. Update the lock in the same commit (spec reviewer approval)."
+    )
+
+
+def test_stages_monotonic(spec):
+    stages = spec["stages"]
+    for lo, hi in zip(stages, stages[1:]):
+        a, b = privspec.expected_acl(spec, lo), privspec.expected_acl(spec, hi)
+        assert a <= b, _show(f"dropped between {lo} and {hi}", a - b)
+
+
+def test_final_stage_is_complete_matrix(spec):
+    assert spec["stages"][-1] == "M080"
+    assert privspec.expected_acl(spec, "M080") == privspec.expected_acl(spec, "M080", ignore_since=True)
+
+
+FIXTURE_SPEC = {
+    "version": 2,
+    "source": "fixture",
+    "stages": ["B0", "M010", "M020", "M030", "M040", "M050", "M060", "M070", "M080"],
+    "roles": ["nexus_app", "nexus_mailer", "nexus_migrator", "nexus_mail_prepare_owner"],
+    "databases": {
+        "nexus_g2": {"owner": "postgres", "since": "B0", "public": [],
+                     "grants": {"CONNECT": ["nexus_app", "nexus_migrator"]}},
+    },
+    "schemas": {
+        "nexus": {"owner": "nexus_migrator", "since": "B0",
+                  "grants": {"USAGE": {"since": "M010", "roles": ["nexus_app"]}}},
+    },
+    "default_acl": [{"role": "nexus_migrator", "kind": "function", "public": "none", "since": "M010"}],
+    "tables": {
+        "nexus.t": {
+            "scope": "tenant", "since": "M020", "columns": ["id", "tenant_id", "a"],
+            "grants": {
+                "nexus_app": {"since": "M050", "SELECT": {"columns": ["id", "a"]}, "DELETE": "table"},
+                "nexus_mail_prepare_owner": {"since": "M060", "SELECT": {"columns": ["id"]}},
+            },
+        },
+    },
+    "types": {"nexus.r": {"owner": "nexus_mail_prepare_owner", "since": "M060", "grants": {}}},
+    "functions": {
+        "nexus.f": {"args": "uuid", "owner": "nexus_mail_prepare_owner", "security_definer": True,
+                    "since": "M060", "grants": {"EXECUTE": ["nexus_mailer"]}},
+    },
+}
+
+
+def test_expected_acl_stage_filtering(tmp_path):
+    fx = privspec.load_privilege_spec(_write_spec(tmp_path, FIXTURE_SPEC))
+    m = "nexus_migrator"
+    base_b0 = {
+        AclEntry("database", "nexus_g2", None, "nexus_app", "CONNECT", False, "postgres"),
+        AclEntry("database", "nexus_g2", None, "nexus_migrator", "CONNECT", False, "postgres"),
+    }
+    m010 = base_b0 | {
+        AclEntry("schema", "nexus", None, "nexus_app", "USAGE", False, m),
+        AclEntry("default_acl", "nexus_migrator/function/global", None, m, "EXECUTE", False, m),
+    }
+    m050 = m010 | {
+        AclEntry("column", "nexus.t", "id", "nexus_app", "SELECT", False, m),
+        AclEntry("column", "nexus.t", "a", "nexus_app", "SELECT", False, m),
+        AclEntry("table", "nexus.t", None, "nexus_app", "DELETE", False, m),
+    }
+    m080 = m050 | {
+        AclEntry("column", "nexus.t", "id", "nexus_mail_prepare_owner", "SELECT", False, m),
+        AclEntry("function", "nexus.f(uuid)", None, "nexus_mailer", "EXECUTE", False, "nexus_mail_prepare_owner"),
+    }
+    assert privspec.expected_acl(fx, "B0") == base_b0
+    assert privspec.expected_acl(fx, "M020") == m010
+    assert privspec.expected_acl(fx, "M050") == m050
+    assert privspec.expected_acl(fx, "M060") == m080
+    assert privspec.expected_acl(fx, "M080") == m080
+
+
+def test_oracle_parametrisation_nonempty(spec):
+    assert len(GRANT_CASES) == 90 == len(set(GRANT_CASES))
+    assert {n for n in spec["tables"] if n.startswith("nexus.")} == {f"nexus.{t}" for t in NEXUS_TABLES}
+    assert privspec.expected_acl(spec, "M080")
+
+
+def test_owner_exclusion_rules():
+    mig, prep, tok, app = "nexus_migrator", "nexus_mail_prepare_owner", "nexus_mail_token_owner", "nexus_app"
+    schema = CatalogObject("schema", "nexus", mig, 1)
+    table = CatalogObject("table", "nexus.t", mig, 2, ("id", "a"))
+    fn = CatalogObject("function", "nexus.f(uuid)", prep, 3, security_definer=True)
+    typ = CatalogObject("type", "nexus.r", prep, 4)
+    objs = [schema, table, fn, typ]
+    grantees = [mig, prep, app, PUBLIC]
+
+    def has(extra=()):
+        extra = set(extra)
+        return lambda g, o, col, p: g == o.owner or (g, o.name, col, p) in extra
+
+    # (a) owners hold everything on their own objects: no mismatch, exactly the owners skipped
+    mism, skipped = privspec.effective_from_catalog(objs, has(), frozenset(), grantees)
+    assert mism == set()
+    assert skipped == {("nexus", mig), ("nexus.t", mig), ("nexus.f(uuid)", prep), ("nexus.r", prep)}
+    # (b) an owner role holding an ungranted privilege on an object it does not own
+    mism, _ = privspec.effective_from_catalog(objs, has({(prep, "nexus.t", None, "SELECT")}), frozenset(), grantees)
+    assert Mismatch(prep, "table", "nexus.t", None, "SELECT", True, False) in mism
+    # (c) a non-owner
+    mism, _ = privspec.effective_from_catalog(objs, has({(app, "nexus.f(uuid)", None, "EXECUTE")}), frozenset(), grantees)
+    assert Mismatch(app, "function", "nexus.f(uuid)", None, "EXECUTE", True, False) in mism
+    # (d) PUBLIC is never skipped
+    mism, _ = privspec.effective_from_catalog(objs, has({(PUBLIC, "nexus.r", None, "USAGE")}), frozenset(), grantees)
+    assert Mismatch(PUBLIC, "type", "nexus.r", None, "USAGE", True, False) in mism
+    # (e) the catalog owner (token owner) is skipped, not the YAML owner (prepare owner)
+    fn_cat = fn._replace(owner=tok)
+    mism, skipped = privspec.effective_from_catalog(
+        [fn_cat], has({(prep, "nexus.f(uuid)", None, "EXECUTE")}), frozenset(), grantees + [tok])
+    assert skipped == {("nexus.f(uuid)", tok)}
+    assert Mismatch(prep, "function", "nexus.f(uuid)", None, "EXECUTE", True, False) in mism
+
+
+# ---------------------------------------------------------------- catalog shape (migrator)
+
+def test_every_table_classified(oracle):
+    yaml_nexus = {n for n in oracle.spec["tables"] if n.startswith("nexus.")}
+    assert yaml_nexus == {f"nexus.{t}" for t in NEXUS_TABLES}
+    for t in NEXUS_TABLES:
+        expected_scope = "global" if t in DESIGN_GLOBAL else "tenant"
+        assert oracle.spec["tables"][f"nexus.{t}"]["scope"] == expected_scope, t
+    tooling = [n for n, t in oracle.spec["tables"].items() if t["scope"] == "tooling"]
+    assert tooling == ["nexus_meta.schema_migrations"]
+    rows = oracle.conn.execute(
+        "SELECT n.nspname || '.' || c.relname FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace "
+        "WHERE n.nspname = 'nexus' AND c.relkind IN ('r', 'p')"
+    ).fetchall()
+    assert {r[0] for r in rows} == yaml_nexus, "no tables" if not rows else rows
+
+
+def test_spec_columns_match_catalog(oracle):
+    for name, t in oracle.spec["tables"].items():
+        (rel,) = oracle.conn.execute("SELECT to_regclass(%s)::oid", (name,)).fetchone()
+        assert rel is not None, f"{name}: no table"
+        cols = [r[0] for r in oracle.conn.execute(
+            "SELECT attname FROM pg_attribute WHERE attrelid = %s AND attnum > 0 AND NOT attisdropped "
+            "ORDER BY attnum", (rel,))]
+        assert cols == t["columns"], name
+
+
+def test_tenant_tables_have_tenant_id_and_composite_unique(oracle):
+    for name, t in oracle.spec["tables"].items():
+        if t["scope"] != "tenant":
+            continue
+        (rel,) = oracle.conn.execute("SELECT to_regclass(%s)::oid", (name,)).fetchone()
+        assert rel is not None, f"{name}: no table"
+        row = oracle.conn.execute(
+            "SELECT format_type(atttypid, atttypmod), attnotnull FROM pg_attribute "
+            "WHERE attrelid = %s AND attname = 'tenant_id' AND NOT attisdropped", (rel,)).fetchone()
+        assert row == ("uuid", True), name
+        (ok,) = oracle.conn.execute(
+            "SELECT EXISTS (SELECT 1 FROM pg_constraint k WHERE k.conrelid = %s AND k.contype = 'u' AND "
+            "(SELECT array_agg(a.attname::text ORDER BY u.ord) FROM unnest(k.conkey) WITH ORDINALITY u(attnum, ord) "
+            " JOIN pg_attribute a ON a.attrelid = k.conrelid AND a.attnum = u.attnum) = ARRAY['tenant_id', 'id'])",
+            (rel,)).fetchone()
+        assert ok, f"{name}: UNIQUE (tenant_id, id) missing"
+
+
+def test_no_sequences_or_identity(oracle):
+    c = oracle.conn
+    scope = "n.nspname IN ('nexus', 'nexus_meta')"
+    (seq,) = c.execute(
+        f"SELECT count(*) FROM pg_class r JOIN pg_namespace n ON n.oid = r.relnamespace WHERE {scope} AND r.relkind = 'S'"
+    ).fetchone()
+    (ident,) = c.execute(
+        "SELECT count(*) FROM pg_attribute a JOIN pg_class r ON r.oid = a.attrelid "
+        f"JOIN pg_namespace n ON n.oid = r.relnamespace WHERE {scope} AND a.attidentity <> ''"
+    ).fetchone()
+    (nextval,) = c.execute(
+        "SELECT count(*) FROM pg_attrdef d JOIN pg_class r ON r.oid = d.adrelid "
+        f"JOIN pg_namespace n ON n.oid = r.relnamespace WHERE {scope} "
+        "AND strpos(lower(pg_get_expr(d.adbin, d.adrelid)), 'nextval') > 0"
+    ).fetchone()
+    assert (seq, ident, nextval) == (0, 0, 0)
+
+
+def test_no_unexpected_schemas(oracle):
+    rows = oracle.conn.execute(
+        "SELECT nspname FROM pg_namespace WHERE nspname NOT IN ('pg_catalog', 'information_schema', 'public') "
+        "AND nspname NOT LIKE 'pg\\_toast%' AND nspname NOT LIKE 'pg\\_temp\\_%'"
+    ).fetchall()
+    assert {r[0] for r in rows} == {"nexus", "nexus_meta"}
+
+
+def test_users_created_at_column(oracle):
+    (rel,) = oracle.conn.execute("SELECT to_regclass('nexus.users')::oid").fetchone()
+    assert rel is not None, "nexus.users: no table"
+    row = oracle.conn.execute(
+        "SELECT format_type(a.atttypid, a.atttypmod), a.attnotnull, pg_get_expr(d.adbin, d.adrelid) "
+        "FROM pg_attribute a LEFT JOIN pg_attrdef d ON d.adrelid = a.attrelid AND d.adnum = a.attnum "
+        "WHERE a.attrelid = %s AND a.attname = 'created_at' AND NOT a.attisdropped", (rel,)).fetchone()
+    assert row == ("timestamp with time zone", True, "now()")
+
+
+def test_users_created_at_defaults_on_insert(oracle):
+    c = oracle.conn
+    (rel,) = c.execute("SELECT to_regclass('nexus.users')::oid").fetchone()
+    assert rel is not None, "nexus.users: no table"
+    supplied = datetime(2001, 2, 3, 4, 5, 6, tzinfo=timezone.utc)
+    try:
+        (defaulted,) = c.execute(
+            "INSERT INTO nexus.users (id, email, display_name, status) VALUES (%s, %s, %s, 'active') "
+            "RETURNING created_at = now()", (uuid.uuid4(), "probe-a@example.test", "A")).fetchone()
+        assert defaulted is True
+        (stored,) = c.execute(
+            "INSERT INTO nexus.users (id, email, display_name, status, created_at) "
+            "VALUES (%s, %s, %s, 'active', %s) RETURNING created_at",
+            (uuid.uuid4(), "probe-b@example.test", "B", supplied)).fetchone()
+        assert stored == supplied
+    finally:
+        c.rollback()
+
+
+# ---------------------------------------------------------------- the oracle (migrator)
+
+@pytest.mark.parametrize("grantee, table", GRANT_CASES)
+def test_grant_matches_spec(oracle, grantee, table):
+    obj = f"nexus.{table}"
+    exp = _for(privspec.expected_acl(oracle.spec, oracle.stage), kinds={"table", "column"}, objects=obj, grantee=grantee)
+    act = _for(privspec.actual_acl(oracle.conn), kinds={"table", "column"}, objects=obj, grantee=grantee)
+    _assert_no_diff(exp, act)
+    mism, skipped = privspec.effective_mismatches(
+        oracle.conn, oracle.spec, oracle.stage, grantees=[grantee], objects=[obj])
+    assert not mism, sorted(map(str, mism))
+    owner = privspec.catalog_owners(oracle.conn).get(("table", obj))
+    assert skipped == ({(obj, grantee)} if grantee == owner else set())
+
+
+def test_ledger_acl_matches_spec(oracle):
+    objs = {"nexus_meta", "nexus_meta.schema_migrations"}
+    kinds = {"schema", "table", "column"}
+    exp = _for(privspec.expected_acl(oracle.spec, oracle.stage), kinds=kinds, objects=objs)
+    act = _for(privspec.actual_acl(oracle.conn), kinds=kinds, objects=objs)
+    assert exp == frozenset()  # X1-a, X1-b, X1-f
+    _assert_no_diff(exp, act)
+    mism, skipped = privspec.effective_mismatches(oracle.conn, oracle.spec, oracle.stage, objects=sorted(objs))
+    assert not mism, sorted(map(str, mism))  # X1-c
+    owners = privspec.catalog_owners(oracle.conn)
+    assert skipped == {("nexus_meta", owners[("schema", "nexus_meta")]),
+                       ("nexus_meta.schema_migrations", owners[("table", "nexus_meta.schema_migrations")])}
+
+
+@pytest.mark.parametrize("schema", ["nexus", "nexus_meta"])
+def test_schema_acl_matches_spec(oracle, schema):
+    exp = _for(privspec.expected_acl(oracle.spec, oracle.stage), kinds={"schema"}, objects=schema)
+    act = _for(privspec.actual_acl(oracle.conn), kinds={"schema"}, objects=schema)
+    _assert_no_diff(exp, act)
+    mism, skipped = privspec.effective_mismatches(oracle.conn, oracle.spec, oracle.stage, objects=[schema])
+    assert not mism, sorted(map(str, mism))
+    assert skipped == {(schema, privspec.catalog_owners(oracle.conn)[("schema", schema)])}
+
+
+def test_database_acl_matches_spec(oracle):
+    dbs = {"nexus_g2", "template0", "template1", "postgres"}
+    exp = _for(privspec.expected_acl(oracle.spec, oracle.stage), kinds={"database"}, objects=dbs)
+    act = _for(privspec.actual_acl(oracle.conn), kinds={"database"}, objects=dbs)
+    _assert_no_diff(exp, act)
+    assert not [e for e in act if e.grantee == PUBLIC]
+    for g in GRANTEES:
+        pg = "public" if g == PUBLIC else g
+        conn_, temp, create = oracle.conn.execute(
+            "SELECT has_database_privilege(%(g)s, 'nexus_g2', 'CONNECT'), "
+            "has_database_privilege(%(g)s, 'nexus_g2', 'TEMPORARY'), "
+            "has_database_privilege(%(g)s, 'nexus_g2', 'CREATE')", {"g": pg}).fetchone()
+        assert (conn_, temp, create) == (g in g2db.LOGIN_ROLES, False, False), g
+
+
+def _yaml_objects(oracle, kind):
+    return privspec.spec_objects(oracle.spec, oracle.stage, kind)
+
+
+def test_function_acl_matches_spec(oracle):
+    cat = {o.name: o for o in privspec.catalog_objects(oracle.conn) if o.kind == "function"}
+    want = _yaml_objects(oracle, "function")
+    assert set(cat) == set(want), (sorted(cat), sorted(want))
+    for name, o in cat.items():
+        assert o.owner == want[name]["owner"], name
+        assert o.security_definer is want[name]["security_definer"], name
+    objs = set(cat) | set(want)
+    _assert_no_diff(_for(privspec.expected_acl(oracle.spec, oracle.stage), kinds={"function"}, objects=objs),
+                    _for(privspec.actual_acl(oracle.conn), kinds={"function"}, objects=objs))
+    mism, skipped = privspec.effective_mismatches(oracle.conn, oracle.spec, oracle.stage, objects=sorted(objs))
+    assert not mism, sorted(map(str, mism))
+    assert skipped == {(n, o.owner) for n, o in cat.items()}
+
+
+def test_type_acl_matches_spec(oracle):
+    cat = {o.name: o for o in privspec.catalog_objects(oracle.conn) if o.kind == "type"}
+    want = _yaml_objects(oracle, "type")
+    assert set(cat) == set(want), (sorted(cat), sorted(want))
+    for name, o in cat.items():
+        assert o.owner == want[name]["owner"], name
+    objs = set(cat) | set(want)
+    _assert_no_diff(_for(privspec.expected_acl(oracle.spec, oracle.stage), kinds={"type"}, objects=objs),
+                    _for(privspec.actual_acl(oracle.conn), kinds={"type"}, objects=objs))
+    mism, skipped = privspec.effective_mismatches(oracle.conn, oracle.spec, oracle.stage, objects=sorted(objs))
+    assert not mism, sorted(map(str, mism))
+    assert skipped == {(n, o.owner) for n, o in cat.items()}
+
+
+def test_effective_check_excludes_only_owners(oracle):
+    _, skipped = privspec.effective_mismatches(oracle.conn, oracle.spec, oracle.stage)
+    objs = privspec.catalog_objects(oracle.conn)
+    assert objs
+    assert skipped == {(o.name, o.owner) for o in objs}
+    assert not [s for s in skipped if s[1] == PUBLIC]
+
+
+def test_type_exclusions_are_only_row_and_array_types(oracle):
+    standalone = {o.oid for o in privspec.catalog_objects(oracle.conn) if o.kind == "type"}
+    rows = oracle.conn.execute(
+        "SELECT t.oid, n.nspname || '.' || t.typname, t.typtype, t.typcategory, t.typelem, c.relkind "
+        "FROM pg_type t JOIN pg_namespace n ON n.oid = t.typnamespace "
+        "LEFT JOIN pg_class c ON c.oid = t.typrelid WHERE n.nspname IN ('nexus', 'nexus_meta')"
+    ).fetchall()
+    assert rows, "no types (no tables)"
+    for oid, name, typtype, category, elem, relkind in rows:
+        is_row = typtype == "c" and relkind in ("r", "p", "v", "m", "f", "S")
+        is_array = category == "A" and elem != 0
+        if oid in standalone:
+            assert not is_row and not is_array, name
+        else:
+            assert is_row or is_array, name
+
+
+def test_no_public_acl(oracle):
+    public = [e for e in privspec.actual_acl(oracle.conn) if e.grantee == PUBLIC and e.kind in ORDINARY_KINDS]
+    assert public == [], public
+
+
+@pytest.mark.parametrize("role, kind", DEFAULT_ACL_CASES)
+def test_default_acl_revokes_public(oracle, role, kind):
+    objtype = {"function": "f", "type": "T"}[kind]
+    rows = oracle.conn.execute(
+        "SELECT d.defaclnamespace::oid, "
+        "  (SELECT count(*) FROM aclexplode(d.defaclacl) a WHERE a.grantee = 0) "
+        "FROM pg_default_acl d WHERE d.defaclrole = to_regrole(%s) AND d.defaclobjtype = %s",
+        (role, objtype)).fetchall()
+    assert rows, f"no default ACL for {role}/{kind}"
+    assert [r for r in rows if r[0] != 0] == [], "IN SCHEMA form present"
+    assert [r for r in rows if r[0] == 0] == [(0, 0)]
+    (scoped,) = oracle.conn.execute(
+        "SELECT count(*) FROM pg_default_acl WHERE defaclrole = to_regrole(%s) AND defaclnamespace <> 0",
+        (role,)).fetchone()
+    assert scoped == 0
+
+
+def test_default_acl_representation_matches(oracle):
+    exp = frozenset(e for e in privspec.expected_acl(oracle.spec, oracle.stage) if e.kind == "default_acl")
+    act_all = privspec.actual_acl(oracle.conn)
+    act = frozenset(e for e in act_all if e.kind == "default_acl")
+    _assert_no_diff(exp, act)
+    stages = oracle.spec["stages"]
+    if stages.index(oracle.stage) >= stages.index("M010"):
+        assert len(act) == 12
+        for e in act:
+            role, kind, where = e.object.split("/")
+            assert e.grantee == e.grantor == role
+            assert e.privilege == {"function": "EXECUTE", "type": "USAGE"}[kind]
+            assert e.grantable is False and where == "global" and e.column is None
+    owners = privspec.catalog_owners(oracle.conn)
+    for e in act_all:
+        if e.kind in ORDINARY_KINDS:
+            owner = owners.get(("table" if e.kind == "column" else e.kind, e.object))
+            assert not (e.grantee == e.grantor == owner), e
+
+
+def test_no_temp_privilege(migrator):
+    for g in GRANTEES:
+        (t,) = migrator.execute(
+            "SELECT has_database_privilege(%s, 'nexus_g2', 'TEMPORARY')", ("public" if g == PUBLIC else g,)
+        ).fetchone()
+        assert t is False, g
+
+
+def test_migrator_has_no_database_create(migrator):
+    (c,) = migrator.execute("SELECT has_database_privilege('nexus_migrator', 'nexus_g2', 'CREATE')").fetchone()
+    assert c is False
+
+
+def test_ownership_matches_spec(oracle):
+    assert privspec.ownership_mismatches(oracle.conn, oracle.spec, oracle.stage) == []
+
+
+# ---------------------------------------------------------------- mutation tests (* harness, rolled back)
+
+@pytest.mark.privileged_harness
+def test_owner_exclusion_does_not_hide_wrong_owner(oracle, harness):
+    before = _snapshot(oracle.conn)
+    owners_before = privspec.ownership_mismatches(oracle.conn, oracle.spec, oracle.stage)
+    oracle.conn.rollback()
+    with _rolled_back(harness):
+        harness.execute("ALTER TABLE nexus.tasks OWNER TO nexus_mail_prepare_owner")
+        mism = privspec.ownership_mismatches(harness, oracle.spec, oracle.stage)
+        assert ("nexus.tasks", "nexus_migrator", "nexus_mail_prepare_owner") in mism
+        eff, skipped = privspec.effective_mismatches(harness, oracle.spec, oracle.stage, objects=["nexus.tasks"])
+        assert skipped == {("nexus.tasks", "nexus_mail_prepare_owner")}
+        assert ("nexus.tasks", "nexus_migrator") not in skipped  # checked as a non-owner
+        assert not eff, sorted(map(str, eff))
+    assert privspec.ownership_mismatches(oracle.conn, oracle.spec, oracle.stage) == owners_before
+    assert _snapshot(oracle.conn) == before
+
+
+@pytest.mark.privileged_harness
+def test_new_function_gets_no_public_execute(oracle, harness):
+    before = _snapshot(oracle.conn)
+    with _rolled_back(harness):
+        harness.execute("SET ROLE nexus_migrator")
+        harness.execute("CREATE FUNCTION nexus.zz_probe() RETURNS int LANGUAGE sql AS 'SELECT 1'")
+        (pub,) = harness.execute("SELECT has_function_privilege('public', 'nexus.zz_probe()', 'EXECUTE')").fetchone()
+        assert pub is False
+    assert _snapshot(oracle.conn) == before
+
+
+@pytest.mark.privileged_harness
+def test_new_type_gets_no_public_usage(oracle, harness):
+    before = _snapshot(oracle.conn)
+    with _rolled_back(harness):
+        harness.execute("SET ROLE nexus_migrator")
+        harness.execute("CREATE TYPE nexus.zz_probe_t AS (a int)")
+        (pub,) = harness.execute("SELECT has_type_privilege('public', 'nexus.zz_probe_t', 'USAGE')").fetchone()
+        assert pub is False
+    assert _snapshot(oracle.conn) == before
+
+
+@pytest.mark.privileged_harness
+def test_definer_composite_return_callable_without_type_usage(oracle, harness):
+    before = _snapshot(oracle.conn)
+    with _rolled_back(harness):
+        harness.execute("SET ROLE nexus_migrator")
+        harness.execute("CREATE TYPE nexus.zz_probe_result AS (status text, n bigint)")
+        harness.execute(
+            "CREATE FUNCTION nexus.zz_probe_fn() RETURNS nexus.zz_probe_result LANGUAGE sql SECURITY DEFINER "
+            "SET search_path = pg_catalog, pg_temp AS $$ SELECT 'ok'::text, 1::bigint $$")
+        harness.execute("REVOKE EXECUTE ON FUNCTION nexus.zz_probe_fn() FROM PUBLIC")
+        harness.execute("GRANT EXECUTE ON FUNCTION nexus.zz_probe_fn() TO nexus_mailer")
+        harness.execute("ALTER TYPE nexus.zz_probe_result OWNER TO nexus_mail_prepare_owner")
+        harness.execute("ALTER FUNCTION nexus.zz_probe_fn() OWNER TO nexus_mail_prepare_owner")
+        harness.execute("RESET ROLE")
+        pub, mailer = harness.execute(
+            "SELECT has_type_privilege('public', 'nexus.zz_probe_result', 'USAGE'), "
+            "has_type_privilege('nexus_mailer', 'nexus.zz_probe_result', 'USAGE')").fetchone()
+        assert (pub, mailer) == (False, False)
+        harness.execute("SET ROLE nexus_mailer")
+        assert harness.execute("SELECT * FROM nexus.zz_probe_fn()").fetchone() == ("ok", 1)
+        assert harness.execute("SELECT status FROM nexus.zz_probe_fn()").fetchone() == ("ok",)
+    assert _snapshot(oracle.conn) == before
+
+
+@pytest.mark.privileged_harness
+def test_oracle_distinguishes_table_and_column_grants(oracle, harness):
+    before = _snapshot(oracle.conn)
+    cols = oracle.spec["tables"]["nexus.tenants"]["columns"]
+    m = "nexus_migrator"
+    synthetic = frozenset(AclEntry("column", "nexus.tenants", c, "nexus_app", "SELECT", False, m) for c in cols)
+    with _rolled_back(harness):
+        harness.execute("GRANT SELECT ON nexus.tenants TO nexus_app")
+        act = _for(privspec.actual_acl(harness), kinds={"table", "column"}, objects="nexus.tenants", grantee="nexus_app")
+        missing, unexpected = privspec.diff(synthetic, act)
+        assert unexpected == {AclEntry("table", "nexus.tenants", None, "nexus_app", "SELECT", False, m)}
+        assert missing == synthetic
+    assert _snapshot(oracle.conn) == before
+
+
+@pytest.mark.privileged_harness
+def test_oracle_detects_unexpected_grant(oracle, harness):
+    before = _snapshot(oracle.conn)
+    with _rolled_back(harness):
+        harness.execute("GRANT SELECT (email) ON nexus.users TO nexus_outbox_relay")
+        missing, unexpected = privspec.diff(privspec.expected_acl(oracle.spec, oracle.stage), privspec.actual_acl(harness))
+        assert missing == frozenset()
+        assert unexpected == {AclEntry("column", "nexus.users", "email", "nexus_outbox_relay", "SELECT", False,
+                                       "nexus_migrator")}
+    assert _snapshot(oracle.conn) == before
+
+
+@pytest.mark.privileged_harness
+def test_oracle_detects_missing_grant(oracle, harness):
+    before = _snapshot(oracle.conn)
+    with _rolled_back(harness):
+        harness.execute("REVOKE USAGE ON SCHEMA nexus FROM nexus_mailer")
+        missing, unexpected = privspec.diff(privspec.expected_acl(oracle.spec, oracle.stage), privspec.actual_acl(harness))
+        assert missing == {AclEntry("schema", "nexus", None, "nexus_mailer", "USAGE", False, "nexus_migrator")}
+        assert unexpected == frozenset()
+    assert _snapshot(oracle.conn) == before
+
+
+@pytest.mark.privileged_harness
+def test_oracle_detects_grant_option(oracle, harness):
+    before = _snapshot(oracle.conn)
+    with _rolled_back(harness):
+        harness.execute("SET ROLE nexus_migrator")
+        harness.execute("GRANT USAGE ON SCHEMA nexus TO nexus_mailer WITH GRANT OPTION")
+        _, unexpected = privspec.diff(privspec.expected_acl(oracle.spec, oracle.stage), privspec.actual_acl(harness))
+        assert AclEntry("schema", "nexus", None, "nexus_mailer", "USAGE", True, "nexus_migrator") in unexpected
+    assert _snapshot(oracle.conn) == before
+
+
+@pytest.mark.privileged_harness
+def test_oracle_detects_membership_privilege(oracle, harness):
+    before = _snapshot(oracle.conn)
+    with _rolled_back(harness):
+        harness.execute("CREATE ROLE zz_probe_group")
+        harness.execute("GRANT SELECT ON nexus.tasks TO zz_probe_group")
+        harness.execute("GRANT zz_probe_group TO nexus_app")
+        mism, _ = privspec.effective_mismatches(
+            harness, oracle.spec, oracle.stage, grantees=["nexus_app"], objects=["nexus.tasks"])
+        assert Mismatch("nexus_app", "table", "nexus.tasks", None, "SELECT", True, False) in mism
+    (gone,) = oracle.conn.execute("SELECT to_regrole('zz_probe_group') IS NULL").fetchone()
+    oracle.conn.rollback()
+    assert gone is True
+    assert _snapshot(oracle.conn) == before

@@ -1,0 +1,200 @@
+"""Ledger integration tests (Task 2 plan s4.5): real database, migrator connection.
+
+They use a temporary copy of migrations/ under tmp_path and never modify the real files.
+Every test first requires the ledger (B0 amendments), so before the rebuild they fail for
+the named reason "schema nexus_meta missing" without touching anything.
+"""
+import shutil
+import sys
+import threading
+import time
+from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
+
+import psycopg
+import pytest
+
+import g2db
+import privspec
+
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "scripts"))
+import apply  # noqa: E402
+
+MIGRATIONS = g2db.ROOT / "migrations"
+TIMEOUT_S = float(apply.MIGRATE_LOCK_TIMEOUT.removesuffix("s"))
+
+
+@pytest.fixture(autouse=True)
+def _require_ledger(migrator):
+    (ok,) = migrator.execute("SELECT to_regnamespace('nexus_meta') IS NOT NULL").fetchone()
+    assert ok, "schema nexus_meta missing"
+    (ok,) = migrator.execute("SELECT to_regclass('nexus_meta.schema_migrations') IS NOT NULL").fetchone()
+    assert ok, "ledger nexus_meta.schema_migrations missing"
+    migrator.rollback()
+
+
+def _ledger(conn):
+    rows = conn.execute(
+        "SELECT migration_id, checksum, applied_at, applied_by FROM nexus_meta.schema_migrations "
+        "ORDER BY migration_id").fetchall()
+    conn.rollback()
+    return rows
+
+
+def _state(conn):
+    ledger = _ledger(conn)
+    acl = privspec.actual_acl(conn)
+    conn.rollback()
+    return ledger, acl
+
+
+def _copy(tmp_path, drop=()):
+    dst = tmp_path / "migrations"
+    shutil.copytree(MIGRATIONS, dst)
+    for name in drop:
+        (dst / name).unlink()
+    return dst
+
+
+def _exists(conn, rel):
+    (ok,) = conn.execute("SELECT to_regclass(%s) IS NOT NULL", (rel,)).fetchone()
+    conn.rollback()
+    return ok
+
+
+def test_ledger_rows_match_files(migrator):
+    rows = _ledger(migrator)
+    assert [r[0] for r in rows] == ["010_schema", "020_tables"]
+    for mid, checksum, applied_at, applied_by in rows:
+        assert bytes(checksum) == apply.file_checksum(MIGRATIONS / f"{mid}.sql"), mid
+        assert applied_by == "nexus_migrator"
+        assert applied_at is not None
+    assert [r[2] for r in rows] == sorted(r[2] for r in rows)
+
+
+def test_migrate_rerun_is_noop(migrator, capsys):
+    before = _state(migrator)
+    apply.migrate()
+    assert capsys.readouterr().out.strip() == "nothing to apply"
+    assert _state(migrator) == before
+
+
+def test_changed_checksum_rejected(migrator, tmp_path):
+    before = _state(migrator)
+    d = _copy(tmp_path)
+    with (d / "010_schema.sql").open("a", encoding="utf-8", newline="\n") as f:
+        f.write("-- edited after being applied\n")
+    with pytest.raises(apply.MigrationError) as e:
+        apply.migrate(d)
+    assert "010_schema" in str(e.value) and "checksum" in str(e.value)
+    assert _state(migrator) == before
+
+
+def test_applied_migration_missing_rejected(migrator, tmp_path):
+    before = _state(migrator)
+    with pytest.raises(apply.MigrationError) as e:
+        apply.migrate(_copy(tmp_path, drop=["010_schema.sql"]))
+    assert "applied migration missing" in str(e.value)
+    assert _state(migrator) == before
+
+
+def test_out_of_order_rejected(migrator, tmp_path):
+    before = _state(migrator)
+    d = _copy(tmp_path)
+    (d / "015_late.sql").write_text("CREATE TABLE nexus.zz_late (id uuid);\n", encoding="utf-8")
+    with pytest.raises(apply.MigrationError) as e:
+        apply.migrate(d)
+    assert "out of order" in str(e.value)
+    assert not _exists(migrator, "nexus.zz_late")
+    assert _state(migrator) == before
+
+
+@pytest.mark.parametrize("name, body, reason", [
+    ("999_fail.sql", "CREATE TABLE nexus.zz_fail (id uuid);\nSELECT 1/0;\n", "division by zero"),
+    ("999_do_commit.sql", "CREATE TABLE nexus.zz_fail (id uuid);\nDO $$ BEGIN COMMIT; END $$;\n",
+     "invalid transaction termination"),
+])
+def test_failed_migration_leaves_no_trace(migrator, tmp_path, name, body, reason):
+    before = _state(migrator)
+    d = _copy(tmp_path)
+    (d / name).write_text(body, encoding="utf-8")
+    apply.check_no_transaction_control(body)  # the DO variant passes the static check
+    with pytest.raises(apply.MigrationError) as e:
+        apply.migrate(d)
+    assert reason in str(e.value)
+    assert "zz_fail" not in str(e.value)  # no SQL text in the message
+    assert not _exists(migrator, "nexus.zz_fail")
+    assert name.removesuffix(".sql") not in [r[0] for r in _ledger(migrator)]
+    assert _state(migrator) == before
+
+
+def test_ledger_lock_serialises_runs(migrator):
+    before = _state(migrator)
+    a = g2db.migrator_conn()
+    try:
+        a.execute("LOCK TABLE nexus_meta.schema_migrations IN ACCESS EXCLUSIVE MODE")
+        t0 = time.monotonic()
+        with pytest.raises(apply.MigrationError) as e:
+            apply.migrate()
+        elapsed = time.monotonic() - t0
+        assert "lock timeout" in str(e.value)
+        assert TIMEOUT_S <= elapsed <= TIMEOUT_S + 3, elapsed
+    finally:
+        a.rollback()
+        a.close()
+    assert _state(migrator) == before
+
+
+def test_advisory_lock_serialises_runs(migrator, capsys):
+    fresh = g2db.migrator_conn()
+    try:
+        assert fresh.execute("SHOW lock_timeout").fetchone()[0] == "0"
+    finally:
+        fresh.close()
+    before = _state(migrator)
+    a = g2db.migrator_conn()
+    a_pid = a.info.backend_pid
+    seen = threading.Event()
+    try:
+        a.execute("SELECT pg_advisory_xact_lock(%s, %s)", apply.MIGRATE_LOCK_KEY)
+        with ThreadPoolExecutor(max_workers=1) as pool:
+            t0 = time.monotonic()
+            fut = pool.submit(apply.migrate)
+            watcher = g2db.migrator_conn(autocommit=True)
+            try:
+                while not fut.done():
+                    row = watcher.execute(
+                        "SELECT query FROM pg_stat_activity WHERE usename = 'nexus_migrator' AND pid <> %s "
+                        "AND pid <> pg_backend_pid() AND wait_event_type = 'Lock' AND wait_event = 'advisory'",
+                        (a_pid,)).fetchone()
+                    if row:
+                        assert "pg_advisory_xact_lock" in row[0]  # waiting on the key, before any ledger read
+                        seen.set()
+                        break
+                    time.sleep(0.05)
+            finally:
+                watcher.close()
+            with pytest.raises(apply.MigrationError) as e:
+                fut.result(timeout=TIMEOUT_S + 10)
+            elapsed = time.monotonic() - t0
+        assert seen.is_set(), "migrate backend never observed waiting on the advisory lock"
+        assert "lock timeout" in str(e.value)
+        assert TIMEOUT_S <= elapsed <= TIMEOUT_S + 3, elapsed
+        assert _state(migrator) == before
+    finally:
+        a.rollback()
+        a.close()
+    capsys.readouterr()
+    apply.migrate()
+    assert capsys.readouterr().out.strip() == "nothing to apply"
+
+
+@pytest.mark.parametrize("role", g2db.RUNTIME_ROLES)
+def test_runtime_roles_cannot_reach_ledger(migrator, runtime, role):
+    (usage,) = migrator.execute("SELECT has_schema_privilege(%s, 'nexus_meta', 'USAGE')", (role,)).fetchone()
+    assert usage is False
+    conn = runtime(role)
+    with pytest.raises(psycopg.errors.InsufficientPrivilege) as e:
+        conn.execute("SELECT 1 FROM nexus_meta.schema_migrations")
+    assert e.value.sqlstate == "42501"
+    conn.rollback()

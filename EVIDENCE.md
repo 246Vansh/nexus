@@ -301,3 +301,63 @@ Reviews: Phase A security review approved for container start after fix round 1 
 - Default privileges must cover the owner roles.
 - Deferred minors from review: the eager migrator fixture; a weak POSIX `--force` test; wide-scope fixture finalizers running under the item's gate state (hypothetical); the private `_gate_open` read in conftest.
 - ADR-005 stays **Proposed**.
+
+## 8. Task 2: schema, tables, ledger and privilege oracle
+
+Plan: `docs/superpowers/plans/2026-12-12-g2-task2-schema-and-privilege-oracle.md` (revision 2). Branch `g2-task2` from `e48e079`.
+
+### 8.1 R1: RED (current Task 1 cluster, untouched)
+
+Command: `uv run pytest -q -W error -rA`, run once against the live Task 1 cluster (`127.0.0.1:55432`, `.env` unchanged, no bootstrap or migrate run, no DDL or DCL issued). The tests, YAML, placeholder lock and stubs come from Task 2 Step 2.
+
+```
+125 failed, 98 passed, 146 errors in 11.54s
+```
+
+369 tests were collected: the 96 Task 1 tests plus 273 new ones (`test_apply_unit.py` +111, `test_privileges.py` 148, `test_migrations.py` 12, `test_server_config.py` +2).
+
+**Passed (98).**
+
+- The 96 Task 1 tests (`test_roles.py` 31, `test_server_config.py` 47, `test_apply_unit.py` 12, `test_gen_env.py` 6).
+- `test_privileges.py::test_no_temp_privilege` and `test_privileges.py::test_migrator_has_no_database_create`. These properties already hold on the Task 1 cluster (no `TEMPORARY` or `CREATE` on `nexus_g2` for anyone), and both tests are ordinary `has_database_privilege` checks.
+
+**Failed or errored (271), by reason.** Every reason is one that plan §5 R1 names. The DB-backed oracle and ledger tests check readiness first (fixture `oracle` in `test_privileges.py`, autouse fixture `_require_ledger` in `test_migrations.py`), so they stop at the missing schema before any `privspec` stub or mutation runs. "No tables" and "no default ACL" are covered by that first reason, because schema `nexus` does not exist. The `privileged_harness` mutation tests all errored in that fixture, before their harness connection opened, so no statement was sent and nothing needed rolling back.
+
+| Test | Cases | Outcome | Reason |
+|---|---|---|---|
+| `test_apply_unit.py::test_checksum_normalises_line_endings` | 1 | FAILED | `NotImplementedError` (stub) |
+| `test_apply_unit.py::test_discover_orders_and_rejects_duplicates` | 1 | FAILED | `NotImplementedError` |
+| `test_apply_unit.py::test_plan_pending_after_applied` | 1 | FAILED | `NotImplementedError` |
+| `test_apply_unit.py::test_plan_rejects_changed_missing_out_of_order` | 1 | FAILED | `NotImplementedError` |
+| `test_apply_unit.py::test_transaction_control_in_migration_rejected` | 72 | FAILED | `NotImplementedError` |
+| `test_apply_unit.py::test_scanner_accepts_quoted_and_commented_keywords` | 14 | FAILED | `NotImplementedError` |
+| `test_apply_unit.py::test_scanner_splits_correctly` | 1 | FAILED | `NotImplementedError` |
+| `test_apply_unit.py::test_scanner_fails_closed` | 10 | FAILED | `NotImplementedError` |
+| `test_apply_unit.py::test_static_check_runs_before_any_db_access` | 1 | FAILED | `NotImplementedError` |
+| `test_apply_unit.py::test_advisory_lock_is_first_in_every_transaction` | 1 | FAILED | `NotImplementedError` |
+| `test_apply_unit.py::test_migrate_sets_own_lock_timeout` | 1 | FAILED | `NotImplementedError` |
+| `test_apply_unit.py::test_missing_ledger_rejected_after_lock` | 1 | FAILED | `NotImplementedError` |
+| `test_apply_unit.py::test_concurrent_ledger_change_detected` | 2 | FAILED | `NotImplementedError` |
+| `test_apply_unit.py::test_failure_rolls_back_file_and_ledger` | 1 | FAILED | `NotImplementedError` |
+| `test_apply_unit.py::test_xact_id_change_detected` | 1 | FAILED | `NotImplementedError` |
+| `test_apply_unit.py::test_migrate_refuses_wrong_identity` | 2 | FAILED | `NotImplementedError` |
+| `test_privileges.py::test_spec_rejects_bad_entries` | 10 | FAILED | `NotImplementedError` |
+| `test_privileges.py::test_expected_acl_stage_filtering` | 1 | FAILED | `NotImplementedError` |
+| `test_privileges.py::test_owner_exclusion_rules` | 1 | FAILED | `NotImplementedError` |
+| `test_privileges.py::test_spec_loads_and_validates` | 1 | ERROR (setup, fixture `spec`) | `NotImplementedError` |
+| `test_privileges.py::test_final_spec_lock` | 1 | ERROR (setup) | `NotImplementedError` |
+| `test_privileges.py::test_stages_monotonic` | 1 | ERROR (setup) | `NotImplementedError` |
+| `test_privileges.py::test_final_stage_is_complete_matrix` | 1 | ERROR (setup) | `NotImplementedError` |
+| `test_privileges.py::test_oracle_parametrisation_nonempty` | 1 | ERROR (setup) | `NotImplementedError` |
+| `test_privileges.py::test_grant_matches_spec` | 90 | ERROR (setup, fixture `oracle`) | schema `nexus` missing |
+| `test_privileges.py::test_default_acl_revokes_public` | 12 | ERROR (setup) | schema `nexus` missing |
+| `test_privileges.py::test_schema_acl_matches_spec` | 2 | ERROR (setup) | schema `nexus` missing |
+| `test_privileges.py::test_every_table_classified`, `test_spec_columns_match_catalog`, `test_tenant_tables_have_tenant_id_and_composite_unique`, `test_no_sequences_or_identity`, `test_no_unexpected_schemas`, `test_users_created_at_column`, `test_users_created_at_defaults_on_insert`, `test_ledger_acl_matches_spec`, `test_database_acl_matches_spec`, `test_function_acl_matches_spec`, `test_type_acl_matches_spec`, `test_effective_check_excludes_only_owners`, `test_type_exclusions_are_only_row_and_array_types`, `test_no_public_acl`, `test_default_acl_representation_matches`, `test_ownership_matches_spec` | 16 | ERROR (setup) | schema `nexus` missing |
+| `test_privileges.py` `privileged_harness` tests: `test_owner_exclusion_does_not_hide_wrong_owner`, `test_new_function_gets_no_public_execute`, `test_new_type_gets_no_public_usage`, `test_definer_composite_return_callable_without_type_usage`, `test_oracle_distinguishes_table_and_column_grants`, `test_oracle_detects_unexpected_grant`, `test_oracle_detects_missing_grant`, `test_oracle_detects_grant_option`, `test_oracle_detects_membership_privilege` | 9 | ERROR (setup, before the harness connection) | schema `nexus` missing |
+| `test_migrations.py`: `test_ledger_rows_match_files`, `test_migrate_rerun_is_noop`, `test_changed_checksum_rejected`, `test_applied_migration_missing_rejected`, `test_out_of_order_rejected`, `test_failed_migration_leaves_no_trace` (2), `test_ledger_lock_serialises_runs`, `test_advisory_lock_serialises_runs`, `test_runtime_roles_cannot_reach_ledger` (3) | 12 | ERROR (setup, fixture `_require_ledger`) | schema `nexus_meta` missing |
+| `test_server_config.py::test_template0_public_connect_revoked` | 1 | FAILED | `template0` PUBLIC `CONNECT`/`TEMPORARY` present |
+| `test_server_config.py::test_role_settings_scoped_to_nexus_g2` | 1 | FAILED | unscoped settings for `nexus_app`, `nexus_mailer`, `nexus_migrator`, `nexus_outbox_relay` |
+
+Totals: `NotImplementedError` 128 (111 + 12 failed, 5 setup errors); schema `nexus` missing 129; schema `nexus_meta` missing 12; `template0` PUBLIC `CONNECT` present 1; unscoped settings 1. That is 271, with no other reason. The output contains no secret and no SQL text from the product code.
+
+`spec/privileges.final.sha256` holds a placeholder at this commit (controller ruling P1). It is computed in Step 4 from the implemented `expected_acl(spec, "M080")` (§8.1.2).
