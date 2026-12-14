@@ -284,7 +284,7 @@ def test_final_lock_has_one_object_line_per_approved_object(spec):
 
 
 def test_table_grants_follow_guards(spec):
-    """Guards before grants: no table grant to a non-owner may be in force before the guard stage."""
+    """Guards before grants: no table grant (to any grantee) may be in force at or before the guard stage."""
     assert privspec.grants_before_guards(spec) == []
     guard_stages = {f["since"] for n, f in spec["functions"].items() if n.startswith("nexus.guard_")}
     assert guard_stages == {"M030"}
@@ -501,29 +501,81 @@ def test_full_acl_diff_flags_missing_and_any_object(spec):
     assert privspec.acl_mismatches(spec, "M080", exp) == (frozenset(), frozenset())
 
 
-def test_no_discarded_effective_results():
-    """CQ-1: every effective_mismatches / effective_from_catalog result in this module is bound to a
-    name (never `_`) and that name is asserted on later in the same test."""
+EFFECTIVE_FNS = ("effective_mismatches", "effective_from_catalog")
+
+
+def _effective_result_violations(src: str) -> tuple[list[str], int]:
+    """(violations, call count) for every effective_mismatches / effective_from_catalog call in `src`.
+
+    Allowed shape only: `name, other = privspec.<fn>(...)` with `name` not `_`, and `name` used in the
+    TEST expression (not the message) of an assert placed after the call in the same function. Bare
+    calls, single-name bindings, unqualified or imported-by-name calls are violations.
+    """
     import ast
-    tree = ast.parse(Path(__file__).read_text(encoding="utf-8"))
+    tree = ast.parse(src)
+    out: list[str] = []
+    for node in ast.walk(tree):
+        if isinstance(node, ast.ImportFrom) and node.module == "privspec" and any(a.name in EFFECTIVE_FNS for a in node.names):
+            out.append(f"line {node.lineno}: imported by name")
     calls = 0
-    for fn in [n for n in ast.walk(tree) if isinstance(n, ast.FunctionDef)]:
-        asserted = {x.id for a in ast.walk(fn) if isinstance(a, ast.Assert) for x in ast.walk(a) if isinstance(x, ast.Name)}
+    for fn in [n for n in ast.walk(tree) if isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef))]:
+        asserts = [(a.lineno, {x.id for x in ast.walk(a.test) if isinstance(x, ast.Name)})
+                   for a in ast.walk(fn) if isinstance(a, ast.Assert)]
+        assigned = set()
         for node in ast.walk(fn):
-            if not (isinstance(node, ast.Assign) and isinstance(node.value, ast.Call)):
+            if isinstance(node, ast.Assign) and isinstance(node.value, ast.Call):
+                assigned.add(id(node.value))
+        for node in ast.walk(fn):
+            if not isinstance(node, ast.Call):
                 continue
-            f = node.value.func
-            if not (isinstance(f, ast.Attribute) and f.attr in ("effective_mismatches", "effective_from_catalog")):
+            f = node.func
+            name = f.attr if isinstance(f, ast.Attribute) else getattr(f, "id", None)
+            if name not in EFFECTIVE_FNS:
                 continue
             calls += 1
+            if not (isinstance(f, ast.Attribute) and getattr(f.value, "id", None) == "privspec"):
+                out.append(f"{fn.name}: {name} not called as privspec.{name}")
+                continue
+            if id(node) not in assigned:
+                out.append(f"{fn.name}: result not bound")
+                continue
+        for node in ast.walk(fn):
+            if not (isinstance(node, ast.Assign) and id(node.value) in assigned):
+                continue
+            f = node.value.func
+            if not (isinstance(f, ast.Attribute) and f.attr in EFFECTIVE_FNS):
+                continue
             target = node.targets[0]
-            first = target.elts[0] if isinstance(target, ast.Tuple) else target
-            assert isinstance(first, ast.Name) and first.id != "_", f"{fn.name}: mismatches discarded"
-            assert first.id in asserted, f"{fn.name}: {first.id} never asserted"
+            if not (isinstance(target, ast.Tuple) and target.elts and isinstance(target.elts[0], ast.Name)):
+                out.append(f"{fn.name}: result not unpacked into (mismatches, skipped)")
+                continue
+            first = target.elts[0].id
+            if first == "_":
+                out.append(f"{fn.name}: mismatches discarded")
+            elif not any(line > node.lineno and first in names for line, names in asserts):
+                out.append(f"{fn.name}: {first} never asserted after the call")
+    return out, calls
+
+
+def test_no_discarded_effective_results():
+    """CQ-1: every effective-privilege result in this module is unpacked and its mismatch set asserted."""
+    violations, calls = _effective_result_violations(Path(__file__).read_text(encoding="utf-8"))
+    assert violations == []
     assert calls >= 10
 
 
-# ---------------------------------------------------------------- catalog shape (migrator)
+@pytest.mark.parametrize("src, bad", [
+    ("def t():\n    m, s = privspec.effective_mismatches(c)\n    assert not m\n", False),
+    ("def t():\n    _, s = privspec.effective_mismatches(c)\n    assert s\n", True),          # discarded
+    ("def t():\n    res = privspec.effective_mismatches(c)\n    assert res\n", True),          # 2-tuple is truthy
+    ("def t():\n    privspec.effective_mismatches(c)\n", True),                              # bare call
+    ("def t():\n    m, s = privspec.effective_mismatches(c)\n    assert s, m\n", True),       # only in message
+    ("def t():\n    assert not m\n    m, s = privspec.effective_mismatches(c)\n", True),   # assert before call
+    ("from privspec import effective_mismatches as em\ndef t():\n    m, s = em(c)\n    assert not m\n", True),
+    ("def t():\n    m, s = effective_from_catalog(o)\n    assert not m\n", True),            # unqualified call
+], ids=["ok", "underscore", "single-name", "bare-call", "message-only", "assert-before", "from-import", "unqualified"])
+def test_effective_result_detector_negative_control(src, bad):
+    assert bool(_effective_result_violations(src)[0]) is bad
 
 def test_no_unexpected_objects(oracle):
     """CQ-1: every relation (any relkind) and every other schema-scoped object in nexus and

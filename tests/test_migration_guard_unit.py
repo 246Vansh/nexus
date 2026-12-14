@@ -57,16 +57,42 @@ GUARD = "m020_stage"
 MIGRATE_CALLS = {"migrate", "_migrate"}
 
 
-def _calls_migrate(fn: ast.FunctionDef) -> bool:
-    for node in ast.walk(fn):
-        if isinstance(node, ast.Call):
-            f = node.func
-            if isinstance(f, ast.Attribute) and f.attr in MIGRATE_CALLS and getattr(f.value, "id", None) == "apply":
-                return True
-        # passed as a callable, e.g. pool.submit(apply.migrate)
+def _migrate_refs(tree) -> list[ast.AST]:
+    """Every reference to apply.migrate / apply._migrate: called, passed as a callable, or via getattr."""
+    refs = []
+    for node in ast.walk(tree):
         if isinstance(node, ast.Attribute) and node.attr in MIGRATE_CALLS and getattr(node.value, "id", None) == "apply":
-            return True
-    return False
+            refs.append(node)
+        elif (isinstance(node, ast.Call) and getattr(node.func, "id", None) == "getattr" and len(node.args) >= 2
+              and getattr(node.args[0], "id", None) == "apply"):
+            refs.append(node)  # getattr(apply, <anything>): fail closed whatever the name
+    return refs
+
+
+def _calls_migrate(fn: ast.FunctionDef) -> bool:
+    return bool(_migrate_refs(fn))
+
+
+def unguarded_migrate_calls(src: str) -> list[str]:
+    """Names of the functions (any nesting, methods included) that reference migrate without being a
+    test that requests the guard; `<module>` for module-level references; `import: ...` for any
+    `from apply import` or aliased `import apply as X`, which would hide calls from this check."""
+    tree = ast.parse(src)
+    out = []
+    for node in ast.walk(tree):
+        if isinstance(node, ast.ImportFrom) and node.module == "apply":
+            out.append("import: from apply import ...")
+        elif isinstance(node, ast.Import) and any(a.name == "apply" and a.asname not in (None, "apply") for a in node.names):
+            out.append("import: apply aliased")
+    seen = set()
+    for fn in [n for n in ast.walk(tree) if isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef))]:
+        refs = _migrate_refs(fn)
+        seen |= {id(r) for r in refs}
+        if refs and not (fn.name.startswith("test_") and _requests_guard(fn)):
+            out.append(fn.name)
+    if any(id(r) not in seen for r in _migrate_refs(tree)):
+        out.append("<module>")
+    return out
 
 
 def _requests_guard(fn: ast.FunctionDef) -> bool:
@@ -88,6 +114,35 @@ def test_every_migrate_test_is_guarded():
     assert len(tests) >= 10
     unguarded = sorted(f.name for f in tests if not _requests_guard(f))
     assert unguarded == [], f"tests running migrate() without the {GUARD} guard: {unguarded}"
+
+
+@pytest.mark.parametrize("src, bad", [
+    ("import apply\n@pytest.mark.usefixtures('m020_stage')\ndef test_a(tmp_path):\n    apply.migrate(tmp_path)\n", []),
+    ("import apply\ndef test_b(m020_stage):\n    apply.migrate()\n", []),
+    ("import apply\ndef test_c():\n    pool.submit(apply.migrate)\n", ["test_c"]),
+    ("import apply\ndef helper():\n    apply.migrate()\n", ["helper"]),
+    ("import apply\nclass TestX:\n    def test_m(self):\n        apply._migrate(c, d)\n", ["test_m"]),
+    ("from apply import migrate\ndef test_d(m020_stage):\n    migrate()\n", ["import"]),
+    ("import apply as A\ndef test_e(m020_stage):\n    A.migrate()\n", ["import"]),
+    ("import apply\ndef test_f():\n    getattr(apply, 'migrate')()\n", ["test_f"]),
+    ("import apply\nm = apply.migrate\n", ["<module>"]),
+], ids=["usefixtures", "argument", "unguarded-callable", "helper", "class-method", "from-import", "alias",
+        "getattr", "module-level"])
+def test_guard_check_negative_control(src, bad):
+    found = unguarded_migrate_calls(src)
+    assert [b for b in bad if not any(b in f for f in found)] == [] and bool(found) is bool(bad), found
+
+
+def test_every_migrate_call_in_any_test_module_is_guarded():
+    """Every tests/test_*.py except the unit modules whose migrate() runs on a fake connection."""
+    exempt = {"test_apply_unit.py", "test_migration_guard_unit.py"}
+    scanned = 0
+    for path in sorted((g2db.ROOT / "tests").glob("test_*.py")):
+        if path.name in exempt:
+            continue
+        scanned += 1
+        assert unguarded_migrate_calls(path.read_text(encoding="utf-8")) == [], path.name
+    assert scanned >= 5
 
 
 def test_guard_check_detects_unguarded_test():
