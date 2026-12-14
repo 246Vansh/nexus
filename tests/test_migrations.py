@@ -1,6 +1,8 @@
 """Ledger integration tests (Task 2 plan s4.5): real database, migrator connection.
 
 They use a temporary copy of migrations/ under tmp_path and never modify the real files.
+Every test that runs migrate() (on the real directory or a copy) requests m020_stage (CQ-3,
+enforced by test_migration_guard_unit.test_every_migrate_test_is_guarded).
 Every test first requires the ledger (B0 amendments), so before the rebuild they fail for
 the named reason "schema nexus_meta missing" without touching anything.
 """
@@ -15,6 +17,7 @@ import psycopg
 import pytest
 
 import g2db
+import migration_guard as MG
 import owner_transfer as OT
 import privspec
 
@@ -64,26 +67,33 @@ def _exists(conn, rel):
 
 
 def _real_files():
-    return {p.name: apply.file_checksum(p) for p in sorted(MIGRATIONS.glob("*.sql"))}
+    return {p.stem: apply.file_checksum(p) for p in sorted(MIGRATIONS.glob("*.sql"))}
+
+
+def _ledger_checksums(conn):
+    return {r[0]: bytes(r[1]) for r in _ledger(conn)}
 
 
 @pytest.fixture
 def m020_stage(migrator):
-    """Guard for tests whose temporary copy relies on the real migrations being applied (plan s5).
+    """Guard for every test that runs migrate() on the real directory or a copy (plan s5, CQ-3).
 
-    Before: 010_schema and 020_tables are in the ledger and every real migration file is applied with
-    a matching checksum, so a copy holds no pending real file and migrate() rejects before executing
-    anything. At any other stage (e.g. B0) the test fails here, before migrate() can commit a probe.
-    After: the real migration files are byte-for-byte unchanged.
+    Before (migration_guard.before_reason): 010_schema and 020_tables are in the ledger, every real
+    migration file is applied with a matching checksum and no ledger row lacks a real file, so neither
+    the real directory nor a copy holds a pending real file. At any other stage (e.g. B0) the test fails
+    here, before migrate() can apply a real migration or commit a probe.
+    After (migration_guard.after_reason): the ledger rows and the real migration files are exactly as
+    before, so the real sequence did not move and no probe row was left behind.
     """
     files = _real_files()
-    ledger = {r[0]: bytes(r[1]) for r in _ledger(migrator)}
-    if not {"010_schema", "020_tables"} <= ledger.keys() or ledger != {
-            n.removesuffix(".sql"): c for n, c in files.items()}:
-        pytest.fail("requires stage M020 or later with every migration file applied (plan s5); "
-                    "not run, so migrate() could not commit a probe migration", pytrace=False)
+    ledger = _ledger_checksums(migrator)
+    reason = MG.before_reason(ledger, files)
+    if reason is not None:
+        pytest.fail(f"requires stage M020 or later with every migration file applied (plan s5): {reason}; "
+                    "not run, so migrate() could not change the real migration sequence", pytrace=False)
     yield
-    assert _real_files() == files, "real migration files changed"
+    reason = MG.after_reason(ledger, _ledger_checksums(migrator), files, _real_files())
+    assert reason is None, reason
 
 
 def test_ledger_rows_match_files(migrator):
@@ -96,6 +106,7 @@ def test_ledger_rows_match_files(migrator):
     assert [r[2] for r in rows] == sorted(r[2] for r in rows)
 
 
+@pytest.mark.usefixtures("m020_stage")
 def test_migrate_rerun_is_noop(migrator, capsys):
     before = _state(migrator)
     apply.migrate()
@@ -115,6 +126,7 @@ def test_changed_checksum_rejected(migrator, tmp_path):
     assert _state(migrator) == before
 
 
+@pytest.mark.usefixtures("m020_stage")
 def test_applied_migration_missing_rejected(migrator, tmp_path):
     before = _state(migrator)
     with pytest.raises(apply.MigrationError) as e:
@@ -140,6 +152,7 @@ def test_out_of_order_rejected(migrator, tmp_path):
     ("999_do_commit.sql", "CREATE TABLE nexus.zz_fail (id uuid);\nDO $$ BEGIN COMMIT; END $$;\n",
      "SQLSTATE 2D000"),  # invalid transaction termination
 ])
+@pytest.mark.usefixtures("m020_stage")
 def test_failed_migration_leaves_no_trace(migrator, tmp_path, name, body, reason):
     before = _state(migrator)
     d = _copy(tmp_path)
@@ -166,6 +179,7 @@ _OT_REVOKE = f"REVOKE CREATE ON SCHEMA nexus FROM {OT.PROBE_OWNER};\n"
     # the whole bracket succeeds, then a later statement in the same file fails
     ("999_owner_late_fail.sql", OT.probe_migration() + "SELECT 1/0;\n", "SQLSTATE 22012"),
 ], ids=["fails-inside-bracket", "fails-after-bracket"])
+@pytest.mark.usefixtures("m020_stage")
 def test_failed_owner_transfer_leaves_no_trace(migrator, tmp_path, name, body, reason):
     """s3.5.2: grant and revoke share the file's transaction, so a failure leaves no CREATE behind."""
     before = _state(migrator)
@@ -185,6 +199,7 @@ def test_failed_owner_transfer_leaves_no_trace(migrator, tmp_path, name, body, r
     assert _state(migrator) == before
 
 
+@pytest.mark.usefixtures("m020_stage")
 def test_ledger_lock_serialises_runs(migrator):
     before = _state(migrator)
     a = g2db.migrator_conn()
@@ -202,6 +217,7 @@ def test_ledger_lock_serialises_runs(migrator):
     assert _state(migrator) == before
 
 
+@pytest.mark.usefixtures("m020_stage")
 def test_advisory_lock_serialises_runs(migrator, capsys):
     fresh = g2db.migrator_conn()
     try:
@@ -297,6 +313,7 @@ def test_carried_over_session_state_cannot_split_a_migration(migrator, tmp_path)
     assert _state(migrator) == before
 
 
+@pytest.mark.usefixtures("m020_stage")
 def test_pgoptions_session_state_cannot_split_a_migration(migrator, tmp_path, monkeypatch):
     before = _state(migrator)
     d = _copy(tmp_path)
