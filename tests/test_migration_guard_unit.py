@@ -95,11 +95,21 @@ def _docstrings(tree) -> set[int]:
     return ids
 
 
+_NAMESPACE_CALLS = {"exec", "eval", "compile", "globals", "locals"}
+
+
+def _names_apply(value: str) -> bool:
+    """A string that can name the apply module or script: 'apply' (`-m apply`, import_module),
+    a path ending in /apply or \\apply (+ '.py' later), or anything containing apply.py."""
+    return value == "apply" or "apply.py" in value or value.endswith(("/apply", "\\apply"))
+
+
 def _escapes(tree) -> list[tuple[ast.AST, str]]:
     """Ways to reach apply that _migrate_refs cannot follow (fix round 2): `apply` used as a value
     (rebinding `ap = apply`, `vars(apply)`, passing it on), a dunder attribute (`apply.__dict__`),
-    a dynamic import or module run whose target is not a constant clearly other than apply, and any
-    non-docstring string naming apply.py (a subprocess or runpy run of the script)."""
+    a dynamic import or module run whose target is not a constant clearly other than apply,
+    `sys.modules`, exec/eval/compile/globals/locals, and any non-docstring string that can name the
+    module or script (_names_apply: a subprocess, `-m apply` or runpy run)."""
     parents = {c: n for n in ast.walk(tree) for c in ast.iter_child_nodes(n)}
     docs = _docstrings(tree)
     out = []
@@ -115,14 +125,30 @@ def _escapes(tree) -> list[tuple[ast.AST, str]]:
         elif isinstance(node, ast.Call):
             f = node.func
             name = f.id if isinstance(f, ast.Name) else f.attr if isinstance(f, ast.Attribute) else None
-            if name in _DYNAMIC_LOADERS:
+            if name in _NAMESPACE_CALLS and isinstance(f, ast.Name):
+                out.append((node, f"namespace access via {name}"))
+            elif name in _DYNAMIC_LOADERS:
                 arg = node.args[0] if node.args else None
                 if not (isinstance(arg, ast.Constant) and isinstance(arg.value, str) and "apply" not in arg.value):
                     out.append((node, f"dynamic load via {name}"))
-        elif (isinstance(node, ast.Constant) and isinstance(node.value, str) and "apply.py" in node.value
+        elif (isinstance(node, ast.Attribute) and node.attr == "modules"
+              and getattr(node.value, "id", None) == "sys"):
+            out.append((node, "sys.modules lookup"))
+        elif (isinstance(node, ast.Constant) and isinstance(node.value, str) and _names_apply(node.value)
               and id(node) not in docs):
-            out.append((node, "string naming apply.py"))
+            out.append((node, "string naming apply"))
     return out
+
+
+def _statement(tree) -> dict[int, str]:
+    """id(node) -> ast.unparse of the innermost statement containing it."""
+    where = {}
+    for stmt in (n for n in ast.walk(tree) if isinstance(n, ast.stmt)):
+        text = ast.unparse(stmt) if not isinstance(stmt, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)) else None
+        for n in ast.walk(stmt):
+            if text is not None and (id(n) not in where or len(text) < len(where[id(n)])):
+                where[id(n)] = text
+    return where
 
 
 def _enclosing(tree) -> dict[int, str]:
@@ -143,13 +169,13 @@ def unguarded_migrate_calls(src: str, guard: str = GUARD, allow_escapes=()) -> l
     """Names of the functions (any nesting, methods included) that reference migrate without being a
     test that requests `guard`; `<module>` for module-level references; `import: ...` for any
     `from apply import` or aliased `import apply as X`; `escape: ...` for any other way to reach apply
-    (_escapes), except in the functions named in allow_escapes."""
+    (_escapes), except an exact (function, statement source) pair listed in allow_escapes."""
     tree = ast.parse(src)
     out = []
-    where = _enclosing(tree)
+    where, stmts = _enclosing(tree), _statement(tree)
     for node, why in _escapes(tree):
         fn = where.get(id(node), "<module>")
-        if fn not in allow_escapes:
+        if (fn, stmts.get(id(node))) not in allow_escapes:
             out.append(f"escape: {why} in {fn}")
     for node in ast.walk(tree):
         if isinstance(node, ast.ImportFrom) and node.module == "apply":
@@ -209,10 +235,18 @@ def test_every_migrate_test_is_guarded():
     ("def test_n():\n    p = ROOT / 'scripts' / 'apply.py'\n", ["escape", "test_n"]),
     ("import apply\nap = apply\n", ["escape", "<module>"]),
     ("import apply\ndef helper():\n    ns = dict(vars(apply))\n", ["escape", "helper"]),
+    ("import sys\ndef test_o():\n    sys.modules['apply'].migrate()\n", ["escape", "test_o"]),
+    ("def test_p():\n    globals()['apply'].migrate()\n", ["escape", "test_p"]),
+    ("def test_q():\n    exec('apply.migrate()')\n", ["escape", "test_q"]),
+    ("import subprocess, sys\ndef test_r():\n    subprocess.run([sys.executable, '-m', 'apply', 'migrate'])\n",
+     ["escape", "test_r"]),
+    ("import subprocess\ndef test_s():\n    subprocess.run(['python', 'scripts/apply' + '.py'])\n", ["escape", "test_s"]),
+    ("def test_t(capsys):\n    assert capsys.readouterr().out == 'nothing to apply'\n", []),
     ('"""Docstring that mentions scripts/apply.py."""\nimport pathlib\nP = __import__("pathlib")\n', []),
 ], ids=["usefixtures", "argument", "unguarded-callable", "helper", "class-method", "from-import", "alias",
         "getattr", "module-level", "rebind", "vars", "dunder-dict", "import-module", "dunder-import-dynamic",
-        "runpy", "subprocess", "path-to-script", "module-rebind", "vars-in-helper", "clean-docstring-and-import"])
+        "runpy", "subprocess", "path-to-script", "module-rebind", "vars-in-helper", "sys-modules", "globals", "exec",
+        "dash-m", "concat-path", "clean-docstring-and-import", "clean-message-text"])
 def test_guard_check_negative_control(src, bad):
     found = unguarded_migrate_calls(src)
     assert [b for b in bad if not any(b in f for f in found)] == [] and bool(found) is bool(bad), found
@@ -222,9 +256,13 @@ def test_guard_check_negative_control(src, bad):
 # test_apply_unit.py every test that reaches migrate() must request `fake`, whose setup already
 # refuses real connections (test_fake_fixture_refuses_real_connections_until_installed).
 MODULE_GUARD = {"test_apply_unit.py": "fake"}
-# Named helpers allowed to use `apply` as a value: _without_rule8 builds a rule-8 mutant from
-# vars(apply) and apply.__file__, and calls nothing but check_owner_transfers.
-ALLOWED_ESCAPES = {"test_apply_unit.py": {"_without_rule8"}}
+# Exact statements allowed to reach apply as a namespace (pinned, not the whole function):
+# _without_rule8 builds a rule-8 mutant of check_owner_transfers from vars(apply) and apply.__file__.
+# Any other statement, even inside _without_rule8, is reported.
+ALLOWED_ESCAPES = {"test_apply_unit.py": {
+    ("_without_rule8", "ns = dict(vars(apply))"),
+    ("_without_rule8", "exec(compile(src.replace(target, 'pass'), apply.__file__, 'exec'), ns)"),
+}}
 # This module holds the checker and its negative-control sources (strings naming apply.py); it is
 # checked separately: no migrate reference and no aliased import (test_checker_module_never_migrates).
 SELF = "test_migration_guard_unit.py"
@@ -249,6 +287,17 @@ def test_checker_module_never_migrates():
     assert [n for n in ast.walk(tree) if isinstance(n, ast.ImportFrom) and n.module == "apply"] == []
     assert [a for n in ast.walk(tree) if isinstance(n, ast.Import) for a in n.names
             if a.name == "apply" and a.asname not in (None, "apply")] == []
+
+
+def test_allowed_escapes_are_pinned_to_statements():
+    """Finding (fix round 2 review): an allow-list entry covers its exact statement, not its function."""
+    src = ("import apply\ndef _without_rule8():\n    ns = dict(vars(apply))\n"
+           "    vars(apply)['migrate']()\n")
+    allowed = ALLOWED_ESCAPES["test_apply_unit.py"]
+    found = unguarded_migrate_calls(src, "fake", allowed)
+    assert len(found) == 1 and "_without_rule8" in found[0], found
+    assert unguarded_migrate_calls("import apply\ndef _without_rule8():\n    ns = dict(vars(apply))\n",
+                                   "fake", allowed) == []
 
 
 def test_apply_unit_migrate_tests_request_fake():

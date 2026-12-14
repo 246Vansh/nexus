@@ -16,6 +16,9 @@ rows listed by stale_probe_ids may be removed automatically: the ID is a registe
 migration file has that ID, and the stored checksum is exactly the probe text's checksum. Every
 other unknown row still makes before_reason refuse. remove_stale_probes is the only function here
 that touches a database, through a connection the caller passes.
+The cleanup runs only from the test fixtures (test_migrations._require_ledger): after a hard kill,
+the real `apply.py migrate` keeps refusing until a test_migrations.py test runs once (or the row is
+deleted by hand by ID and checksum). apply.py deliberately knows nothing about test probes.
 """
 import hashlib
 
