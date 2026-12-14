@@ -1138,3 +1138,95 @@ A second fresh Opus reviewer re-reviewed `tests/test_tb_password_leak.py` agains
 - **Still open from earlier sections:** SR-3, L-3, L-6, L-7, SR-4 and the SEC-L4 gate before M060 (§8.10).
 - **Step 10 is not complete.** Nothing in this section closes it, and the Task 2 plan's Step 10 checkbox (plan §11) is unchanged.
 - ADR-005 is unchanged and still **Proposed**.
+
+### 8.12 Correction to §8.10: the 569-passed run and the lock-timing tests (2026-12-14)
+
+**Status: Step 10 remains open.** This section is an append-only correction and supplement to §8.10. §8.10 is not edited and its record stands as written. ADR-005 is unchanged and still **Proposed**. The `tests/test_migrations.py` change described below is **uncommitted** at the time of writing (HEAD `cea3de0`).
+
+#### What the 569-passed run used
+
+§8.10 records that "the full suite was then reported by the user as **569 passed**". That run used an **uncommitted working-tree version** of `tests/test_migrations.py`, in which the two lock tests had a host-clock tolerance:
+
+- `SKEW_S = 1.0` had been added after `test_advisory_lock_serialises_runs` failed with a host-measured wait of about 4.7 s against the 5 s bound (the database's lock timeout itself had not misbehaved).
+- Both `test_ledger_lock_serialises_runs` and `test_advisory_lock_serialises_runs` asserted `TIMEOUT_S - SKEW_S <= elapsed <= TIMEOUT_S + 3`, with `elapsed` measured by the host's `time.monotonic()`. The lower bound was therefore 4.0 s, not the committed 5.0 s.
+- `SKEW_S` was never committed. The run also predates the three D2b-1 tests (§8.11), which is why it counted 569 tests, not the 572 collected now.
+
+#### Why that result does not verify the current timing assertions
+
+- The `SKEW_S` version is no longer in the working tree. The current assertions measure the timeout bounds on a different clock (see below), so the 569-passed run says nothing about them.
+- The `SKEW_S` lower bound accepted any lock timeout from 4.0 s to 5.0 s. The live `'4500ms'` case below shows this concretely: the host measured 4.232 s and 4.236 s, which the `SKEW_S` version would have **passed**.
+- The 569-passed result remains a record of that run only. It is **not** evidence that the full suite passes with the current implementation, and **no full-suite run, live or database-free, has been made with the current `tests/test_migrations.py`**.
+
+#### Current timing implementation (uncommitted)
+
+Both tests now measure the timeout bounds with the server's `clock_timestamp()`, read on the lock-holding connection just before and just after the migrate call. PostgreSQL's `lock_timeout` is decided by that same clock. The host clock is kept only for a liveness bound.
+
+| Assertion | Clock | Purpose |
+|---|---|---|
+| `server_elapsed >= TIMEOUT_S` (5 s) | server | migrate waited the full configured bound (catches fail-fast or a shorter timeout) |
+| `server_elapsed <= TIMEOUT_S + 3` | server | the timeout in effect is not longer than configured, and there are no retry loops |
+| `elapsed <= TIMEOUT_S + 10` | host | liveness only; it tolerates container clock steps |
+
+- **The other checks are unchanged:** the lock-timeout error, the advisory wait observation, `lock_timeout = 0` on a fresh session, the unchanged ledger state, and the final `nothing to apply`.
+- **Bounded execution:** a helper, `_run_bounded`, runs `apply.migrate` in a worker thread with a 15 s host bound. On timeout it cancels only the worker's own backend, using psycopg's `cancel_safe()` on the connection the worker opened, so it never targets the lock holder or any other session. It waits a bounded time for the worker to finish, then fails with `lock_timeout was not applied`. It never uses a blocking executor context manager.
+- **Cleanup:** in both tests, the lock-holding connection is always closed in `finally`, even if its rollback fails.
+
+**Why the clock was changed.** During the wait, the container's clock in this Docker Engine inside Ubuntu WSL2 setup does not keep pace with the host's: over about 5 s, the host consistently measured about 0.4 s less than the server, and in some runs the host measured about 7 s while the server measured about 5.1 s. Measuring the host clock against a server-defined timeout produced false failures (the original strict bound) or a weakened guarantee (`SKEW_S`). The mechanism is consistent with the container clock running fast and being stepped back by time-sync. That explanation is a hypothesis, not separately verified.
+
+#### Live verification of the current implementation (2026-12-14)
+
+**Preconditions, checked before and after every step** (read-only transaction as `nexus_migrator`; no password printed):
+- PostgreSQL 18.7 (`Debian 18.7-1.pgdg13+5`). The uptime grew continuously from 1:45 to 2:13, so the server was not rebuilt or restarted.
+- The ledger held exactly `010_schema` (`a3e5c1b9…e35a304e`, applied 05:20:04.987 UTC) and `020_tables` (`0bced9e5…802af57a`, applied 05:20:05.030 UTC), both applied by `nexus_migrator`. `nexus` held 9 tables.
+- There were no other `nexus_migrator` sessions, no lock waiters of any role, no advisory locks and no locks on the ledger table.
+
+**Method.** Only the two lock tests were run, each time with an outer 120 s `timeout`. Overrides of `apply.MIGRATE_LOCK_TIMEOUT` were applied by scratch pytest plugins after collection, so `TIMEOUT_S` stayed 5.0; this was printed in each run. The plugins also recorded both elapsed values, logged every `nexus_migrator` connection and every cancel call, and listed any executor threads still alive after each test. They were kept in the session scratchpad and not committed. No project file was modified, and no migration was applied.
+
+**1. Real hang (`MIGRATE_LOCK_TIMEOUT = '0'`, timeout disabled), each test run separately.**
+
+| Test | Outcome (expected: fail with "lock_timeout was not applied") | Cancel calls | Executor threads after |
+|---|---|---|---|
+| ledger lock | `Failed: migrate still waiting after 15s: lock_timeout was not applied (cancel sent to worker backend 26536; worker finished)`, 15.41 s | 1, on worker pid 26536 only | none |
+| advisory lock | `Failed: … (cancel sent to worker backend 26679; worker finished)`, 15.46 s | 1, on worker pid 26679 only | none |
+
+No main-thread connection was cancelled, including the lock holder and the watcher.
+
+**2. GREEN (`'5s'`): both tests together, 10 consecutive runs.** Every run gave `2 passed`, and no executor threads remained after any test. Times are in seconds.
+
+| Run | Ledger: server | Ledger: host | Advisory: server | Advisory: host |
+|---|---|---|---|---|
+| 1 | 5.112 | 4.717 | 5.084 | 4.691 |
+| 2 | 5.083 | 4.691 | 5.099 | 4.706 |
+| 3 | 5.093 | 4.699 | 5.081 | 4.689 |
+| 4 | 5.130 | 4.734 | 5.078 | 6.991 |
+| 5 | 5.099 | 4.705 | 5.075 | 4.684 |
+| 6 | 5.074 | 4.683 | 5.078 | 4.686 |
+| 7 | 5.093 | 4.700 | 5.078 | 4.686 |
+| 8 | 5.087 | 4.695 | 5.083 | 4.691 |
+| 9 | 5.083 | 4.691 | 5.104 | 7.034 |
+| 10 | 5.077 | 4.685 | 5.103 | 4.709 |
+
+- **Server:** 5.074–5.130 s. All 20 values are ≥ 5.0 and ≤ 8.0.
+- **Host:** 4.683–7.034 s. All 20 values are ≤ 15.0.
+- **18 of the 20 host values are below 5.0 s.** The original strict host-clock lower bound would have failed them.
+
+**3. Negative cases (both tests together, each case run separately).**
+
+| Case | Simulates | Expected | Ledger test | Advisory test |
+|---|---|---|---|---|
+| `'9s'` | timeout longer than the contract | fails at `server_elapsed <= TIMEOUT_S + 3`; no cancel | failed at line 290: server 9.125 s, host 8.421 s | failed at line 342: server 9.102 s, host 8.400 s |
+| `'4500ms'` | timeout shorter than the contract | fails at `server_elapsed >= TIMEOUT_S`; no cancel | failed at line 289: server 4.586 s, host 4.232 s | failed at line 341: server 4.591 s, host 4.236 s |
+
+- No cancel call was logged in either case: migrate finished inside the 15 s bound.
+- The earlier assertions passed first in every run: the lock-timeout error, and in the advisory test, the advisory wait observation.
+
+**Cleanup after every step:** no executor threads, no leftover `nexus_migrator` sessions, no lock waiters, no advisory locks and no locks on the ledger table. The ledger was identical to the first snapshot (ids, checksums, `applied_at`, `applied_by`), and `nexus` still held 9 tables.
+
+#### Not verified, and open
+
+- **No full suite with the current implementation.** It has not been run live or database-free. The latest full database-free count, **343 passed, 229 deselected** (§8.11), predates the current `tests/test_migrations.py`. After the change, only `tests/test_migrations.py` and `tests/test_migration_guard_unit.py` were run database-free (**63 passed, 16 deselected**).
+- **Low residual risks noted in the code review of `_run_bounded`:**
+  - If the cancel fails and the worker stays alive, the test still fails in bounded time, but the worker may outlive the test. It is released when the holder closes, and at process exit Python waits for it.
+  - The connection wrapper is installed for the whole process while the helper runs, which is safe only because the tests run one at a time (no xdist).
+  - The advisory watcher still matches any `nexus_migrator` backend waiting on an advisory lock, not the worker's exact pid.
+- **Step 10 is not complete,** and the Task 2 plan's Step 10 checkbox (plan §11) is unchanged. ADR-005 is unchanged and still **Proposed**.

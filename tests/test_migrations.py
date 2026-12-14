@@ -11,6 +11,7 @@ import sys
 import threading
 import time
 from concurrent.futures import ThreadPoolExecutor
+from concurrent.futures import TimeoutError as FuturesTimeout
 from pathlib import Path
 
 import psycopg
@@ -202,21 +203,97 @@ def test_failed_owner_transfer_leaves_no_trace(migrator, tmp_path, name, body, r
     assert _state(migrator) == before
 
 
+def _run_bounded(fn, limit, while_running=None):
+    """Run fn() in one worker thread; return its result or raise its exception within `limit`
+    seconds of host time. Callers pass apply.migrate as fn, so the guard check sees it there.
+
+    Every connection g2db.migrator_conn() returns *in the worker thread* is recorded. If the
+    wait expires (or while_running raises), exactly those backends are cancelled with psycopg's
+    cancel_safe(), which uses each connection's own cancel key (backend pid + secret key): no
+    other session, including the caller's lock holder, can be hit. Nothing here blocks without
+    a bound: no executor context manager, bounded joins, shutdown(wait=False). The caller owns
+    its lock-holding connection and must release it in its own finally.
+    """
+    worker_ident = None
+    worker_conns = []  # (backend_pid, connection) opened by fn in the worker thread
+    real_conn = g2db.migrator_conn
+
+    def recording_conn(*args, **kwargs):
+        conn = real_conn(*args, **kwargs)
+        if threading.get_ident() == worker_ident:
+            worker_conns.append((conn.info.backend_pid, conn))
+        return conn
+
+    def run():
+        nonlocal worker_ident
+        worker_ident = threading.get_ident()
+        return fn()
+
+    def stop_worker(fut) -> str:
+        notes = []
+        for pid, conn in worker_conns:
+            try:
+                conn.cancel_safe(timeout=5)  # no-op if fn already closed it
+                notes.append(f"cancel sent to worker backend {pid}")
+            except Exception as ex:
+                notes.append(f"cancel of worker backend {pid} failed: {type(ex).__name__}")
+        if not worker_conns:
+            notes.append("no worker connection recorded, nothing cancelled")
+        try:
+            fut.exception(timeout=10)
+            notes.append("worker finished")
+        except FuturesTimeout:
+            notes.append("worker still running")
+        return "; ".join(notes)
+
+    pool = ThreadPoolExecutor(max_workers=1)
+    g2db.migrator_conn = recording_conn
+    try:
+        deadline = time.monotonic() + limit
+        fut = pool.submit(run)
+        if while_running is not None:
+            try:
+                while_running(fut, deadline)
+            except BaseException:
+                stop_worker(fut)
+                raise
+        try:
+            return fut.result(timeout=max(0.0, deadline - time.monotonic()))
+        except FuturesTimeout:
+            if fut.done():
+                raise  # fn itself raised TimeoutError: not a hang
+        pytest.fail(f"migrate still waiting after {limit:.0f}s: lock_timeout was not applied "
+                    f"({stop_worker(fut)})")
+    finally:
+        g2db.migrator_conn = real_conn
+        pool.shutdown(wait=False)  # never wait on a hung worker
+
+
 @pytest.mark.usefixtures("m020_stage")
 def test_ledger_lock_serialises_runs(migrator):
     before = _state(migrator)
     a = g2db.migrator_conn()
     try:
         a.execute("LOCK TABLE nexus_meta.schema_migrations IN ACCESS EXCLUSIVE MODE")
+        # Both timeout bounds on the server's clock, the one PostgreSQL's lock_timeout uses, so
+        # host/container clock drift or steps cannot move them; the host clock only bounds liveness.
+        s0 = a.execute("SELECT clock_timestamp()").fetchone()[0]
         t0 = time.monotonic()
         with pytest.raises(apply.MigrationError) as e:
-            apply.migrate()
+            _run_bounded(apply.migrate, TIMEOUT_S + 10)
         elapsed = time.monotonic() - t0
+        s1 = a.execute("SELECT clock_timestamp()").fetchone()[0]
+        server_elapsed = (s1 - s0).total_seconds()
+        timing = f"server {server_elapsed:.3f}s, host {elapsed:.3f}s"
         assert "lock timeout" in str(e.value)
-        assert TIMEOUT_S <= elapsed <= TIMEOUT_S + 3, elapsed
+        assert server_elapsed >= TIMEOUT_S, timing
+        assert server_elapsed <= TIMEOUT_S + 3, timing
+        assert elapsed <= TIMEOUT_S + 10, timing  # host liveness only: survives container clock steps
     finally:
-        a.rollback()
-        a.close()
+        try:
+            a.rollback()
+        finally:
+            a.close()  # ends the session, so the lock is released even if rollback failed
     assert _state(migrator) == before
 
 
@@ -233,12 +310,11 @@ def test_advisory_lock_serialises_runs(migrator, capsys):
     seen = threading.Event()
     try:
         a.execute("SELECT pg_advisory_xact_lock(%s, %s)", apply.MIGRATE_LOCK_KEY)
-        with ThreadPoolExecutor(max_workers=1) as pool:
-            t0 = time.monotonic()
-            fut = pool.submit(apply.migrate)
-            watcher = g2db.migrator_conn(autocommit=True)
+
+        def watch(fut, deadline):
+            watcher = g2db.migrator_conn(autocommit=True)  # main thread: never recorded as the worker's
             try:
-                while not fut.done():
+                while not fut.done() and time.monotonic() < deadline:
                     row = watcher.execute(
                         "SELECT query FROM pg_stat_activity WHERE usename = 'nexus_migrator' AND pid <> %s "
                         "AND pid <> pg_backend_pid() AND wait_event_type = 'Lock' AND wait_event = 'advisory'",
@@ -250,16 +326,27 @@ def test_advisory_lock_serialises_runs(migrator, capsys):
                     time.sleep(0.05)
             finally:
                 watcher.close()
-            with pytest.raises(apply.MigrationError) as e:
-                fut.result(timeout=TIMEOUT_S + 10)
-            elapsed = time.monotonic() - t0
+
+        # Timeout bounds on the server's clock (see test_ledger_lock_serialises_runs).
+        s0 = a.execute("SELECT clock_timestamp()").fetchone()[0]
+        t0 = time.monotonic()
+        with pytest.raises(apply.MigrationError) as e:
+            _run_bounded(apply.migrate, TIMEOUT_S + 10, while_running=watch)
+        elapsed = time.monotonic() - t0
+        s1 = a.execute("SELECT clock_timestamp()").fetchone()[0]
+        server_elapsed = (s1 - s0).total_seconds()
+        timing = f"server {server_elapsed:.3f}s, host {elapsed:.3f}s"
         assert seen.is_set(), "migrate backend never observed waiting on the advisory lock"
         assert "lock timeout" in str(e.value)
-        assert TIMEOUT_S <= elapsed <= TIMEOUT_S + 3, elapsed
+        assert server_elapsed >= TIMEOUT_S, timing
+        assert server_elapsed <= TIMEOUT_S + 3, timing
+        assert elapsed <= TIMEOUT_S + 10, timing  # host liveness only: survives container clock steps
         assert _state(migrator) == before
     finally:
-        a.rollback()
-        a.close()
+        try:
+            a.rollback()
+        finally:
+            a.close()  # ends the session, so the lock is released even if rollback failed
     capsys.readouterr()
     apply.migrate()
     assert capsys.readouterr().out.strip() == "nothing to apply"
