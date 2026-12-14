@@ -577,6 +577,8 @@ def test_no_discarded_effective_results():
 def test_effective_result_detector_negative_control(src, bad):
     assert bool(_effective_result_violations(src)[0]) is bad
 
+# ---------------------------------------------------------------- catalog shape (migrator)
+
 def test_no_unexpected_objects(oracle):
     """CQ-1: every relation (any relkind) and every other schema-scoped object in nexus and
     nexus_meta is one the YAML lists at the applied stage; indexes only on YAML tables."""

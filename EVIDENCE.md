@@ -388,6 +388,8 @@ Expected-state sizes from `expected_acl(spec, stage)`: B0 4; M010 to M040 24 (4 
 
 ### 8.1.2 Final-spec lock (`spec/privileges.final.sha256`)
 
+> **Superseded by §8.8 (SC-1).** The value and material described below are the pre-fix-round lock (later `8361359c…5eaf`). The current lock, `b3905696…e7dd`, and its material are described in §8.8.
+
 Value: `bbb602885c581b52e241ef14da26239a070a99e80883e39440e286788880537a`
 
 Computed in Step 4 from the implemented oracle, per plan §4.4 and controller ruling P1, by `privspec.final_lock_digest(load_privilege_spec())`. To re-derive it:
@@ -742,3 +744,134 @@ The tests left no residue, and the database is at stage M020. M010 and M020 were
 **Reviewer artefacts (outside the repo, scratchpad, not committed):** `catalog_probe.py` (read-only, migrator; to run once the DB is back), `scanner_probe.py`, `lock_probe.py` (no DB, in-memory spec mutation), `lock.txt` (recomputed lock material).
 
 **To close Step 10:** (1) the user restores the DB without changing `.env` (if the tmpfs cluster was lost, recreation needs separate approval); (2) fix round for SC-1, CQ-1, CQ-2, CQ-3, without weakening any test or control; (3) scoped re-reviews and a `-W error` full run; (4) the security reviewer completes the live catalog comparison (SR-1). L-3, L-6, L-7, SR-3, SR-4 remain open Lows; SEC-L4 remains the M060 gate (§13).
+
+### 8.8 Step 10 fix round 1 — SC-1, CQ-1, CQ-2, CQ-3 (2026-12-14)
+
+**Scope.** Only the four Medium findings of §8.7 were fixed. No database was used. No Docker or database command was run, and no container was restarted or recreated. M010/M020 (`migrations/`), `.env`, ADR-005 and `scripts/apply.py` are unchanged: `git diff 05baaae -- migrations scripts .env` is empty. No existing assertion was removed or relaxed. The only edited assertions are two provisional-contract lines, which now also require `|since=M070`, and `test_effective_check_excludes_only_owners`, which gained `assert not mism`.
+
+**How tests were run (database-free).** `tools/nodb_guard.py` (commit `b6223ae`) is a pytest plugin. It replaces `psycopg.connect` with a function that raises before opening any socket, and it deselects every item that requests `migrator`, `oracle`, `harness`, `runtime`, `m020_stage` or `_require_ledger`.
+
+```
+PYTHONPATH=tools uv run pytest -p nodb_guard -q -W error -p no:cacheprovider
+```
+
+| Point | Result |
+|---|---|
+| Baseline at `05baaae` | 206 passed, 227 deselected (equal to the reviewers' 206 no-database passes) |
+| Final, at `ff75b68` | **301 passed, 0 failed, 0 errors, 229 deselected**, under `-W error` |
+| Collected | 530 = 433 (Step 9) + 95 new database-free + 2 new database tests |
+
+Per file (database-free): `test_apply_unit` 169, `test_privileges` 97, `test_migration_guard_unit` 25 (new), `test_gen_env` 6, `test_roles` 4.
+
+Every new test was first run RED, failing for the expected reason, before the code that makes it pass was written:
+
+- **SC-1:** 27 of the 29 lock mutations left the digest unchanged, and `grants_before_guards` did not exist.
+- **CQ-1/CQ-2:** the new helpers did not exist, and the AST check reported `test_effective_check_excludes_only_owners: mismatches discarded`.
+- **CQ-3:** the stub guard raised, and the structural check listed 7 unguarded tests.
+- **Hardening:** every negative control failed until its detector existed.
+
+#### Commits
+
+| Commit | Content |
+|---|---|
+| `b6223ae` | `tools/nodb_guard.py` (database-free runs) |
+| `04f1e6a` | SC-1 |
+| `49798ff` | CQ-1, CQ-2 |
+| `1ba642c` | CQ-3 |
+| `ff75b68` | Re-review Lows: hardening of the CQ-1 and CQ-3 structural checks; wording |
+
+#### SC-1: final-spec lock (`tests/privspec.py`, `spec/privileges.final.sha256`)
+
+New lock: `b39056965a052d64053b4c11f2c5d39dffccdbbbaaad0faf4e0599d99cfae7dd` (was `8361359c…5eaf`). Material: 370 lines, 30,900 bytes, LF line ends with a trailing LF, built by `final_lock_material`:
+
+1. **Stage order:** `stages|B0,M010,…,M080`.
+2. **ACL entries (239 lines):** `acl|kind|object|column|grantee|privilege|grantable|grantor|since=S`, one per final entry. Entries on provisional (O-1) objects are left out. S is the first stage at which the entry is in force (`entry_stages`), so every grant stage is bound. That covers database, schema, table and column grants, default ACLs and function grants.
+3. **Objects (28 lines), whether or not they have grants:**
+   - one line per approved database, schema, table, function and type;
+   - the owner of each;
+   - for tables, scope and the ordered `columns`;
+   - for functions, signature and `definer=`;
+   - for every object, `since`.
+4. **Provisional contracts (2 lines):** these now also carry `since`. Name and arguments are still left out (O-1).
+5. **Counts (100 lines):** `count|…`, unchanged.
+
+`grants_before_guards(spec)` lists every table grant block that is in force at or before the stage of the latest `nexus.guard_*` function. It fails closed when there are no guard functions. It returns `[]` on the spec, and the guards are at `M030`.
+
+New tests (`tests/test_privileges.py`):
+
+| Test | Cases | What it checks |
+|---|---|---|
+| `test_final_lock_covers_objects_and_stages` | 29 | Every §8.7 SC-1 mutation, plus function args/since, type since, database owner/since, schema grant since, owner-role grant since, default-ACL since, column order, table since, provisional since. Each case must change the digest. |
+| `test_final_lock_has_one_object_line_per_approved_object` | 1 | One object line per approved object |
+| `test_table_grants_follow_guards` | 1 | `grants_before_guards` is empty on the spec; guards at M030 |
+| `test_grants_before_guards_detected` | 3 | Grants at the table stage, grants at the guard stage, and one late guard are all flagged |
+
+#### CQ-1 and CQ-2: whole-catalog checks
+
+- **`privspec.object_inventory(conn)`.** Lists everything in `nexus` and `nexus_meta`:
+  - every `pg_class` relation of any relkind other than composite types; for indexes, the indexed relation is recorded;
+  - every `pg_proc` entry;
+  - every `pg_type` entry except table row types and array types;
+  - operators, collations, conversions, operator classes and families, the four text-search catalogs, and extended statistics;
+  - extensions installed into either schema.
+- **`privspec.inventory_mismatches(spec, stage, inventory)`.** Expects exactly the YAML tables, functions and types at the stage. Indexes are allowed only on YAML tables. Anything else is unexpected, including any view, materialized view, foreign table or sequence, and any extra table in `nexus_meta`.
+- **`privspec.acl_mismatches(spec, stage, actual)`.** Compares the whole expected state with the whole actual state, with no grantee or object filter.
+- **New database tests** (deselected; they need the database):
+  - `test_no_unexpected_objects`;
+  - `test_full_acl_matches_spec`: an unfiltered `diff`, every grantee including the built-in `pg_*` roles, on the migrator connection.
+- **Ineffective assertion fixed.** `test_effective_check_excludes_only_owners` now asserts `not mism` instead of discarding it.
+- **New database-free tests:**
+  - inventory: clean (1); 16 unexpected kinds or objects; wrong kind or missing (1); stage filtering (1);
+  - `test_full_acl_diff_flags_grant_to_any_role` (7): `pg_read_all_data`, `pg_write_all_data`, `pg_maintain`, `pg_monitor`, `pg_database_owner`, `postgres`, and an unlisted role; for each it also shows that the old `GRANTEES` filter misses the grant;
+  - missing and any-object diff (1);
+  - `test_no_discarded_effective_results` (1), and 8 detector negative controls (after hardening).
+
+#### CQ-3: migration tests cannot move the real sequence (`tests/migration_guard.py`, `tests/test_migrations.py`)
+
+- **The guard logic is now pure:** `before_reason(ledger, files)`, `after_reason(...)`.
+- **Before a test runs**, the guard requires all of the following:
+  - the ledger is not empty;
+  - 010 and 020 are applied;
+  - every real file is applied, with its checksum;
+  - there is no ledger row without a real file.
+- **After the test**, the ledger rows (ID and checksum) and the real files must be exactly as they were before. A probe row such as `900_scs_off`, a removed row, or a changed file fails the test.
+- **`m020_stage` now covers all 10 tests that run `migrate()`.** The 7 newly guarded are:
+  - `test_migrate_rerun_is_noop`;
+  - `test_applied_migration_missing_rejected`;
+  - `test_failed_migration_leaves_no_trace` (×2);
+  - `test_failed_owner_transfer_leaves_no_trace` (×2);
+  - `test_ledger_lock_serialises_runs`;
+  - `test_advisory_lock_serialises_runs`;
+  - `test_pgoptions_session_state_cannot_split_a_migration`.
+- **Structural check (database-free):** `unguarded_migrate_calls` covers every `tests/test_*.py` except the unit modules whose `migrate()` runs on a fake connection. Each of the following is reported:
+  - any function or method that references `apply.migrate`, `apply._migrate` or `getattr(apply, …)` without being a test that requests `m020_stage`;
+  - any module-level reference;
+  - any `from apply import` or aliased `import apply as X`.
+- **New tests in `test_migration_guard_unit.py` (25):**
+  - guard before-reasons (7) and after-reasons (6);
+  - the structural checks (2 modules);
+  - 10 negative controls.
+
+#### Independent scoped reviews (fix round 1)
+
+Fresh subagents reviewed the work. None of them wrote the code under review. Each got the original finding and the commit range, not the implementer's reasoning. All were read-only: no repository edit, no database or Docker command, no access to `.env`. Each ran the database-free command and got the same counts.
+
+| Scope | Range | Verdict | Findings |
+|---|---|---|---|
+| SC-1 (spec) | `05baaae..04f1e6a` | **APPROVED** | No High/Medium/Low. All 13 §8.7 mutations, and about 30 of the reviewer's own, change the digest: role swaps, stage reorder, default-ACL kind/role, grantee swaps, renames, added columns/tables/roles, column→table grant. Unchanged only for set-equivalent changes (column order inside a grant list, a duplicate default-ACL row) and for `version`/`source`. O-1 rules hold. The lock file equals the recomputed digest. Infos: (I-1) `grants_before_guards` checks guard timing, not one guard per table (the lock catches a deleted guard); (I-2) guards are recognised by name prefix; (I-3) docstring wording, **fixed in `ff75b68`**; (I-4) `entry_stages` is O(stages×entries), negligible. |
+| CQ-1/CQ-2 (catalog) | `04f1e6a..49798ff` | **APPROVED** (live run still required) | Catalog columns checked against PG 18. At M020, no false positives are expected: PK/unique indexes are on YAML tables, there are no sequences, TOAST is out of scope, and row/array types are excluded. No relevant false negatives. `actual_acl` keeps every grantee, so CQ-2 is closed by the full diff. **Low:** the discarded-result AST check could be bypassed. **Fixed in `ff75b68`.** Infos: operator labels (`format_type` gives `-`, not NULL); a user base type with `CATEGORY 'A'` would be hidden by the array exclusion (exact form: `EXISTS (… typarray = t.oid)`), **open**: it needs the database to verify; rules, triggers and policies are not inventoried; global objects are out of scope; CQ-6 remains optional. |
+| CQ-3 (guard) | `49798ff..1ba642c` | **APPROVED** | All 10 `migrate()` tests are guarded. The `test_apply_unit` calls use the `fake` connection. The `test_privileges` probes always roll back. `before_reason` matches `discover` and the `_read_normalised` checksum, and teardown runs after the tests' own cleanup. **Low:** the AST check could be bypassed (aliases, classes, other files). **Fixed in `ff75b68`.** **Low (pre-existing):** a hard kill between commit and cleanup in `test_carried_over_…` would leave `900_scs_off`; the guard then refuses, and real `migrate` needs a manual `DELETE`. Infos: `after_reason` does not check leftover `nexus.zz_*` objects (covered by `_state`, `_exists` and the inventory test); a directory named `*.sql` fails with an error instead of a reason. |
+| Hardening | `ff75b68` | **APPROVED** | Every earlier bypass is now caught (checked by running the code); no false positives on the real files; no assertion weakened; the `test_apply_unit` exemption holds today (all 15 migrate tests use `fake`). **Low (open):** the CQ-3 check still misses a rebind (`ap = apply`), `importlib`/`__dict__`/`vars` lookups and a `subprocess` run of `scripts/apply.py`. **Low (open):** the `test_apply_unit.py` exemption is file-wide and not enforced per test. Info: the CQ-1 check matches names, not meaning (`assert m is not None` passes). Info: a section comment was lost, **restored in the EVIDENCE commit**. |
+
+#### Status after fix round 1
+
+- **SC-1, CQ-1, CQ-2, CQ-3 (Medium):** fixed and independently approved, in database-free scope. CQ-1 and CQ-2 also need the two new database tests (`test_no_unexpected_objects`, `test_full_acl_matches_spec`) and `test_effective_check_excludes_only_owners` to pass live. The CQ-1/CQ-2 reviewer also asks for a planted view in `nexus`, a planted table in `nexus_meta` and a `pg_read_all_data` grant, each to be shown failing.
+- **Still blocking Step 10:**
+  - **SR-1:** the database at `127.0.0.1:55432` is unreachable. The full `-W error` suite (530 tests) and the security reviewer's live catalog comparison have not run. Restoring the database needs the user; recreating the cluster needs separate approval.
+- **Open Lows, unchanged by this round:** L-3, L-6, L-7, SR-3, SR-4. SEC-L4 remains the M060 gate (§13).
+- **Open from this round:**
+  - Low: the hard-kill leftover row, pre-existing;
+  - Low: the CQ-3 structural check is still bypassable by a rebind, a dynamic import or a subprocess run; the guard fixture itself is unaffected;
+  - Low: the `test_apply_unit.py` exemption is file-wide and not enforced per test;
+  - Infos above, none blocking.
+- ADR-005 is unchanged and still **Proposed**.
