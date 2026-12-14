@@ -30,11 +30,14 @@ TIMEOUT_S = float(apply.MIGRATE_LOCK_TIMEOUT.removesuffix("s"))
 
 @pytest.fixture(autouse=True)
 def _require_ledger(migrator):
+    """The ledger must exist. Then remove only the residue of an interrupted probe test
+    (migration_guard.stale_probe_ids: registered probe ID, no real file, exact probe checksum)."""
     (ok,) = migrator.execute("SELECT to_regnamespace('nexus_meta') IS NOT NULL").fetchone()
     assert ok, "schema nexus_meta missing"
     (ok,) = migrator.execute("SELECT to_regclass('nexus_meta.schema_migrations') IS NOT NULL").fetchone()
     assert ok, "ledger nexus_meta.schema_migrations missing"
     migrator.rollback()
+    MG.remove_stale_probes(migrator, _real_files(), apply._take_lock)
 
 
 def _ledger(conn):
@@ -75,7 +78,7 @@ def _ledger_checksums(conn):
 
 
 @pytest.fixture
-def m020_stage(migrator):
+def m020_stage(migrator, _require_ledger):
     """Guard for every test that runs migrate() on the real directory or a copy (plan s5, CQ-3).
 
     Before (migration_guard.before_reason): 010_schema and 020_tables are in the ledger, every real
@@ -284,11 +287,13 @@ def test_runtime_roles_cannot_reach_ledger(migrator, runtime, role):
 EXPLOIT = "CREATE TABLE nexus.zz_exploit (id uuid);\nSELECT 'a\\' '; COMMIT; SELECT '-- \\' ' --\n;\n"
 
 
-def _cleanup_exploit(conn, ledger_ids):
-    """Restore the shared database: the SET-only first file has no objects, just a ledger row."""
+def _cleanup_exploit(conn):
+    """Restore the shared database. The SET-only probe has no objects, just a ledger row, which is
+    removed only by ID, exact probe checksum and applier (migration_guard.remove_stale_probes)."""
+    conn.rollback()
     conn.execute("DROP TABLE IF EXISTS nexus.zz_exploit")
-    conn.execute("DELETE FROM nexus_meta.schema_migrations WHERE migration_id = ANY(%s)", (list(ledger_ids),))
     conn.commit()
+    MG.remove_stale_probes(conn, _real_files(), apply._take_lock)
 
 
 @pytest.mark.usefixtures("m020_stage")
@@ -297,7 +302,7 @@ def test_carried_over_session_state_cannot_split_a_migration(migrator, tmp_path)
     apply.check_no_transaction_control(EXPLOIT)  # the scanner accepts it (one statement)
     assert len(apply.scan_statements(EXPLOIT)) == 2  # CREATE TABLE, then the single SELECT
     d = _copy(tmp_path)
-    (d / "900_scs_off.sql").write_text("SET standard_conforming_strings = off;\n", encoding="utf-8", newline="\n")
+    (d / "900_scs_off.sql").write_text(MG.PROBES["900_scs_off"], encoding="utf-8", newline="\n")
     (d / "901_exploit.sql").write_text(EXPLOIT, encoding="utf-8", newline="\n")
     try:
         with pytest.raises(apply.MigrationError) as e:
@@ -309,7 +314,7 @@ def test_carried_over_session_state_cannot_split_a_migration(migrator, tmp_path)
         # the first file was either rolled back or recorded atomically with its (session-only) effect
         assert ids in (["010_schema", "020_tables"], ["010_schema", "020_tables", "900_scs_off"])
     finally:
-        _cleanup_exploit(migrator, ["900_scs_off"])
+        _cleanup_exploit(migrator)
     assert _state(migrator) == before
 
 
@@ -327,5 +332,5 @@ def test_pgoptions_session_state_cannot_split_a_migration(migrator, tmp_path, mo
         assert "900_exploit" not in [r[0] for r in _ledger(migrator)]
     finally:
         monkeypatch.delenv("PGOPTIONS")
-        _cleanup_exploit(migrator, [])
+        _cleanup_exploit(migrator)
     assert _state(migrator) == before

@@ -321,7 +321,13 @@ TWO = {"010_a.sql": "CREATE TABLE nexus.a (id uuid);\n", "020_b.sql": "CREATE TA
 
 @pytest.fixture
 def fake(monkeypatch):
+    """Install with fake(**kw). From setup on, real migrator connections are refused, so a test that
+    requests fake but forgets to install it can never reach a database (fix round 2)."""
     made = []
+
+    def refuse(*a, **k):
+        raise AssertionError("fake requested but not installed: call fake(...) before migrate()")
+    monkeypatch.setattr(apply.g2db, "migrator_conn", refuse)
 
     def install(**kw):
         conn = FakeConn(**kw)
@@ -662,3 +668,12 @@ def test_rule8_is_the_only_rule_that_rejects_it():
     _without_rule8()(RULE8_CASE)  # no other rule rejects it: without rule 8 it is accepted
     with pytest.raises(MigrationError):
         _without_rule8()(G + A)  # the mutant still enforces the other rules
+
+
+def test_fake_fixture_refuses_real_connections_until_installed(tmp_path, fake):
+    """Runtime half of the per-test rule (test_migration_guard_unit.test_apply_unit_migrate_tests_request_fake)."""
+    with pytest.raises(AssertionError, match="not installed"):
+        apply.migrate(_dir(tmp_path, TWO))
+    conn = fake()
+    apply.migrate(_dir(tmp_path, TWO, name="m2"))
+    assert fake.made == [conn]
