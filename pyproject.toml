@@ -18,6 +18,9 @@ package = false
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 pythonpath = ["tests"]
+# D2b-1: short tracebacks omit function-argument values, so a failed psycopg.connect
+# does not print password=... from the call's kwargs (see tests/test_tb_password_leak.py).
+addopts = ["--tb=short"]
 asyncio_mode = "strict"
 asyncio_default_fixture_loop_scope = "function"
 markers = [

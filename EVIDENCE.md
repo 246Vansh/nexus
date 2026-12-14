@@ -981,3 +981,160 @@ These are unchanged in this round. Each needs either a change to `scripts/apply.
 - **Still blocking Step 10:** SR-1. The database at `127.0.0.1:55432` is unreachable, so the full `-W error` suite (now 569 tests) and the live catalog comparison have not run. The new code paths that touch the database (`_require_ledger` cleanup, `_cleanup_exploit`) are covered by fakes and structural tests only; they need one live run.
 - **Open Lows:** L-3, L-6, L-7, SR-3, SR-4 (above). SEC-L4 remains the M060 gate (§13).
 - ADR-005 is unchanged and still **Proposed**.
+
+### 8.10 Step 10: live catalog review at stage M020 (SR-1) — 2026-12-14
+
+**Status: Step 10 remains open.** This section records the live catalog comparison that SR-1 required (§8.7). It **validates stage M020 only**: the database as built by B0, M010 and M020. It says nothing about M030–M080, whose functions, types, triggers, RLS and grants do not exist yet and must be compared live again when each is applied. ADR-005 is unchanged and still **Proposed**. No earlier section was edited.
+
+**Database state before the review.**
+- The user rebuilt the disposable container: the pinned image, a 512 MiB tmpfs, at `127.0.0.1:55432`. `.env` was not changed.
+- Bootstrap: `uv run python scripts/apply.py bootstrap` printed `bootstrap applied` (exit 0).
+- Migrations: `uv run python scripts/apply.py migrate` printed `applied 010_schema` and then `applied 020_tables` (exit 0).
+- Post-apply check (read-only): the ledger holds exactly `010_schema` and `020_tables`, both `applied_by = nexus_migrator`, and both checksums equal `apply.file_checksum` of the files. `nexus` holds exactly the 9 YAML tables.
+- The full suite was then reported by the user as **569 passed**. The tests are not taken here as proof of the live catalog; the comparison below was made directly.
+
+**Reviewer and independence.** The review was run by the Claude session that implemented the fix-round-2 test-harness changes (§8.9). That session did not write B0, M010, M020, `scripts/apply.py`, `tests/privspec.py` or `spec/privileges.yaml`. It is therefore independent of the reviewed SQL and of the oracle code, but it is **not** the fresh, no-implementer-reasoning D2b reviewer that plan §7 specifies. Whether this satisfies §7 for SR-1, or a fresh D2b reviewer must repeat the comparison, is for the project owner to decide.
+
+**Method.**
+- **Connection:** `nexus_migrator`, with the session forced read-only (`transaction_read_only = on`); every query ended in a rollback. No object, grant, role or row was changed, and no password, `.env` value or connection string was printed.
+- **Independence from the oracle:** the queries were written for this review and do not use `tests/privspec.py`. They compare the raw catalog with `spec/privileges.yaml`, filtered to stage M020.
+- **Catalogs read:** `pg_namespace`, `pg_class`, `pg_attribute` (column ACLs), `pg_proc`, `pg_type`, `pg_operator`, `pg_collation`, `pg_conversion`, `pg_opclass`, `pg_opfamily`, the four `pg_ts_*` catalogs, `pg_statistic_ext`, `pg_extension`, `pg_trigger`, `pg_policies`, `pg_rules`, `pg_event_trigger`, `pg_publication`, `pg_foreign_data_wrapper`, `pg_foreign_server`, `pg_user_mappings`, `pg_largeobject_metadata`, `pg_language`, `pg_parameter_acl`, `pg_tablespace`, `pg_database`, `pg_default_acl`, `pg_roles`, `pg_auth_members` and `pg_db_role_setting`.
+- **Effective privileges:** for all 27 grantees (every role, including each built-in `pg_*` role, and PUBLIC):
+  - `has_table_privilege` (SELECT, INSERT, UPDATE, DELETE, TRUNCATE, REFERENCES, TRIGGER, MAINTAIN) and `has_any_column_privilege` on every table;
+  - `has_schema_privilege` (USAGE, CREATE) on `nexus`, `nexus_meta` and `public`;
+  - `has_database_privilege` (CONNECT, CREATE, TEMPORARY) on all four databases.
+- **Artefacts:** `live_catalog_review.py` and its output `live_catalog.json`, kept in the session scratchpad and not committed.
+
+**Environment.** PostgreSQL 18.7 (`Debian 18.7-1.pgdg13+5`, x86_64). `current_user` and `session_user` were `nexus_migrator`, in database `nexus_g2`. Ledger: `010_schema` and `020_tables`, both applied by `nexus_migrator`.
+
+#### Results
+
+| # | Area | Result | Evidence |
+|---|---|---|---|
+| 1 | Object inventory, `nexus` and `nexus_meta` | **PASS** | See "Inventory" below. |
+| 2 | Ownership and SECURITY DEFINER | **PASS** | All 10 tables and 25 indexes are owned by `nexus_migrator`. `nexus` and `nexus_meta` are owned by `nexus_migrator`, `public` by `pg_database_owner`, and all four databases by `postgres`. No functions exist, so there are no SECURITY DEFINER functions; the spec expects none before M030/M060. No login role other than the migrator owns an object. |
+| 3 | Complete ACLs, all roles including `pg_*` and PUBLIC | **PASS** | See "ACLs" below. |
+| 4 | Database and schema privileges | **PASS** | See the table below. |
+| 5 | Default privileges | **PASS** | Exactly 12 `pg_default_acl` rows, all global (`defaclnamespace = 0`). The six spec roles (`nexus_migrator` and the five owner roles) each have `f` and `T`, and each ACL is owner-only (`role=X/role` or `role=U/role`), so PUBLIC is revoked. There is no other row. |
+| 6 | Unexpected objects, grants or privilege differences | **PASS** | No difference from the spec in either direction: nothing unexpected, nothing missing. Three Info notes follow. |
+
+**Inventory (area 1).**
+- `nexus` holds exactly the 9 YAML tables: `auth_tokens`, `invitations`, `outbox_events`, `sessions`, `tasks`, `tenant_memberships`, `tenants`, `user_credentials` and `users`. `nexus_meta` holds only `schema_migrations`.
+- There are 25 indexes, all on those 10 tables.
+- None of the following exist: views, materialized views, sequences, foreign tables, functions, procedures, standalone types, operators, collations, conversions, operator classes or families, text-search objects, extended statistics, policies, rules, event triggers, publications, foreign-data wrappers, foreign servers, user mappings or large objects.
+- The only extension is `plpgsql`, in `pg_catalog`. Schema `public` holds no objects. The only non-system schemas are `nexus`, `nexus_meta` and `public`.
+- Triggers: only the 32 internal foreign-key triggers (`RI_ConstraintTrigger_*`, `tgisinternal = true`). There are no user triggers, including on the ledger.
+- No user base type hides behind the array-type exclusion. This was checked with `EXISTS (… typarray = t.oid)`, which closes the CQ-1/CQ-2 reviewer's open Info in §8.8.
+
+**ACLs (area 3).**
+- `relacl` is NULL on all 10 tables, which means owner only, and no column ACL exists in either schema. This matches the spec at M020: the first table grants come at M050.
+- No ACL anywhere carries a grant option.
+- **PUBLIC:** no effective privilege on any table, schema or database.
+- **The 8 non-migrator `nexus_*` roles:** only the USAGE on `nexus` and the CONNECT on `nexus_g2` that the spec lists. None has a table privilege, schema CREATE, database CREATE or TEMPORARY.
+- **`nexus_migrator`:** owner rights on its own objects, USAGE and CREATE on `nexus` and `nexus_meta`, and only CONNECT on `nexus_g2`.
+- **Built-in roles:** `pg_read_all_data`, `pg_write_all_data` and `pg_maintain` report SELECT, INSERT/UPDATE/DELETE and MAINTAIN on every table. These come from the roles' built-in definitions, not from ACL entries, and **no role is a member of any of them**. The only `pg_*` memberships are PostgreSQL's built-in `pg_monitor` sub-roles.
+- **Role memberships:** exactly 5, `nexus_migrator` in each owner role, each `INHERIT FALSE, SET TRUE, ADMIN FALSE`, granted by `postgres`.
+- **Role attributes:** the owner roles are NOLOGIN NOINHERIT. No `nexus_*` role is superuser or has CREATEROLE, CREATEDB, REPLICATION or BYPASSRLS.
+
+**Databases and schemas (area 4).**
+
+| Object | Actual ACL | Spec |
+|---|---|---|
+| `nexus_g2` | `{postgres=CTc/postgres, nexus_app=c/postgres, nexus_outbox_relay=c/postgres, nexus_mailer=c/postgres, nexus_migrator=c/postgres}` | CONNECT for the 4 login roles; no PUBLIC. Match. |
+| `postgres`, `template0`, `template1` | `{postgres=CTc/postgres}` | No PUBLIC CONNECT or TEMPORARY. Match. |
+| `nexus` | `nexus_migrator=UC`, plus `=U` for `nexus_app`, `nexus_outbox_relay`, `nexus_mailer`, `nexus_invitation_lookup` and the four other owner roles; grantor `nexus_migrator` | USAGE for 8 roles since M010; no non-owner CREATE. Match. |
+| `nexus_meta` | `{nexus_migrator=UC/nexus_migrator}` | No grants. Match. |
+| `public` | `{pg_database_owner=UC/pg_database_owner}` | PUBLIC revoked. Match. |
+
+#### Info notes (not spec differences)
+
+1. **SR-4, observed and awaiting explicit acceptance.** All 20 table row types and their array types (10 tables) have `typacl` NULL, which means the default PUBLIC USAGE. Type USAGE gives no access to table data, which stays governed by the table ACLs above. This is the verbatim record that plan §4.3 requires. **SR-4 stays open until the project owner explicitly accepts this state** or requires a change.
+2. **Languages.** `plpgsql` and `sql` have `lanacl` NULL, which means the default PUBLIC USAGE (`internal` and `c` are untrusted and have no PUBLIC USAGE). This is not exploitable at M020, because no non-owner role has CREATE on any schema.
+3. **RLS is disabled** (`relrowsecurity` and `relforcerowsecurity` false) on all 10 tables, and there are no policies. This matches the M020 design: M020 adds no RLS (§8.7), and the YAML does not stage RLS. RLS must be checked live when the migration that enables it is applied. Separately, **SR-5 (Info) is unchanged**: `nexus_app` has no `statement_timeout` or `lock_timeout`, and only `nexus_outbox_relay` and `nexus_mailer` have role-level `lock_timeout = 2s` and `statement_timeout = 10s`.
+
+#### Not covered by this review
+
+- Objects and grants for stages M030–M080. They do not exist yet.
+- Settings of the `postgres` maintenance database, beyond its ACL.
+- The scanner and lock-material findings. They are not catalog findings, and this review does not change them.
+
+#### Status after this review
+
+- **SR-1:** the live catalog comparison for **stage M020** has been made, with all six areas PASS (see "Reviewer and independence" for the §7 caveat).
+- **Still open:**
+  - **SR-3 (Low):** the static scanner accepts statements that the oracle catches only after commit.
+  - **L-3 (Low):** `OWNER TO` is matched only at statement end.
+  - **L-6 (Low):** the provisional lookup contract line carries no argument count.
+  - **L-7 (Low, fails safe):** Unicode case-folding in the scanner.
+  - **SR-4 (Low/Info):** observed above; awaiting explicit acceptance.
+  - **SEC-L4:** remains unimplemented; it is the mandatory gate before any M060 file (plan §13).
+- **Step 10 is not complete.** Nothing in this section closes it, and the Task 2 plan's Step 10 checkbox (plan §11) is unchanged.
+- ADR-005 is unchanged and still **Proposed**.
+
+### 8.11 Step 10: D2b-1 fix and independent re-reviews (2026-12-14)
+
+**Status: Step 10 remains open.** This section records the fix for D2b-1 and the two independent re-reviews of it. It is documentation only. No earlier section was edited, ADR-005 is unchanged and still **Proposed**, and the changes below are **uncommitted**.
+
+**The finding.** A fresh D2b security review at stage M020 raised **D2b-1 (Medium): plaintext passwords in pytest tracebacks.** The `tests/g2db.py` connect helpers pass `password=` to `psycopg.connect`, and `pyproject.toml` set no `--tb`. When a connection fails, pytest's default traceback prints psycopg's `conninfo` argument, which contains the password. That includes the `nexus_migrator` password and, from harness tests, the postgres superuser password. No leak was found in EVIDENCE.md or the git history.
+
+**The fix (Option A, the `addopts` route alone).** `tests/g2db.py` is a Task 1 file and was not modified.
+- `pyproject.toml`: `addopts = ["--tb=short"]` under `[tool.pytest.ini_options]`.
+- `tests/test_tb_password_leak.py` (new), database-free, three tests:
+  - `test_project_sets_short_tracebacks`: `--tb=short` is in the pyproject addopts.
+  - `test_effective_traceback_options`: the options in effect for the run have `tbstyle == "short"`, `showlocals is False` and `fulltrace is False`.
+  - `test_failed_connection_report_hides_password`: an inner pytest run in a subprocess drives the real `g2db.runtime_conn` and the real `psycopg.connect`. Only `load_env` (which returns a random dummy secret, passed in only through an environment variable) and `psycopg.generators.connect_start` (which raises before any socket opens) are replaced. Two positive controls, `--tb=auto` and `--tb=long`, must show the secret. The run with only the project's addopts must not show it, in the terminal output or in the JUnit XML.
+
+**First independent re-review.** A fresh Opus reviewer, given only the finding, the diff and the test results, returned **PASS** with no Medium or High concern. It raised R-1 (Low, residual risk), R-2 (Info) and R-3 (Info). In response, the docstring was corrected to describe both positive controls, and `test_effective_traceback_options` was added for R-2. That reviewer reported running two read-only git commands against its instructions; they changed nothing.
+
+#### Narrow re-review of the regression test changes
+
+A second fresh Opus reviewer re-reviewed `tests/test_tb_password_leak.py` against R-1, R-2 and R-3 and the latest database-free results.
+
+**Verdict: D2b-1 test re-review PASS.** No new High or Medium issue. The reviewer states that what remains is residual risk, not a defect in the fix.
+
+| # | Area | Result | Evidence |
+|---|---|---|---|
+| 1 | The docstring describes both positive controls | **PASS** | The docstring matches the loop over `("auto", "long")` and the run with no extra options. `psycopg/connection.py:159` looks up `generators.connect_start` through the module attribute, and `g2db.password_for` calls the module-level `load_env()` (`tests/g2db.py:30-41`), so both patches take effect. Line 67 strips `PYTEST_*` from the inner environment and lines 64-65 build the inner `pytest.ini` from the pyproject addopts only, as the docstring says. Nothing in it is wrong. |
+| 2 | The effective-option assertions catch `--tb` overrides, `-l` and `--full-trace` | **PASS** | Option dests and defaults match pytest 9.2.0 (`_pytest/terminal.py`: `tbstyle` default `"auto"`; `showlocals` and `fulltrace` store_true, default `False`). Each of these failed the test with the expected message: CLI `--tb=long`, `--tb=auto`, `--tb=line`, `--tb=no`, `--tb=native`, `-l`, `--full-trace`; `-o addopts=`; `-o addopts=--tb=long`; `PYTEST_ADDOPTS` set to `--tb=long`, `-l`, `--full-trace` or `--tb=native`; `-c` with an ini that has no addopts. A probe with a dummy secret showed that the short and native styles leak only when `-l` or `--full-trace` is added, and the test checks both. |
+| 3 | No false positives in normal project runs | **PASS** | Passed when run from the project dir and from `tests/` (with and without `-p nodb_guard`), from the nexus root with a path, with a node id, with `-v -k effective` and with `-x -vv`. pytest never rewrites `config.option.tbstyle`, xdist is not installed, and no project code touches these options. |
+| 4 | The test fails when the protection is overridden | **PASS, with limits** | On scratch copies: a `tests/pytest.ini` with `addopts=--tb=long` fails ('long'); a `tests/pytest.ini` with no addopts fails ('auto'); a conftest whose `pytest_configure` sets `tbstyle="long"` fails. The limits are listed under "What the protection does and does not do" below. |
+| 5 | No new High or Medium security issue | **PASS** | The new test only reads options and has no side effects. Its failure messages print the option namespace, which holds no secrets. The inner probe uses a dummy secret and opens no socket. |
+
+**Database-free result:** `PYTHONPATH=tools uv run pytest -p nodb_guard -q -W error -p no:cacheprovider` gave **343 passed, 229 deselected**. The reviewer reproduced this count with the venv interpreter called directly (same options).
+
+#### What the protection does and does not do
+
+- The **prevention** is the pyproject `addopts = ["--tb=short"]`. It applies to every run unless someone overrides it. Any later option overrides it and brings the leak back: `-l`, `--full-trace`, `--tb=long` or `--tb=auto`, `PYTEST_ADDOPTS`, `-o addopts=`, or a `tests/pytest.ini` that takes precedence.
+- `test_effective_traceback_options` **detects** such an override; it **cannot prevent** exposure. It runs as an ordinary test (item 342 of 343 in a full run), and:
+  - **If an earlier test fails before the assertion executes, the password may already be in the output.** For example, in a database run with `PYTEST_ADDOPTS="-l -x"`, the first failing database test prints the password and the run stops before the check runs.
+  - It does not run at all when it is not selected: with `-k`, `--deselect`, `--ignore`, node ids, or single files of other tests.
+  - A conftest that changes the options after the check has run would not be caught. The reviewer rates this as contrived.
+- **Password exposure is therefore still possible** when a run overrides the traceback options and a database connection fails.
+
+#### Findings after the narrow re-review
+
+| ID | Severity | Status | Finding | Remediation (as given by the reviewer) |
+|---|---|---|---|---|
+| R-1 | Low | **Open**, partly mitigated | Any later option switches off the traceback protection (see above). The new test flags this, but only after the fact. | A sanitising wrapper in the g2db connect helpers (catch `psycopg.Error`, re-raise role and SQLSTATE `from None`); this needs a ruling, because `g2db.py` is a Task 1 file. Otherwise, a documented note: never use `-l`, `--full-trace` or `--tb=long` against the database. |
+| N-1 | Low | **Open** | The effective-options check detects but does not prevent, and runs only when selected. `-k`, `--deselect`, node ids, other single files and `-x` stops skip it. | Move the same three assertions into a session-start hook (`pytest_configure` or `pytest_sessionstart` in `tests/conftest.py` or a plugin) that raises `pytest.UsageError`, so the check runs first in every run. This needs a ruling if `conftest.py` is frozen. |
+| R-2 | Info | **Closed** | The regression test checked the config file, not the options in effect. Closed by `test_effective_traceback_options`; every override in area 2 now fails. | – |
+| R-3 | Info | **Open**, unchanged | `test_project_sets_short_tracebacks` matches the literal token `"--tb=short"`, so `--tb short` would fail falsely. It cannot cause a leak. | None needed. |
+| N-2 | Info | **Open** | `tbstyle == "short"` also rejects native, line and no, which do not leak without `-l` or `--full-trace`. A false failure only; it fails closed. | Optional: accept `{"short", "line", "no", "native"}`. Keeping it strict is also fine. |
+| N-3 | Info | **Open** | If a future g2db refactor bypassed the patched `load_env`, a real password could appear in the positive-control output, which is printed when that assertion fails. The patch takes effect today. The reviewer did not test whether default verbosity truncates that output. Not introduced by this change. | Optional: in the inner test, assert that the patched value was used, or remove the secret from the outer assertion messages. |
+
+#### Reviewer scope and compliance
+
+- **Given:** `tests/test_tb_password_leak.py`, the `addopts` line in `pyproject.toml`, findings R-1 to R-3 word for word, and the latest database-free results. It was told not to trust the implementer's comments or docstrings.
+- **Confirmed by the reviewer:**
+  - It modified no project file and created no files in the project. Scratch work was kept in a separate scratchpad directory, and it ran with `PYTHONDONTWRITEBYTECODE=1`.
+  - It ran no git commands.
+  - It ran no database tests and connected to no database: every run used `-p nodb_guard` or only `tests/test_tb_password_leak.py`.
+  - It did not open, read, grep or copy `.env` or any secrets file, used dummy secrets only, and printed none.
+  - It reported breaking no rules.
+
+#### Status after this section
+
+- **D2b-1:** fixed with Option A and **PASS** after the independent re-reviews. It remains subject to the open Lows R-1 and N-1.
+- **Still open from earlier sections:** SR-3, L-3, L-6, L-7, SR-4 and the SEC-L4 gate before M060 (§8.10).
+- **Step 10 is not complete.** Nothing in this section closes it, and the Task 2 plan's Step 10 checkbox (plan §11) is unchanged.
+- ADR-005 is unchanged and still **Proposed**.
