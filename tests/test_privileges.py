@@ -9,6 +9,7 @@ import sys
 import uuid
 from contextlib import contextmanager
 from datetime import datetime, timezone
+from pathlib import Path
 from types import SimpleNamespace
 
 import psycopg
@@ -418,7 +419,130 @@ def test_owner_exclusion_rules():
     assert Mismatch(prep, "function", "nexus.f(uuid)", None, "EXECUTE", True, False) in mism
 
 
+# ---------------------------------------------------------------- CQ-1 / CQ-2 helpers (no DB)
+
+Inv = privspec.InventoryItem
+
+
+def _clean_inventory(spec, stage="M020"):
+    inv = {Inv("table", n) for n in privspec.spec_objects(spec, stage, "table")}
+    inv |= {Inv("index", f"{n}_pkey", n) for n in privspec.spec_objects(spec, stage, "table")}
+    inv |= {Inv("function", n) for n in privspec.spec_objects(spec, stage, "function")}
+    inv |= {Inv("type", n) for n in privspec.spec_objects(spec, stage, "type")}
+    return inv
+
+
+def test_inventory_clean_has_no_mismatch(spec):
+    for stage in ("M020", "M080"):
+        assert privspec.inventory_mismatches(spec, stage, _clean_inventory(spec, stage)) == (set(), set())
+
+
+@pytest.mark.parametrize("extra", [
+    Inv("view", "nexus.zz_v"),
+    Inv("materialized_view", "nexus.zz_mv"),
+    Inv("foreign_table", "nexus.zz_ft"),
+    Inv("sequence", "nexus.zz_seq"),
+    Inv("table", "nexus_meta.zz_extra"),
+    Inv("table", "nexus.zz_extra"),
+    Inv("view", "nexus_meta.zz_v"),
+    Inv("index", "nexus.zz_idx", "nexus.zz_unlisted"),
+    Inv("function", "nexus.zz_fn()"),
+    Inv("function", "nexus_meta.zz_fn()"),
+    Inv("type", "nexus.zz_t"),
+    Inv("operator", "nexus.===(int4,int4)"),
+    Inv("collation", "nexus.zz_coll"),
+    Inv("text_search_configuration", "nexus_meta.zz_ts"),
+    Inv("statistics", "nexus.zz_stats"),
+    Inv("extension", "zz_ext"),
+], ids=lambda i: f"{i.kind}:{i.name}")
+def test_inventory_flags_unexpected_object(spec, extra):
+    missing, unexpected = privspec.inventory_mismatches(spec, "M020", _clean_inventory(spec) | {extra})
+    assert (missing, unexpected) == (set(), {extra})
+
+
+def test_inventory_flags_wrong_kind_and_missing(spec):
+    inv = _clean_inventory(spec) - {Inv("table", "nexus.tasks")} | {Inv("view", "nexus.tasks")}
+    missing, unexpected = privspec.inventory_mismatches(spec, "M020", inv)
+    assert missing == {Inv("table", "nexus.tasks")}
+    assert unexpected == {Inv("view", "nexus.tasks")}
+    missing, _ = privspec.inventory_mismatches(spec, "M020", _clean_inventory(spec) - {Inv("table", "nexus_meta.schema_migrations")})
+    assert missing == {Inv("table", "nexus_meta.schema_migrations")}
+
+
+def test_inventory_stage_filtering(spec):
+    """At M020 a function or type of a later stage is unexpected; at M080 it is required."""
+    fn = Inv("function", "nexus.mail_prepare(uuid, bigint, text)")
+    _, unexpected = privspec.inventory_mismatches(spec, "M020", _clean_inventory(spec) | {fn})
+    assert unexpected == {fn}
+    missing, _ = privspec.inventory_mismatches(spec, "M080", _clean_inventory(spec, "M080") - {fn})
+    assert missing == {fn}
+
+
+@pytest.mark.parametrize("grantee", ["pg_read_all_data", "pg_write_all_data", "pg_maintain", "pg_monitor",
+                                     "pg_database_owner", "postgres", "zz_unlisted_role"])
+def test_full_acl_diff_flags_grant_to_any_role(spec, grantee):
+    """CQ-2: the unfiltered comparison sees grantees outside the 9 roles + PUBLIC; the per-grantee
+    parametrised view (GRANTEES) does not, which is why the full comparison exists."""
+    assert grantee not in GRANTEES
+    stage = "M080"
+    bad = AclEntry("table", "nexus.tasks", None, grantee, "SELECT", False, "nexus_migrator")
+    actual = privspec.expected_acl(spec, stage) | {bad}
+    missing, unexpected = privspec.acl_mismatches(spec, stage, actual)
+    assert (missing, unexpected) == (frozenset(), frozenset({bad}))
+    filtered = {e for e in unexpected if e.grantee in GRANTEES}
+    assert filtered == set()
+
+
+def test_full_acl_diff_flags_missing_and_any_object(spec):
+    exp = privspec.expected_acl(spec, "M080")
+    gone = AclEntry("column", "nexus.users", "email", "nexus_app", "SELECT", False, "nexus_migrator")
+    odd = AclEntry("table", "nexus_meta.zz_extra", None, "nexus_app", "SELECT", False, "nexus_migrator")
+    assert privspec.acl_mismatches(spec, "M080", (exp - {gone}) | {odd}) == (frozenset({gone}), frozenset({odd}))
+    assert privspec.acl_mismatches(spec, "M080", exp) == (frozenset(), frozenset())
+
+
+def test_no_discarded_effective_results():
+    """CQ-1: every effective_mismatches / effective_from_catalog result in this module is bound to a
+    name (never `_`) and that name is asserted on later in the same test."""
+    import ast
+    tree = ast.parse(Path(__file__).read_text(encoding="utf-8"))
+    calls = 0
+    for fn in [n for n in ast.walk(tree) if isinstance(n, ast.FunctionDef)]:
+        asserted = {x.id for a in ast.walk(fn) if isinstance(a, ast.Assert) for x in ast.walk(a) if isinstance(x, ast.Name)}
+        for node in ast.walk(fn):
+            if not (isinstance(node, ast.Assign) and isinstance(node.value, ast.Call)):
+                continue
+            f = node.value.func
+            if not (isinstance(f, ast.Attribute) and f.attr in ("effective_mismatches", "effective_from_catalog")):
+                continue
+            calls += 1
+            target = node.targets[0]
+            first = target.elts[0] if isinstance(target, ast.Tuple) else target
+            assert isinstance(first, ast.Name) and first.id != "_", f"{fn.name}: mismatches discarded"
+            assert first.id in asserted, f"{fn.name}: {first.id} never asserted"
+    assert calls >= 10
+
+
 # ---------------------------------------------------------------- catalog shape (migrator)
+
+def test_no_unexpected_objects(oracle):
+    """CQ-1: every relation (any relkind) and every other schema-scoped object in nexus and
+    nexus_meta is one the YAML lists at the applied stage; indexes only on YAML tables."""
+    inv = privspec.object_inventory(oracle.conn)
+    oracle.conn.rollback()
+    assert inv, "empty inventory"
+    missing, unexpected = privspec.inventory_mismatches(oracle.spec, oracle.stage, inv)
+    assert not missing and not unexpected, (sorted(missing), sorted(unexpected))
+
+
+def test_full_acl_matches_spec(oracle):
+    """CQ-1 / CQ-2: the whole catalog ACL state, every grantee (built-in pg_* roles included), every
+    object kind in scope, against the whole expected state; no per-grantee or per-object filter."""
+    actual = privspec.actual_acl(oracle.conn)
+    oracle.conn.rollback()
+    missing, unexpected = privspec.acl_mismatches(oracle.spec, oracle.stage, actual)
+    assert not missing and not unexpected, _show("missing", missing) + "\n" + _show("unexpected", unexpected)
+
 
 def test_every_table_classified(oracle):
     yaml_nexus = {n for n in oracle.spec["tables"] if n.startswith("nexus.")}
@@ -606,7 +730,8 @@ def test_type_acl_matches_spec(oracle):
 
 
 def test_effective_check_excludes_only_owners(oracle):
-    _, skipped = privspec.effective_mismatches(oracle.conn, oracle.spec, oracle.stage)
+    mism, skipped = privspec.effective_mismatches(oracle.conn, oracle.spec, oracle.stage)
+    assert not mism, sorted(map(str, mism))  # CQ-1: the full effective result is asserted, not discarded
     objs = privspec.catalog_objects(oracle.conn)
     assert objs
     assert skipped == {(o.name, o.owner) for o in objs}

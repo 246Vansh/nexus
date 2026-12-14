@@ -66,6 +66,12 @@ class CatalogObject(NamedTuple):
     security_definer: bool | None = None
 
 
+class InventoryItem(NamedTuple):
+    kind: str            # table | index | view | materialized_view | foreign_table | sequence | function | type | ...
+    name: str            # schema-qualified (functions with their argument types); extensions unqualified
+    parent: str | None = None   # indexes: the indexed relation
+
+
 class Mismatch(NamedTuple):
     grantee: str
     kind: str            # schema | table | column | function | type
@@ -391,6 +397,81 @@ def diff(expected, actual) -> tuple[frozenset[AclEntry], frozenset[AclEntry]]:
     """(missing, unexpected): plain set differences on whole entries."""
     expected, actual = frozenset(expected), frozenset(actual)
     return expected - actual, actual - expected
+
+
+def acl_mismatches(spec: dict, stage: str, actual) -> tuple[frozenset[AclEntry], frozenset[AclEntry]]:
+    """(missing, unexpected) for the WHOLE expected state at `stage` against the whole actual ACL
+    state: every grantee (any role, built-in pg_* roles included, PUBLIC) and every object kind."""
+    return diff(expected_acl(spec, stage), actual)
+
+
+# Relation kinds by pg_class.relkind. Composite types ('c') are listed as types; TOAST ('t') lives in
+# pg_toast, never in the schemas in scope.
+RELKIND_NAMES = {"r": "table", "p": "table", "v": "view", "m": "materialized_view", "f": "foreign_table",
+                 "S": "sequence", "i": "index", "I": "index", "t": "toast_table"}
+# Other schema-scoped catalogs: (catalog, name column, namespace column, inventory kind).
+_NAMESPACED = (
+    ("pg_operator", "oprname || '(' || coalesce(format_type(oprleft, NULL), 'NONE') || ',' || "
+                    "coalesce(format_type(oprright, NULL), 'NONE') || ')'", "oprnamespace", "operator"),
+    ("pg_collation", "collname", "collnamespace", "collation"),
+    ("pg_conversion", "conname", "connamespace", "conversion"),
+    ("pg_opclass", "opcname", "opcnamespace", "operator_class"),
+    ("pg_opfamily", "opfname", "opfnamespace", "operator_family"),
+    ("pg_ts_config", "cfgname", "cfgnamespace", "text_search_configuration"),
+    ("pg_ts_dict", "dictname", "dictnamespace", "text_search_dictionary"),
+    ("pg_ts_parser", "prsname", "prsnamespace", "text_search_parser"),
+    ("pg_ts_template", "tmplname", "tmplnamespace", "text_search_template"),
+    ("pg_statistic_ext", "stxname", "stxnamespace", "statistics"),
+)
+
+
+def inventory_mismatches(spec: dict, stage: str, inventory) -> tuple[set[InventoryItem], set[InventoryItem]]:
+    """(missing, unexpected) between the catalog inventory of both schemas and the YAML at `stage`.
+
+    Expected: one `table` per YAML table, one `function` and one `type` per YAML function and type.
+    An `index` is allowed only on a YAML table. Anything else (views, materialized views, foreign
+    tables, sequences, extensions, operators, collations, ... and any unlisted table, function or
+    type in either schema) is unexpected.
+    """
+    tables = set(spec_objects(spec, stage, "table"))
+    want = {InventoryItem("table", n) for n in tables}
+    want |= {InventoryItem("function", n) for n in spec_objects(spec, stage, "function")}
+    want |= {InventoryItem("type", n) for n in spec_objects(spec, stage, "type")}
+    have = set(inventory)
+    unexpected = {i for i in have - want if not (i.kind == "index" and i.parent in tables)}
+    return want - have, unexpected
+
+
+def object_inventory(conn) -> set[InventoryItem]:
+    """Every schema-scoped object in nexus and nexus_meta, of every catalog that can hold one, plus
+    every extension installed into either schema. Table row types and array types are left out
+    (their shape is checked by test_type_exclusions_are_only_row_and_array_types)."""
+    sch = list(SCHEMAS)
+    out: set[InventoryItem] = set()
+    for name, relkind, parent in conn.execute(
+            "SELECT n.nspname || '.' || c.relname, c.relkind::text, "
+            "  (SELECT pn.nspname || '.' || pc.relname FROM pg_index x JOIN pg_class pc ON pc.oid = x.indrelid "
+            "   JOIN pg_namespace pn ON pn.oid = pc.relnamespace WHERE x.indexrelid = c.oid) "
+            "FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace "
+            "WHERE n.nspname = ANY(%s) AND c.relkind <> 'c'", (sch,)).fetchall():
+        kind = RELKIND_NAMES.get(relkind, f"relkind_{relkind}")
+        out.add(InventoryItem(kind, name, parent if kind == "index" else None))
+    out |= {InventoryItem("function", n) for (n,) in conn.execute(
+        "SELECT n.nspname || '.' || p.proname || '(' || oidvectortypes(p.proargtypes) || ')' "
+        "FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace WHERE n.nspname = ANY(%s)", (sch,)).fetchall()}
+    out |= {InventoryItem("type", n) for (n,) in conn.execute(
+        "SELECT n.nspname || '.' || t.typname FROM pg_type t JOIN pg_namespace n ON n.oid = t.typnamespace "
+        "LEFT JOIN pg_class c ON c.oid = t.typrelid WHERE n.nspname = ANY(%s) "
+        "AND NOT (t.typrelid <> 0 AND c.relkind <> 'c') "            # not a table/view/... row type
+        "AND NOT (t.typcategory = 'A' AND t.typelem <> 0)", (sch,)).fetchall()}  # not an array type
+    for catalog, name_expr, nsp_col, kind in _NAMESPACED:
+        out |= {InventoryItem(kind, n) for (n,) in conn.execute(
+            f"SELECT n.nspname || '.' || {name_expr} FROM pg_catalog.{catalog} o "
+            f"JOIN pg_namespace n ON n.oid = o.{nsp_col} WHERE n.nspname = ANY(%s)", (sch,)).fetchall()}
+    out |= {InventoryItem("extension", n) for (n,) in conn.execute(
+        "SELECT e.extname::text FROM pg_extension e JOIN pg_namespace n ON n.oid = e.extnamespace "
+        "WHERE n.nspname = ANY(%s)", (sch,)).fetchall()}
+    return out
 
 
 def catalog_objects(conn) -> list[CatalogObject]:
