@@ -875,3 +875,109 @@ Fresh subagents reviewed the work. None of them wrote the code under review. Eac
   - Low: the `test_apply_unit.py` exemption is file-wide and not enforced per test;
   - Infos above, none blocking.
 - ADR-005 is unchanged and still **Proposed**.
+
+### 8.9 Step 10 fix round 2 — test-harness Lows (2026-12-14)
+
+**Scope.** This round covers the three test-harness Lows that the fix round 1 reviews raised (§8.8 "Open from this round"). Only `tests/` changed. No database was used. No Docker or database command was run, and no container was restarted or recreated. `git diff 38f6251 -- scripts migrations spec bootstrap .env` is empty, so M010/M020, ADR-005 and `scripts/apply.py` are unchanged. No existing assertion was removed or relaxed.
+
+| Point | Result (`PYTHONPATH=tools uv run pytest -p nodb_guard -q -W error -p no:cacheprovider`) |
+|---|---|
+| Baseline at `38f6251` | 301 passed, 229 deselected |
+| After `5a7a59d` | 333 passed, 229 deselected |
+| Final, at `c2b19f4` | **340 passed, 0 failed, 229 deselected**; 569 collected (530 + 39 new database-free) |
+
+#### Commits
+
+| Commit | Content |
+|---|---|
+| `5a7a59d` | Probe-residue cleanup; structural-check hardening; per-test `fake` rule |
+| `c2b19f4` | Review Lows: more escape forms; allow-list pinned to statements; docstring |
+
+#### Assessment of the three findings
+
+| Finding (§8.8) | Assessment | Action |
+|---|---|---|
+| H-1: hard-kill residue of `900_scs_off` | **Real, highest priority.** A kill between the probe's commit and its `finally` cleanup wedges the stage. Every guarded test then refuses (`ledger rows without a real file`), and real `migrate` refuses (`applied migration missing`) until someone runs a manual `DELETE`. | Fixed (below) |
+| H-2: structural check bypassable (rebind, `importlib`, `__dict__`/`vars`, subprocess) | Real, Low. The AST check is defence in depth against a *forgotten* guard, and the runtime `m020_stage` guard is unaffected. The fix is cheap and has no false positives on the real files, so it is justified. | Fixed |
+| H-3: `test_apply_unit.py` exemption is file-wide | Real, Low. Today all its migrate tests use `fake`, but nothing enforced that, and requesting `fake` without calling `fake(...)` would have reached the real `migrator_conn`. This was proved RED: the call reached `psycopg.connect`, and only `nodb_guard` stopped it. | Fixed: per-test rule plus a runtime refusal |
+
+#### H-1: safe residue cleanup (`tests/migration_guard.py`, `tests/test_migrations.py`)
+
+- **What may be removed.** `MG.PROBES` registers each probe's ID and text; today it holds only `900_scs_off`. `stale_probe_ids(ledger, files)` returns a row only if all of the following hold:
+  - the ID is a registered probe;
+  - no real migration file has that ID;
+  - the stored checksum equals the probe text's checksum (`probe_checksum`, the same formula as `apply.file_checksum`; this is tested, CRLF included).
+
+  Any other unknown row is kept, so `before_reason` still refuses.
+- **How it is removed.** `remove_stale_probes(conn, files, apply._take_lock)` runs in one transaction:
+  1. It takes the migrate advisory lock first.
+  2. It reads the ledger.
+  3. It runs `DELETE … WHERE migration_id = %s AND checksum = %s AND applied_by = 'nexus_migrator'`, which must remove exactly one row per stale ID.
+  4. It commits.
+
+  On any error, including a lock timeout or an unexpected rowcount, it rolls back and re-raises, so it fails closed with nothing removed.
+- **Complete restore.** A probe may contain only `SET` statements (`test_probes_have_no_persistent_effect`), so deleting its ledger row restores the database exactly.
+- **Where it runs.**
+  - The autouse `_require_ledger` runs it before every `test_migrations.py` test.
+  - `m020_stage` now requests `_require_ledger` explicitly, so its "before" baseline is taken after the cleanup.
+  - `_cleanup_exploit` uses the same helper. The unconditional ID-only `DELETE` is gone.
+  - The probe file is written from `MG.PROBES`.
+- **Residual (by design).** `scripts/apply.py` knows nothing about test probes. After a hard kill, real `migrate` refuses until any `test_migrations.py` test runs once, or until someone runs a manual `DELETE FROM nexus_meta.schema_migrations WHERE migration_id = '900_scs_off' AND checksum = <probe checksum>`.
+
+#### H-2 and H-3: structural check (`tests/test_migration_guard_unit.py`, `tests/test_apply_unit.py`)
+
+- **What `_escapes` reports.**
+  - `apply` used as a value (`ap = apply`, `vars(apply)`, passed on), or any dunder attribute of it;
+  - dynamic loaders (`__import__`, `import_module`, `runpy.*`, `spec_from_file_location`, `SourceFileLoader`, `reload`, …), unless the target is a constant clearly not `apply`;
+  - `sys.modules`; `exec`, `eval`, `compile`, `globals` and `locals`;
+  - any non-docstring string that can name the module or script: `'apply'` (as in `-m apply`), a string ending in `/apply` or `\apply`, or a string containing `apply.py`.
+
+  Every escape is reported against its enclosing function, or `<module>`.
+- **Allow-list.** `ALLOWED_ESCAPES` pins exact `(function, statement)` pairs: the two statements in `_without_rule8` that build the rule-8 mutant. Any other statement is reported, even inside that function.
+- **Per-test rule instead of a file exemption.** In `test_apply_unit.py`, every function that reaches migrate must be a test that requests `fake`. From setup on, `fake` replaces `migrator_conn` with a function that refuses, until `fake(...)` installs the fake connection.
+- **Checker module.** Only the checker module itself (`SELF`) is skipped, because it holds the negative-control sources. `test_checker_module_never_migrates` checks it for migrate references and aliased imports.
+
+**New database-free tests (39).**
+
+| Area | Count | Tests |
+|---|---|---|
+| Probe residue | 17 | `stale_probe_ids` (7 cases); cleanup restores the guard but nothing else; 6 fake-connection tests (lock before read and deletion by ID+checksum, nothing to delete, unexpected rowcount, another applier, lock failure, migrate lock key); probe checksum equals `apply.file_checksum`; probes are SET-only; fixture wiring (AST) |
+| Escape negative controls | 17 | `rebind`, `vars`, `dunder-dict`, `import-module`, `dunder-import-dynamic`, `runpy`, `subprocess`, `path-to-script`, `module-rebind`, `vars-in-helper`, `sys-modules`, `globals`, `exec`, `dash-m`, `concat-path`; clean cases `clean-docstring-and-import`, `clean-message-text` |
+| Per-test `fake` rule and allow-list | 5 | `fake` requested by every migrate test (structural); its negative control; `fake` refuses until installed (runtime, in `test_apply_unit.py`); checker module never migrates; allow-list pinned to statements |
+
+**RED checks.** Each was run with the change reverted, using a scratchpad backup; the repository was restored and verified with `cmp`.
+
+| Reverted | Result |
+|---|---|
+| (1) `test_migrations.py` | `test_migration_tests_use_the_safe_probe_cleanup` fails |
+| (2) The `fake` refusal | The migrate call reached `psycopg.connect` and was blocked by `nodb_guard`, so the test fails |
+| (3) `fake` removed from one `test_apply_unit` migrate test | Both structural tests fail |
+| (4) The checker from `38f6251` | 10 of the new escape controls fail |
+
+#### Independent review (fix round 2)
+
+A fresh subagent, which did not write the code, reviewed the work read-only. It used no database, Docker or `.env`, and ran only the database-free command, getting the same counts.
+
+| Range | Verdict | Findings |
+|---|---|---|
+| `38f6251..5a7a59d` | **APPROVED** | Cleanup cannot delete a non-residue row; it holds the advisory lock, so a concurrent migrate cannot interleave; it fails closed. Fixture order is correct and no control was weakened. **Low:** more bypasses (`sys.modules`, `globals()`, `exec`/`eval`, `-m apply`, concatenated paths), **fixed in `c2b19f4`**. **Low:** the allow-list matched by function name, **fixed in `c2b19f4`**. **Infos (open):** the checker module is skipped for escapes; no live database test seeds a residue row; real migrate is healed only by a test run (now documented); concurrent pytest sessions on the shared database are unsupported; the loader rule is conservative (possible false positives, none today). |
+| `5a7a59d..c2b19f4` | **APPROVED** | Lows 1 and 2 closed; no false positives on the real files (`'nothing to apply'` is not flagged); no control weakened; the pinned-statement test fails on the `5a7a59d` name-only matching. **Infos (open, accepted):** remaining forms that need deliberate obfuscation: `getattr(sys, 'modules')`, `builtins.exec`, a shell string `python -m apply`, `-m scripts.apply`, split literals (`'app' + 'ly.py'`). The two pinned `_without_rule8` statements expose apply's namespace through `ns`, so a later `ns['migrate']()` in that function is not flagged. All of these need a deliberate edit that code review would see; the runtime `m020_stage` guard and `fake` refusal are unaffected. |
+
+#### Open Lows L-3, L-6, L-7, SR-3, SR-4: exact descriptions and impact
+
+These are unchanged in this round. Each needs either a change to `scripts/apply.py` or `spec/` (and therefore a lock regeneration), or the database. Text is from §8.7.
+
+| ID | Description | Impact |
+|---|---|---|
+| **L-3** (= CQ-4, part of SR-3) | The static owner-transfer rule matches `OWNER TO` only at the end of a statement: `scripts/apply.py:304` `_OWNER_TO = r"\bOWNER TO (\S+)$"`. The scanner accepts, without a database: `ALTER TABLE nexus.tasks OWNER TO nexus_app, ADD COLUMN zz int;`, `… OWNER TO nexus_mail_prepare_owner, ALTER COLUMN id SET NOT NULL;` and `… OWNER TO nexus_app, ENABLE ROW LEVEL SECURITY;`. | **Low, not exploitable today.** PostgreSQL requires the migrator to `SET ROLE` to the target (42501 for login roles), and the target needs `CREATE` on `nexus`, which it has only inside a bracket where only full `ALTER FUNCTION/TYPE nexus.…` matches are allowed. `test_ownership_matches_spec` detects drift only after commit. Remediation: `finditer` on `\bOWNER\s+TO\s+(\S+)` anywhere; fail closed on any other `OWNER TO`; add both cases to `test_owner_transfer_bracket_rejected`; fold ownership drift into the SEC-L4 gate. Needs an `apply.py` change. |
+| **L-6** | The provisional lookup contract line carries no argument count (`tests/privspec.py:574`). The line is `contract\|function\|nexus_invitation_lookup\|True\|EXECUTE=nexus_app\|grantable=False` (it now also carries `since=M070`, §8.8). Changing `args` from `bytea` to `bytea, text`, or to `""`, leaves the lock unchanged, but ADR-005 §2.4 says the function takes only the token hash. | **Low.** A change to the provisional function's signature would not be caught by the final-spec lock until O-1 is approved. Remediation: add `nargs=1` (and `bytea` once O-1 is approved) to the contract line and regenerate `spec/privileges.final.sha256`. |
+| **L-7** | Unicode case-folding in scanner role and privilege matching (`scripts/apply.py`: patterns use `re.I` and `.lower()`/`.upper()`). The scanner accepts the role `nexus_toKen_consume_owner` (with a Kelvin sign) and `GRANT ſELECT`. | **Low, impact Info, fails safe.** PostgreSQL downcases ASCII only, so these name a nonexistent role or are a syntax error, and the file rolls back. Remediation: `re.ASCII` on every pattern, and reject non-ASCII outside quoted constructs (fail closed). Needs an `apply.py` change. |
+| **SR-3** | The static scanner accepts several statements that the oracle catches only after commit (`scripts/apply.py:299-360`): `GRANT … WITH GRANT OPTION`; `GRANT USAGE ON SCHEMA nexus_meta TO nexus_app`; `GRANT SELECT ON nexus_meta.schema_migrations TO nexus_app`; `ALTER DEFAULT PRIVILEGES … GRANT EXECUTE ON FUNCTIONS TO PUBLIC`; `ALTER TABLE nexus.tasks DISABLE ROW LEVEL SECURITY`; `CREATE TRIGGER` on the ledger. | **Low.** This relies on a trusted migration author and is not a privilege escalation. A bad migration would be committed and then flagged by the oracle tests, not blocked before commit. Remediation: make the SEC-L4 gate run the full oracle diff, plus ownership, in-transaction before the ledger insert. |
+| **SR-4** | Plan §4.3 promised an EVIDENCE record of row-type and array-type `typacl`, but none exists (`grep typacl EVIDENCE.md` finds nothing). | **Low/Info.** The ACLs are likely NULL (PUBLIC USAGE) on the 9 row types and their arrays. That gives no data access. Remediation: record them live (needs the database), or record an explicit acceptance. |
+
+#### Status after fix round 2
+
+- **The three test-harness Lows from fix round 1 are fixed** and independently **APPROVED**, in both review rounds. The bypass residuals above are accepted as Info: the check is a lint against a forgotten guard, not a security boundary.
+- **Still blocking Step 10:** SR-1. The database at `127.0.0.1:55432` is unreachable, so the full `-W error` suite (now 569 tests) and the live catalog comparison have not run. The new code paths that touch the database (`_require_ledger` cleanup, `_cleanup_exploit`) are covered by fakes and structural tests only; they need one live run.
+- **Open Lows:** L-3, L-6, L-7, SR-3, SR-4 (above). SEC-L4 remains the M060 gate (§13).
+- ADR-005 is unchanged and still **Proposed**.
