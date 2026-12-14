@@ -549,21 +549,72 @@ def provisional_objects(spec: dict) -> set[str]:
     return out
 
 
+def entry_stages(spec: dict) -> dict[AclEntry, str]:
+    """The first stage at which each entry of the final expected state is in force."""
+    out: dict[AclEntry, str] = {}
+    for s in spec["stages"]:
+        for e in expected_acl(spec, s):
+            out.setdefault(e, s)
+    return out
+
+
+def grants_before_guards(spec: dict) -> list[tuple[str, str | None, str | None]]:
+    """(table, grantee, since) for every table grant block in force at or before the stage at which
+    the last guard trigger function (`nexus.guard_*`) exists. Fails closed when there are no guards."""
+    idx = _stage_index(spec)
+    guards = [f["since"] for n, f in (spec.get("functions") or {}).items() if n.startswith("nexus.guard_")]
+    if not guards:
+        return [("<no guard functions>", None, None)]
+    guard_stage = max(guards, key=idx.__getitem__)
+    out = []
+    for name, t in sorted(spec["tables"].items()):
+        for grantee, block in sorted((t.get("grants") or {}).items()):
+            since = block.get("since", t["since"])
+            if idx[since] <= idx[guard_stage]:
+                out.append((name, grantee, since))
+    return out
+
+
+def _object_lines(spec: dict, provisional: set[str]) -> list[str]:
+    """One line per approved object, with or without grants: owner, definer flag, scope, columns, stage."""
+    out = [f"object|database|{n}|{d['owner']}|since={d['since']}" for n, d in (spec.get("databases") or {}).items()]
+    out += [f"object|schema|{n}|{s['owner']}|since={s['since']}" for n, s in (spec.get("schemas") or {}).items()]
+    out += [f"object|table|{n}|{TABLE_OWNER}|scope={t['scope']}|since={t['since']}|columns={','.join(t['columns'])}"
+            for n, t in spec["tables"].items()]
+    for n, f in (spec.get("functions") or {}).items():
+        obj = function_object(n, f["args"])
+        if obj not in provisional:
+            out.append(f"object|function|{obj}|{f['owner']}|definer={f['security_definer']}|since={f['since']}")
+    out += [f"object|type|{n}|{t['owner']}|since={t['since']}" for n, t in (spec.get("types") or {}).items()
+            if n not in provisional]
+    return sorted(out)
+
+
 def final_lock_material(spec: dict) -> str:
     """Canonical text hashed into spec/privileges.final.sha256.
 
-    One `acl|kind|object|column|grantee|privilege|grantable|grantor` line per entry of
-    expected_acl(spec, "M080") (None rendered as empty), sorted, EXCEPT entries on objects
-    marked `name_provisional`. For each such function or type, one name-free line keeps its owner,
-    definer flag (functions; empty for types) and grants:
-    `contract|kind|owner|security_definer|privilege=grantees (or none)|grantable=False`
-    (grantees sorted, comma-separated); only the name and signature are left out. Then one
-    `count|grantee|table|n` line per (role or PUBLIC, YAML table), tables sorted, grantees in
-    spec order then PUBLIC, n = table- plus column-level entries. LF line ends, trailing LF.
+    1. `stages|B0,M010,...`: the stage order.
+    2. One `acl|kind|object|column|grantee|privilege|grantable|grantor|since=S` line per entry of
+       expected_acl(spec, "M080") (None rendered as empty), sorted, where S is the first stage at
+       which the entry is in force; EXCEPT entries on objects marked `name_provisional`.
+    3. One `object|...` line per approved database, schema, table, function and type, whether or
+       not it has grants (see _object_lines): owner, SECURITY DEFINER flag, table scope and ordered
+       columns, and `since`. Sorted.
+    4. For each `name_provisional` function or type, one name-free line keeps its owner, definer flag
+       (functions; empty for types), grants and stage:
+       `contract|kind|owner|security_definer|privilege=grantees (or none)|grantable=False|since=S`
+       (grantees sorted, comma-separated); only the name and signature are left out. Sorted.
+    5. One `count|grantee|table|n` line per (role or PUBLIC, YAML table), tables sorted, grantees in
+       spec order then PUBLIC, n = table- plus column-level entries.
+    LF line ends, trailing LF.
     """
     provisional = provisional_objects(spec)
+    stage_of = entry_stages(spec)
     entries = frozenset(e for e in expected_acl(spec, FINAL_STAGE) if e.object not in provisional)
-    lines = sorted("acl|" + "|".join("" if v is None else str(v) for v in e) for e in entries)
+    lines = [f"stages|{','.join(spec['stages'])}"]
+    lines += sorted("acl|" + "|".join("" if v is None else str(v) for v in e) + f"|since={stage_of[e]}"
+                    for e in entries)
+    lines += _object_lines(spec, provisional)
     contracts = []
     for kind, section in (("function", "functions"), ("type", "types")):
         for o in (spec.get(section) or {}).values():
@@ -571,7 +622,8 @@ def final_lock_material(spec: dict) -> str:
                 grants = ";".join(f"{p}={','.join(sorted(g))}" for p, g in sorted((o.get("grants") or {}).items()))
                 definer = o.get("security_definer", "") if kind == "function" else ""
                 # grantable is always False: the loader rejects grant options anywhere.
-                contracts.append(f"contract|{kind}|{o['owner']}|{definer}|{grants or 'none'}|grantable=False")
+                contracts.append(f"contract|{kind}|{o['owner']}|{definer}|{grants or 'none'}|grantable=False"
+                                 f"|since={o['since']}")
     lines += sorted(contracts)
     for table in sorted(spec["tables"]):
         for g in list(spec["roles"]) + [PUBLIC]:

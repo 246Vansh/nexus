@@ -180,12 +180,125 @@ def test_final_lock_excludes_provisional_names(tmp_path, spec, mutate, changes):
     material = privspec.final_lock_material(spec)
     assert "invitation_lookup(" not in material and "invitation_lookup_result" not in material
     lines = material.splitlines()
-    assert "contract|function|nexus_invitation_lookup|True|EXECUTE=nexus_app|grantable=False" in lines
-    assert "contract|type|nexus_invitation_lookup||none|grantable=False" in lines
+    assert "contract|function|nexus_invitation_lookup|True|EXECUTE=nexus_app|grantable=False|since=M070" in lines
+    assert "contract|type|nexus_invitation_lookup||none|grantable=False|since=M070" in lines
     doc = yaml.safe_load(privspec.SPEC_PATH.read_text(encoding="utf-8"))
     mutate(doc)
     other = privspec.load_privilege_spec(_write_spec(tmp_path, doc))
     assert (privspec.final_lock_digest(other) != privspec.final_lock_digest(spec)) is changes
+
+
+def _fn(name):
+    return lambda d: d["functions"][name]
+
+
+def _del(section, *names):
+    def mutate(doc):
+        for n in names:
+            del doc[section][n]
+    return mutate
+
+
+GUARDS = tuple(f"nexus.guard_{t}" for t in (
+    "outbox_events", "auth_tokens", "invitations", "users", "tenants", "user_credentials", "sessions"))
+
+
+def _move_app_grants(stage):
+    def mutate(doc):
+        for t in doc["tables"].values():
+            if "nexus_app" in (t.get("grants") or {}):
+                t["grants"]["nexus_app"]["since"] = stage
+    return mutate
+
+
+def _add_ungranted_function(doc):
+    doc["functions"]["nexus.zz_extra"] = {"args": "", "owner": "nexus_migrator", "security_definer": False,
+                                          "since": "M030", "grants": {}}
+
+
+def _drop_ungranted_column(doc):
+    doc["tables"]["nexus.tasks"]["columns"].remove("created_at")
+
+
+@pytest.mark.parametrize("mutate", [
+    lambda d: _fn("nexus.mail_prepare")(d).update(security_definer=False),
+    lambda d: _fn("nexus.auth_consume_token")(d).update(security_definer=False),
+    lambda d: _fn("nexus.guard_users")(d).update(security_definer=True),
+    lambda d: _fn("nexus.guard_users")(d).update(owner="nexus_app"),
+    lambda d: _fn("nexus.mail_prepare")(d).update(args="uuid, bigint"),
+    lambda d: _fn("nexus.mail_prepare")(d).update(since="M070"),
+    _del("functions", *GUARDS),
+    _del("functions", "nexus.guard_users"),
+    _add_ungranted_function,
+    _del("types", "nexus.mail_prepare_result"),
+    lambda d: d["types"]["nexus.mail_prepare_result"].update(owner="nexus_mail_token_owner"),
+    lambda d: d["types"]["nexus.mail_prepare_result"].update(since="M070"),
+    _del("databases", "template0"),
+    lambda d: d["databases"]["postgres"].update(owner="nexus_migrator"),
+    _del("schemas", "nexus_meta"),
+    lambda d: d["schemas"]["nexus_meta"].update(owner="nexus_app"),
+    lambda d: d["schemas"]["nexus"]["grants"]["USAGE"].update(since="M020"),
+    _move_app_grants("M020"),
+    _move_app_grants("M060"),
+    lambda d: d["tables"]["nexus.users"]["grants"]["nexus_mail_prepare_owner"].update(since="M070"),
+    lambda d: d["default_acl"][0].update(since="M020"),
+    lambda d: d["databases"]["nexus_g2"].update(since="M010"),
+    lambda d: d["tables"]["nexus.tasks"].update(scope="global"),
+    _drop_ungranted_column,
+    lambda d: d["tables"]["nexus.tasks"]["columns"].reverse(),
+    _del("tables", "nexus_meta.schema_migrations"),
+    lambda d: d["tables"]["nexus.tasks"].update(since="M030"),
+    lambda d: _lookup(d).update(since="M080"),
+    lambda d: _lookup_type(d).update(since="M080"),
+], ids=["definer-mail_prepare", "definer-auth_consume_token", "guard-becomes-definer", "guard-owner",
+        "function-args", "function-since", "all-guards-deleted", "one-guard-deleted", "ungranted-function-added",
+        "type-deleted", "type-owner", "type-since", "database-deleted", "database-owner", "schema-deleted",
+        "schema-owner", "schema-grant-since", "app-grants-before-guards", "app-grants-later",
+        "owner-grant-since", "default-acl-since", "database-since", "table-scope", "column-dropped",
+        "column-order", "ungranted-table-deleted", "table-since", "provisional-function-since",
+        "provisional-type-since"])
+def test_final_lock_covers_objects_and_stages(tmp_path, spec, mutate):
+    """SC-1: owners, SECURITY DEFINER, every stage and objects without grants are all in the lock."""
+    doc = yaml.safe_load(privspec.SPEC_PATH.read_text(encoding="utf-8"))
+    mutate(doc)
+    other = privspec.load_privilege_spec(_write_spec(tmp_path, doc))
+    assert privspec.final_lock_digest(other) != privspec.final_lock_digest(spec)
+
+
+def test_final_lock_has_one_object_line_per_approved_object(spec):
+    lines = privspec.final_lock_material(spec).splitlines()
+    objects = [ln for ln in lines if ln.startswith("object|")]
+    provisional = privspec.provisional_objects(spec)
+    n_fns = sum(1 for n, f in spec["functions"].items() if privspec.function_object(n, f["args"]) not in provisional)
+    n_types = sum(1 for n in spec["types"] if n not in provisional)
+    want = len(spec["databases"]) + len(spec["schemas"]) + len(spec["tables"]) + n_fns + n_types
+    assert len(objects) == len(set(objects)) == want
+    assert "object|function|nexus.guard_users()|nexus_migrator|definer=False|since=M030" in lines
+    assert "object|function|nexus.mail_prepare(uuid, bigint, text)|nexus_mail_prepare_owner|definer=True|since=M060" in lines
+    assert "object|schema|nexus_meta|nexus_migrator|since=B0" in lines
+    assert "object|database|template0|postgres|since=B0" in lines
+    assert "object|type|nexus.mail_prepare_result|nexus_mail_prepare_owner|since=M060" in lines
+    assert "object|table|nexus.tasks|nexus_migrator|scope=tenant|since=M020|columns=id,tenant_id,title,created_at" in lines
+    assert all(ln.endswith(tuple(f"|since={s}" for s in spec["stages"])) for ln in lines if ln.startswith("acl|"))
+
+
+def test_table_grants_follow_guards(spec):
+    """Guards before grants: no table grant to a non-owner may be in force before the guard stage."""
+    assert privspec.grants_before_guards(spec) == []
+    guard_stages = {f["since"] for n, f in spec["functions"].items() if n.startswith("nexus.guard_")}
+    assert guard_stages == {"M030"}
+
+
+@pytest.mark.parametrize("mutate, bad", [
+    (_move_app_grants("M020"), ("nexus.tasks", "nexus_app", "M020")),
+    (_move_app_grants("M030"), ("nexus.tasks", "nexus_app", "M030")),
+    (lambda d: _fn("nexus.guard_users")(d).update(since="M060"), ("nexus.users", "nexus_app", "M050")),
+], ids=["at-table-stage", "same-stage-as-guards", "one-guard-late"])
+def test_grants_before_guards_detected(tmp_path, mutate, bad):
+    doc = yaml.safe_load(privspec.SPEC_PATH.read_text(encoding="utf-8"))
+    mutate(doc)
+    other = privspec.load_privilege_spec(_write_spec(tmp_path, doc))
+    assert bad in privspec.grants_before_guards(other)
 
 
 def test_spec_rejects_bad_provisional_marker(tmp_path):
