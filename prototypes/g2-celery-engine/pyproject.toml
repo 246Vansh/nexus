@@ -1,0 +1,25 @@
+[project]
+name = "g2-celery-engine"
+version = "0.0.0"
+description = "Throw-away Celery engine-lifecycle probe (G2 companion C1). Never merged into any application."
+requires-python = "==3.14.*"
+# Exact versions from ../g2-db-security/uv.lock; run with that project's virtual environment.
+dependencies = [
+    "celery==5.7.0",
+    "psycopg[binary]==3.3.10",
+    "sqlalchemy[asyncio]==2.1.10",
+    "pytest==9.2.0",
+    "pytest-asyncio==1.5.0",
+    "pyyaml==6.0.4",
+]
+
+[tool.uv]
+package = false
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["../g2-db-security/tests"]
+addopts = ["--tb=short"]
+asyncio_mode = "strict"
+asyncio_default_fixture_loop_scope = "function"
+markers = ["privileged_harness: test may use the cluster-admin connection"]

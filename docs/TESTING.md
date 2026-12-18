@@ -1,0 +1,288 @@
+# Nexus — Testing Strategy
+
+| | |
+|---|---|
+| **Status** | Draft — pending review |
+| **Last updated** | 2026-12-12 (revision 2.7) |
+| **Related** | [TENANT_ISOLATION](TENANT_ISOLATION.md) §9, [SECURITY](SECURITY.md) §11, [GRAPHQL_ARCHITECTURE](GRAPHQL_ARCHITECTURE.md) §11, [ADR-002](decisions/ADR-002-FRONTEND-QUALITY-TOOLING.md), [ADR-005](decisions/ADR-005-RLS-AND-DATABASE-SESSIONS.md), [DEVELOPMENT_ROADMAP](DEVELOPMENT_ROADMAP.md) |
+
+This document defines how Nexus is tested. Its first goal is to prove **tenant isolation (NFR-01)** continuously. Its second goal is to keep the test suite fast enough that developers run it before every push.
+
+Status labels follow [PROJECT_REQUIREMENTS](PROJECT_REQUIREMENTS.md) (Agreed / Proposed / Open / Deferred).
+
+---
+
+## 1. Principles
+
+1. **Real PostgreSQL, never mocks, for anything that touches data.** RLS, composite foreign keys, constraints and triggers exist only in the database. *(Agreed)*
+2. **Tests connect as `nexus_app`, the non-superuser application role.** Superusers and table owners can bypass RLS. A test suite that connects as `postgres` would pass every isolation test without testing anything. *(Agreed, review)*
+3. **Isolation coverage is enforced by the build, not by memory.** CI fails if an operation or table has no isolation coverage. *(Proposed)*
+4. **The test pyramid is deliberate.** Many fast unit tests, a solid layer of database and API integration tests, and a small number of end-to-end journeys. *(Proposed)*
+5. **No flaky tests are tolerated in blocking gates.** A flaky test is fixed or quarantined with an owner and a deadline. *(Proposed)*
+
+## 2. Tooling
+
+| Area | Tool | Status |
+|---|---|---|
+| Python tests | Pytest | Agreed |
+| Async tests | The AnyIO Pytest plugin (AnyIO is already a FastAPI dependency) | Proposed — avoids a new dependency. `pytest-asyncio` would be an alternative that needs approval. |
+| HTTP/ASGI testing | `httpx` `AsyncClient` against the ASGI app | Proposed — confirm whether `httpx` is already a transitive dependency. If not, it needs approval. |
+| Database | PostgreSQL service in Docker Compose (locally and in CI), same major version as production | Proposed. Testcontainers would be a new dependency and is not proposed. |
+| Coverage measurement | Not selected | **Open** (a coverage plugin is a new dependency) |
+| Property-based testing | Not selected | **Deferred** |
+| Frontend unit/component | Vitest + `@nuxt/test-utils` + `@vue/test-utils` | Agreed direction (ADR-002) |
+| End-to-end | Playwright | Agreed |
+| Accessibility | `@axe-core/playwright` | Agreed direction (ADR-002) |
+| Load testing | Not selected | **Open** (Phase 7, `OQ-10`) |
+
+## 3. Test Layers
+
+| # | Layer | Scope | Speed | Runs |
+|---|---|---|---|---|
+| 1 | **Unit (backend)** | Pure functions: permission maps, policies, rank calculation, task-key formatting, input validation | ms | Every commit |
+| 2 | **Database integration** | Repositories, constraints, composite FKs, triggers, RLS policies | ~10 ms per test | Every commit |
+| 3 | **Migration** | Alembic upgrade, downgrade, drift | seconds | Every commit that touches models or migrations |
+| 4 | **Service integration** | Use cases with authorization, transactions, outbox writes | ~10–50 ms | Every commit |
+| 5 | **GraphQL API** | Full ASGI stack: middleware, CSRF, tenant resolution, schema, limits, error model | ~20–100 ms | Every commit |
+| 6 | **Tenant isolation matrix** | Every operation × cross-tenant IDs | Generated, parallel | Every commit (**blocking**) |
+| 7 | **Authorization matrix** | Every operation × every role | Generated, parallel | Every commit (**blocking**) |
+| 8 | **Worker** | `TenantTask`/`PlatformTask` behaviour, outbox relay, idempotency | ~50 ms; plus a few with a real worker | Every commit / merge to main |
+| 9 | **Frontend unit and component** | Composables, stores, route guards, components | ms | Every commit |
+| 10 | **Contract** | Frontend operations validated against the committed SDL | seconds | Every commit |
+| 11 | **End-to-end and accessibility** | Critical journeys in two tenants; axe checks | minutes | Merge to main |
+| 12 | **Security and load** | Penetration test; load tests | — | Phase 7–8 |
+
+## 4. Database Test Setup (Proposed)
+
+### 4.1 Roles in tests
+
+| Purpose | Role |
+|---|---|
+| Running migrations to build the test schema | `nexus_migrator` |
+| Seeding fixture data across tenants | A **separate** seeding connection that sets `app.tenant_id` per tenant (as the migrator does in data migrations). It never shares a connection with the code under test. |
+| **The code under test** | **`nexus_app`** — always |
+| Catalog checks (§5.1) | Any role that can read `pg_catalog` |
+
+A session-start fixture **asserts** that the connection used by the code under test is `nexus_app` and that the role is `NOSUPERUSER NOBYPASSRLS`. If not, the whole run fails immediately.
+
+### 4.2 Isolation between tests
+
+- Default: each test runs inside an outer transaction that is rolled back at the end. The application's session joins it using SQLAlchemy's savepoint mode (`join_transaction_mode="create_savepoint"`), so code that "commits" in a test commits only to a savepoint.
+- Tests that **need real commits** use a truncate-and-reseed fixture instead and are marked so they can run separately. These include connection-pool reuse, outbox relay, worker, and commit-before-response tests.
+- Tests are safe to run in parallel across separate databases (one database per worker process). The parallel runner plugin is a new dependency and is **Open**.
+
+## 5. Tenant Isolation Tests (blocking)
+
+### 5.1 Catalog coverage
+
+A test reads `pg_class`, `pg_policies` and the global allow-list and fails if:
+
+- a table has a `tenant_id` column but `relrowsecurity` or `relforcerowsecurity` is false
+- a tenant-owned table has no `tenant_isolation` policy, or its policy does not use the `NULLIF(current_setting('app.tenant_id', true), '')::uuid` form
+- a table is neither tenant-owned nor on the global allow-list
+- `nexus_app` owns any table, or has `BYPASSRLS`
+- `nexus_migrator` has `BYPASSRLS` (unless an ADR-005 amendment allows it)
+
+### 5.2 RLS without the ORM
+
+As `nexus_app`, using raw SQL:
+
+| Case | Expected |
+|---|---|
+| No `app.tenant_id` on a fresh connection | Zero rows; inserts rejected |
+| `app.tenant_id` set and then the transaction ends; a new transaction on the **same** connection | Zero rows; **no error** (the `''` case) |
+| `app.tenant_id = A` | Only A's rows |
+| Insert with `tenant_id = B` while `app.tenant_id = A` | Rejected by `WITH CHECK` |
+| `app.user_id = U` with no tenant set, on `tenant_memberships` | Only U's memberships, in every tenant |
+| Same, on any other table | Zero rows |
+
+### 5.3 Connection-pool reuse (Agreed, review)
+
+With a pool deliberately limited to **one connection**:
+
+1. A request for tenant A, then a request for tenant B: B sees no data from A.
+2. A request that sets the context and then fails mid-transaction, followed by a request with no tenant: no rows visible.
+3. A request that commits and then runs another statement in the same request: the new transaction has the correct context (proves the `after_begin` hook, ADR-005 §2.2).
+4. A connection invalidated and reconnected by `pool_pre_ping`: the context is applied on the new connection.
+5. Concurrent requests for A and B on a small pool, repeated many times: no cross-tenant rows in any response.
+
+### 5.4 Operation matrix (generated)
+
+- The test harness reads the GraphQL schema and lists **every** query and mutation field.
+- Each operation must have a registered isolation case: how to call it as a member of tenant B with tenant A's IDs.
+- Expected results: `NOT_FOUND`, an empty result, or `TENANT_NOT_FOUND`. **And** no change to tenant A's data (verified by a snapshot of A's rows before and after).
+- **CI fails if any operation has no registered case** (NFR-09). Tenant-less operations are registered explicitly as tenant-less, with their own cases (for example, `myTenants` returns only the caller's memberships).
+
+### 5.5 Other isolation tests
+
+| Test | Proves |
+|---|---|
+| Forged `X-Nexus-Tenant` (non-member, unknown, suspended, malformed) | All produce the same `TENANT_NOT_FOUND` response |
+| Membership deactivated between two requests | The second request is refused (no cache) |
+| Composite FK: insert a cross-tenant reference | Integrity error |
+| Invitation lookup function | Exact hash only; returns only the documented columns; `EXECUTE` not granted to `PUBLIC`; unknown, expired, revoked and accepted tokens look the same to the client |
+| `TenantTask` given tenant A | Cannot read B; a call without `tenant_id` fails |
+| Outbox payloads | Contain only identifiers; never tokens |
+| Outbox privileges *(2.1)* | `nexus_app` can insert only for its current tenant context (or `NULL` without one) and cannot `SELECT`, `UPDATE` or `DELETE`; only `nexus_outbox_relay` can read |
+| Mail functions *(2.2, extended 2.3)* | *(2.3)* Each of the eight controls in ADR-005 §2.8.3: every function has `search_path = pg_catalog, pg_temp`; `proacl` grants `EXECUTE` to `nexus_mailer` only; `nexus_outbox_relay` and `nexus_app` cannot execute them; *(2.7)* each of `nexus_mail_prepare_owner`, `nexus_mail_token_owner` and `nexus_mail_complete_owner` holds exactly its §2.8.8.1 column privileges and nothing else; nonexistent, non-email, completed and out-of-window event IDs all return the identical `skip`; `mail_record_token` and `mail_mark_sent` refuse a wrong or expired lease. *(2.2)* `nexus_mailer` has **no** table privileges; `EXECUTE` on the mail functions is not granted to `PUBLIC` or `nexus_app`; `mail_prepare` returns only the per-purpose allow-listed fields and `skip` for non-email events and invalid records; `search_path` is pinned |
+| Role-versus-operation matrix *(2.6)* | For every role in [ADR-005](decisions/ADR-005-RLS-AND-DATABASE-SESSIONS.md) §2.8.6.3 and every table, column, function, schema and the database, `has_table_privilege`, `has_column_privilege`, `has_function_privilege`, `has_schema_privilege` and `has_database_privilege` return **exactly** the matrix: every granted privilege is expected, and every expected privilege is granted. The test is generated from the matrix, so a new table without an entry fails. |
+| Role attributes and memberships *(2.6)* | `pg_roles`: no runtime role has `rolsuper`, `rolbypassrls`, `rolcreaterole`, `rolcreatedb` or `rolreplication`. `pg_auth_members`: no runtime role is a member of `nexus_migrator`, of any owner role or of any predefined role. `nexus_migrator`'s membership in owner roles is `INHERIT FALSE`. |
+| `PUBLIC` revocations *(2.6)* | `PUBLIC` has no `CONNECT`/`TEMPORARY` on the database and no `CREATE` on schemas. No function in the application schema is executable by `PUBLIC`. |
+| Parameter privileges *(2.6)* | `pg_parameter_acl` grants `SET` on `session_replication_role` to no role |
+| Guard triggers *(2.6)* | `pg_trigger`: each guarded table has `zz_guard_<table>` for `INSERT`, `UPDATE` and `DELETE`, with `tgenabled = 'A'` (always), sorting last among `BEFORE` row triggers. The trigger function is owned by `nexus_migrator`, has `prosecdef = false`, `proconfig` containing the fixed `search_path`, and no `PUBLIC` `EXECUTE`. `pg_class.relowner` of each guarded table is `nexus_migrator`. No runtime role has `TRIGGER` or `TRUNCATE` on any table. |
+| `SECURITY DEFINER` allow-list *(2.6)* | The set of functions with `prosecdef = true` equals the reviewed allow-list: the invitation lookup and the three mail functions. Each has a fixed `search_path` and the expected owner. |
+| Function ownership *(2.7)* | `pg_proc.proowner`: `mail_prepare` → `nexus_mail_prepare_owner`, `mail_record_token` → `nexus_mail_token_owner`, `mail_mark_sent` → `nexus_mail_complete_owner`, the invitation lookup → `nexus_invitation_lookup`, `auth_consume_token` (if adopted) → `nexus_token_consume_owner`. Each owner owns **exactly one** function and no table, schema, sequence or trigger (`pg_class`, `pg_namespace`, `pg_trigger` ownership checks). The `SECURITY DEFINER` allow-list is updated to these four (five) functions; any other `prosecdef = true` function fails the build. |
+| Owner roles are isolated *(2.7)* | For each owner: `rolcanlogin`, `rolsuper`, `rolbypassrls`, `rolcreatedb`, `rolcreaterole`, `rolreplication` all false; `rolinherit` false. `pg_auth_members`: the owner is a member of no role; its only member is `nexus_migrator` with `inherit_option = false`, `set_option = true`, `admin_option = false`. **No runtime role** (`nexus_app`, `nexus_outbox_relay`, `nexus_mailer`) is a direct or indirect member of any owner role (recursive membership query), and `pg_has_role(runtime, owner, 'USAGE')` and `pg_has_role(runtime, owner, 'SET')` are false. |
+| Owner privileges exact *(2.7)* | Generated from [ADR-005](decisions/ADR-005-RLS-AND-DATABASE-SESSIONS.md) §2.8.8.1–§2.8.8.2: for every owner, table and column, `has_column_privilege` for `SELECT` and `UPDATE` equals the specification; `INSERT`, `DELETE`, `TRUNCATE`, `REFERENCES` and `TRIGGER` are false everywhere; the owner has no `CONNECT` and no `TEMPORARY`. The RLS policies for each owner (`pg_policy`) match the specification by role, command and expression; there are **no** policies on `auth_tokens`, `users` or `tenants`. |
+| Cross-function isolation *(2.7)* | With a test harness that can `SET ROLE` to each owner: the prepare owner cannot update `token_hash` or `mail_send_generations`; the token owner cannot update lease or completion columns or read `users`; the complete owner cannot read `token_hash` or update lease columns or `token_hash`. Each attempt fails with a privilege error, not only a guard error. |
+| Guard triggers cannot be disabled or replaced *(2.7)* | Connected as each runtime role: `ALTER TABLE … DISABLE TRIGGER`, `DROP TRIGGER`, `CREATE OR REPLACE FUNCTION` on a guard function, `CREATE TRIGGER`, `CREATE RULE`, `SET session_replication_role = replica`, `TRUNCATE` and `SET ROLE` to `nexus_migrator` or any owner all fail. `pg_trigger.tgenabled = 'A'` is unchanged afterwards. |
+| No unintended `PUBLIC` grants *(2.7)* | For the database, the application schema, every table, column and function: `PUBLIC` holds no privilege (`aclexplode` over `pg_database.datacl`, `pg_namespace.nspacl`, `pg_class.relacl`, `pg_attribute.attacl`, `pg_proc.proacl` finds no grantee `0`). The default ACL (`pg_default_acl`) for `nexus_migrator` revokes function `EXECUTE` from `PUBLIC`. |
+| Identity-table grants *(2.7)* | `nexus_app` can update only the columns listed in §2.8.8.3. Updating `users.email`, `users.status`, `tenants.slug`, `tenants.status`, `tenants.plan`, `user_credentials.user_id`, `kind`, `identity_provider_id` or `subject` fails. `DELETE` on `users`, `tenants`, `user_credentials` and `tenant_memberships` fails. Multi-organization behaviour still works: one user with memberships in two tenants appears in both member lists, and `myTenants` returns both. |
+| Guard behaviour, every role *(2.6)* | For `nexus_app`, `nexus_outbox_relay`, each of the three mail owners (through its function) and `nexus_migrator`: each forbidden transition in §2.8.6.2 raises an error. Examples: inserting `auth_tokens` with a `token_hash`; `nexus_app` setting `invitations.token_hash` to a value; the relay deleting an incomplete email event inside its window; `nexus_app` deleting an unexpired token. Allowed transitions succeed. Repeated with `session_replication_role = replica` in a superuser-only test harness, the guards still fire. |
+| RLS boundary *(2.1)* | Documented limitation, not a passing test: arbitrary SQL as `nexus_app` can set any context (ADR-005 §2.3.1). A static check rejects string-built SQL. |
+| Cache keys | Every Redis access goes through the key-builder helper (static check or test) |
+
+## 6. Authorization Tests (blocking)
+
+- A generated **role matrix**: every operation × tenant role (`owner`, `admin`, `member`, `guest`) × project role where relevant → allowed or denied, compared with the permission map in code.
+- **Visibility through edges (DataLoaders):** a `guest` who is not a member of a private project cannot reach any of its tasks, comments or labels through **any** path: top-level queries, `node(id:)`, `Comment.task`, `Notification.subject`, `Task.parent`, search results, and so on. The list of edges is generated from the schema.
+- Field-level rules: for example, `TenantMembership.email` is not returned to guests; invitation tokens are never readable.
+- Sensitive operations: last-owner removal blocked; role elevation owner-only; tenant deletion requires the owner.
+
+## 7. Transaction and Concurrency Tests
+
+| Test | Proves |
+|---|---|
+| A mutation that writes and then returns a domain error member | **Nothing is committed** (rollback-only, ADR-005 §2.7) |
+| A commit that fails (forced constraint failure at commit time) | The client receives an error, not a success; the serialized success body is discarded |
+| A forced response-serialization failure *(2.1)* | The transaction is rolled back and an error is sent (lifecycle: execute → serialize → commit/rollback → send) |
+| Two top-level mutation fields in one operation | Rejected at validation |
+| `updateTask` with a stale `expectedVersion` | `ConflictError`; no write |
+| Concurrent task creation in one project | Task numbers are unique and gap-free |
+| **AsyncSession concurrency guard** (strategy from ADR-005 §2.5) | A query with sibling fields and multiple loaders under load raises no concurrency errors; a resolver that touches the session directly is caught |
+| Query counts | List resolvers stay within a fixed number of queries (N+1 regression check) |
+
+## 8. GraphQL API Tests
+
+- **SDL snapshot.** The exported schema is committed. CI fails on an unreviewed change.
+- **Error model.** Unhandled exceptions are masked to `INTERNAL_ERROR` with a `request_id`. No SQL, stack traces or internal names in responses.
+- **Limits.** Depth, alias and token limits; maximum page size; request body size; batching disabled.
+- **Trusted documents** (ADR-007, from Phase 4). Unknown hashes and raw documents are rejected in production mode.
+- **CSRF and transport** (ADR-003 §2.6). Missing `X-Nexus-Client` → rejected. Wrong content type → rejected. `GET` → rejected. Foreign `Origin` → rejected. The same rules apply to `/auth/*`.
+- **Cookies.** The session cookie has the `__Host-` prefix, `Secure`, `HttpOnly`, `Path=/`, `SameSite` as configured, and no `Domain`.
+
+## 9. Migration Tests
+
+- `alembic upgrade head` on an empty database.
+- `alembic downgrade` one step and `upgrade` again for the newest revision.
+- A drift check: the models and the migrated schema must match (Alembic's comparison). Objects Alembic cannot compare (policies, grants, functions) are covered by §5.1.
+
+## 10. Worker Tests
+
+- Task functions are called directly with explicit arguments (no `task_always_eager`, which hides serialization and context problems).
+- A small number of tests run a **real worker** in Docker Compose, to check engine creation after fork, serialization and retry settings.
+- Idempotency: each task run twice produces one effect (one email, one notification).
+- *(2.1)* Token-issuing email tasks (ADR-005 §2.8.2): a retry after a simulated partial delivery derives the **same** token and stores the same hash; a retry for a superseded, consumed or expired token, or for an invitation that was resent, accepted or revoked, sends nothing; `expires_at` never changes on retry; consumption is single-use under concurrency.
+- *(2.2)* HMAC canonical encoding: fixed test vectors; changing any single bound field (purpose, event, tenant, user, subject, expiry, key ID) changes the token; absent tenant or user is not confused with any UUID.
+- *(2.2)* Lost acknowledgement: the provider accepts, `mail_mark_sent` is skipped, and the retry sends the identical token with the same idempotency key and `Message-ID`.
+- *(2.2)* Key rotation: a record created before rotation still derives its original token after rotation. A retirement check refuses to retire a key that still has deliverable records. The compromise procedure supersedes all of that key's unconsumed records.
+- *(2.2)* `mail_record_token` returns `mismatch` when a different hash is already stored, and nothing is sent.
+- *(2.7, if `auth_consume_token` is adopted, [ADR-005](decisions/ADR-005-RLS-AND-DATABASE-SESSIONS.md) §2.8.8.2)* **Application token verification cannot bypass the rules.**
+  - `nexus_app` cannot `SELECT auth_tokens.token_hash` or `UPDATE consumed_at` (privilege error).
+  - `auth_consume_token` returns NULL, and changes nothing, for each of these cases: a wrong purpose (a reset token presented as verification and vice versa); an expired token; a consumed token; a superseded token; an unknown hash; a purpose not on the fixed list.
+  - A valid call returns only the `user_id` and sets `consumed_at` once. For `password_reset`, it also supersedes the user's other unconsumed reset tokens.
+  - N concurrent calls with the same hash: exactly one returns a `user_id`.
+  - The raw token never reaches the database: a statement-log capture during the test contains only the hash.
+  - If the application transaction rolls back after the call, the token is **not** consumed.
+- *(2.3)* **Simultaneous token consumption** (integration, real PostgreSQL, separate connections as `nexus_app`): N concurrent requests present the same valid token, for each purpose (verification, reset, invitation acceptance). Exactly one succeeds; all others receive the uniform failure response; the side effect happens once (one verified flag, one password change with one session revocation, one membership). Repeated with a token that was superseded during the race.
+- *(2.3)* **Compromised-key invalidation** (integration): issue verification, reset and invitation tokens under key `K1`, plus one under `K2`; run the emergency-invalidation runbook for `K1`. Afterwards every `K1`-derived token is rejected at consumption; pending `K1` email events are closed as `cancelled` and nothing more is sent for them; the mailer refuses to derive with the revoked `K1`; the `K2` token still works; affected invitations can be resent and the new link works.
+- *(2.3, revised 2.4)* Relay-to-mailer messages contain only `{event_id, dispatch_generation}` (message capture asserts the exact payload shape); the relay process configuration contains no token key.
+
+**Mail delivery protocol (revision 2.4, [ADR-005](decisions/ADR-005-RLS-AND-DATABASE-SESSIONS.md) §2.8.4).** Integration tests against real PostgreSQL with the real roles; the email provider is a test double that records calls and can be made to fail or stall.
+
+| Test | Requirement |
+|---|---|
+| Token hash persisted before delivery | The provider double, at the moment it receives a message, queries the database through a separate connection: the hash of the token in the email body is already **committed** in `auth_tokens` (or `invitations`). The token in the email is valid immediately on receipt. No plaintext token appears in the database, task arguments, task results or captured logs. |
+| Expired lease reclamation | Worker A claims (generation g) and stops. Before expiry, a second `mail_prepare` returns `busy`. After expiry, worker B's `mail_prepare` succeeds with generation g+1, derives the same token, and `mail_record_token` returns `send` with the same hash. |
+| Stale worker rejection | After B holds g+1: A's `mail_record_token` with g returns `stale` and writes nothing; A sends nothing. A `mail_mark_sent` with g is accepted only as a completion report when the hash is present and the event is incomplete; a generation greater than current is rejected. |
+| Two concurrent mailers, same event | Two workers call `mail_prepare` for the same message simultaneously (separate connections, synchronized start): exactly one obtains a lease, the other gets `busy`; exactly one provider call is made; the final state is one `sent` completion. Repeated many times to expose races. |
+| Arbitrary or undispatched event ID rejected | `mail_prepare` returns the identical `skip` and creates **no lease** (`mail_lease_generation` unchanged) for: a random UUID; an existing email event not yet dispatched by the relay; a dispatched event with a wrong (lower or higher) `dispatch_generation`; a business event of another tenant; a completed event. `nexus_app` cannot insert an event with `dispatched_at` set or a non-zero generation; the definer role cannot update `dispatched_at` or `dispatch_generation`. |
+| Crash between token preparation and delivery | Worker stops after `mail_record_token` commits and before the provider call. After lease expiry, the retry derives the same token, `mail_record_token` returns `send`, exactly one email with the original link is sent, and no second token exists. |
+| Relay crash after dispatch commit, before publish | No message is published; the redispatch sweep re-dispatches with `dispatch_generation + 1`; an old message carrying the previous generation is rejected with `skip`. |
+
+**Delivery protocol security review (revision 2.5, [ADR-005](decisions/ADR-005-RLS-AND-DATABASE-SESSIONS.md) §2.8.5).** Same harness. Interleavings are forced deterministically (two connections, with one held at a point by a lock it cannot obtain until the test releases it), not left to timing.
+
+| Test | Requirement |
+|---|---|
+| Stale report requires a send-authorized generation | A claims g and crashes **before** `mail_record_token`; B claims g+1. `mail_mark_sent(e, g, …)` returns `rejected` and writes nothing. If A had received `send` for g, the same call returns `recorded`. |
+| Stale report cannot touch lease or hash | After a stale `recorded`, `mail_lease_generation`, `mail_lease_until`, `mail_lease_holder` and `token_hash` are unchanged; B's subsequent `mail_record_token` returns `skip` and B sends nothing |
+| Completion is write-once | A second `mail_mark_sent` with the same provider ID returns `already_recorded`; with a different ID, `already_recorded_other`; neither changes `mail_completed_at`, `mail_provider_message_id` or `mail_completed_generation`. A report after `mail_prepare` closed the event as `skipped` leaves the outcome `skipped`. |
+| Provider-ID format | Empty, oversized or non-printable IDs return `rejected` |
+| Ambiguous provider outcome | The provider double times out after accepting: the mailer does **not** call `mail_mark_sent`; the retry sends the identical link |
+| Guard triggers | As each mail owner (through its function, and directly in a privileged test harness): changing a set `token_hash`, clearing it, changing `purpose`, `user_id`, `expires_at`, `key_id`, the invitation send fields, decrementing or skipping a generation, or changing a completed event's completion columns each raises an error. `nexus_app` can still clear an invitation hash on resend. A catalog test asserts the triggers exist and are enabled. |
+| Purpose and key binding | An event whose `event_type` purpose differs from its record's purpose yields `skip` and an alert; a `key_id` differing from the record's fixed key yields `mismatch`; neither writes |
+| No arbitrary record creation | No mail owner has `INSERT` on `auth_tokens` or `invitations` (catalog test); `mail_record_token` for an event with no linked record returns `skip` |
+| Rendered-body self-check | A deliberately corrupted template that alters the token in the link makes the mailer refuse to send and alert |
+| Claim race: relay redispatch vs `mail_prepare` | Both orders forced. Relay first: the mailer's claim with g returns `skip`. Mailer first: the relay finds a live lease and does not redispatch. Never both a lease and a new generation. |
+| Claim race: two `mail_prepare` on one row | The second waits, re-evaluates and returns `busy`; `mail_lease_generation` increased by exactly 1 |
+| Late publish by an old relay | `{e, g}` published after g+1 committed returns `skip`; only the g+1 message yields a lease |
+| `busy` recovery | The holder abandons without sending; the `busy` message was dropped; the redispatch sweep recovers and exactly one email is sent |
+| Isolation level | The mailer's connections report `READ COMMITTED`; with `REPEATABLE READ` forced, a contended claim fails safely (no double lease) |
+| Connection settings *(2.6)* | The relay, the mailer and `nexus_app` report `READ COMMITTED`; `lock_timeout` and `statement_timeout` are set for the relay and the mailer; `idle_in_transaction_session_timeout` is set on the cluster ([ADR-005](decisions/ADR-005-RLS-AND-DATABASE-SESSIONS.md) §2.8.6.4) |
+| Snapshot discipline in multi-statement functions *(2.6)* | Interleave a supersession (or a reclaim) between the first and the last statement of `mail_record_token`, and between `mail_prepare`'s claim and its record check: no hash is stored for a superseded record, and no write happens under a lease that was lost |
+| Lock order and deadlock retry *(2.6)* | The compromise runbook and `mail_record_token` run concurrently on the same event and record: no deadlock occurs, or one occurs and the retried transaction succeeds; final state consistent |
+| Redispatch resets `dispatched_at` *(2.6)* | After one redispatch, the next sweep cycle does **not** re-dispatch the same event; `attempts` stops at the cap |
+| Visibility timeout longer than a task *(2.6)* | A message redelivered while the first task still holds the lease yields `busy`; one email is sent |
+| Retryable SQLSTATEs *(2.6)* | Injected `40001`, `40P01` and `55P03` errors are retried (or treated as `busy`) without double effects |
+- *(2.2)* Plaintext tokens never appear in outbox payloads, Celery messages or captured logs (scan with the `nx1.` prefix).
+- Outbox relay: events are claimed once even with two relays running (`SKIP LOCKED`), dispatched at least once, and marked dispatched.
+
+## 11. Frontend Tests
+
+| Test | Tool |
+|---|---|
+| Composables and stores, including the **reset of every tenant-scoped store** | Vitest |
+| Route guards (authenticated, tenant member, role-gated) | Vitest + `@nuxt/test-utils` |
+| Components, with a mocked urql client | Vitest + `@vue/test-utils` |
+| **Tenant switch creates a new GraphQL client** and nothing from tenant A remains visible | Vitest (unit) and Playwright (end-to-end) |
+| Rich text rendered without `v-html` | Lint rule (ADR-002) + component tests (from Phase 5) |
+
+## 12. End-to-End Tests (Playwright)
+
+- Journeys: sign-up and verification, sign-in and sign-out, create a tenant, invite and accept, switch tenant, create and move a task (from Phase 5).
+- **Two tenants in two browser contexts:** data created in one never appears in the other.
+- Session expiry and "log out everywhere".
+- Accessibility: axe checks on every main page; serious or critical findings fail the run.
+- *(2.6)* The automated scenario below covers only what can run in CI. Acceptance of ADR-003 §2.9 additionally requires the **manual, real delivery-path verification** in [ADR-003](decisions/ADR-003-AUTHENTICATION-AND-SESSIONS.md) §2.9.1 (real clients, real gateways, browser-history inspection, canary search across all log sinks).
+- *(2.5, conditional on [ADR-003](decisions/ADR-003-AUTHENTICATION-AND-SESSIONS.md) §2.9)* **Email-link token transport.**
+  - Open a verification, a reset and an invitation link carrying the token in the fragment, and assert:
+    - the reverse-proxy access log and API logs contain no token, and no request URL or `Referer` header contains it;
+    - after load, `location.href` contains no fragment and the history entry was replaced;
+    - the token is not in `localStorage`, `sessionStorage`, cookies or persisted Pinia state;
+    - no request goes to a third-party origin;
+    - the consuming `POST` carries the token in the JSON body only, and the response is `Cache-Control: no-store`.
+  - A plain `GET` of the link (simulating a scanner) does not consume the token.
+  - A reload after the fragment was removed shows the "use the link again" state, and the original link still works.
+
+## 13. CI Gates
+
+| Gate | When | Blocking |
+|---|---|---|
+| Ruff, Mypy (strict), Prettier, ESLint, `nuxi typecheck` | Every pull request | Yes |
+| Unit, database, service, GraphQL, migration, worker (direct), frontend unit | Every pull request | Yes |
+| Isolation catalog, RLS, pool-reuse, operation matrix, authorization matrix | Every pull request | **Yes — never skippable** |
+| Contract (codegen against SDL) | Every pull request | Yes |
+| Real-worker tests, Playwright, axe | Merge to main | Yes (main is fixed before other work continues) |
+| Dependency and secret scanning | Every pull request / daily | Tools **Open** |
+| Load tests | Phase 7 | Not a gate until `OQ-10` sets targets |
+
+## 14. Open Items
+
+| Item | Status |
+|---|---|
+| Async Pytest plugin (AnyIO vs. `pytest-asyncio`) | Proposed: AnyIO |
+| Whether `httpx` is already available or needs approval | **Open** (Phase 1) |
+| Coverage tool and target | **Open** |
+| Parallel test runner | **Open** |
+| Load-testing tool | **Open** (Phase 7) |
+| Development mail sink for email tests | **Open** (Phase 2, ADR-005 §2.8) |
