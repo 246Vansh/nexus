@@ -1,0 +1,53 @@
+== static checks of apply.py (accepted means: only the CREATE gate or the oracle can stop it)
+  control: permanent CREATE grant: rejected: line 1: temporary CREATE grant is not revoked in the same migration
+  control: owner transfer outside bracket: rejected: line 1: ownership transfer to a role other than the migrator outside a temporary CREATE bracket
+  L-3 OWNER TO then more text: ACCEPTED
+  L-3 CREATE SCHEMA AUTHORIZATION: ACCEPTED
+  L-3 SET ROLE then CREATE: ACCEPTED
+  L-7 long s in SELECT/SET: ACCEPTED
+  L-7 Kelvin sign in TO name: rejected: line 1: temporary CREATE grant is not revoked in the same migration
+  L-7 reassign with long s: rejected: line 1: REASSIGN OWNED is not allowed
+  SR-3 WITH GRANT OPTION: ACCEPTED
+  SR-3 USAGE on nexus_meta: ACCEPTED
+  SR-3 SELECT on ledger: ACCEPTED
+  SR-3 PUBLIC grant: ACCEPTED
+  SR-3 predefined role grant on table: ACCEPTED
+  SR-3 default privileges to PUBLIC: ACCEPTED
+  SR-3 disable RLS: ACCEPTED
+  SR-3 definer function by migrator: ACCEPTED
+  SR-3 view over tokens: ACCEPTED
+  dynamic CREATE grant in DO: ACCEPTED
+
+== transaction control probes
+  'COMMIT;\n': rejected: line 1: transaction control statement is not allowed
+  '/**/COMMIT;\n': rejected: line 1: transaction control statement is not allowed
+  'SELECT 1; commit ;\n': rejected: line 1: transaction control statement is not allowed
+  'ROLLBACK AND CHAIN;\n': rejected: line 1: transaction control statement is not allowed
+  'END;\n': rejected: line 1: transaction control statement is not allowed
+  'ABORT;\n': rejected: line 1: transaction control statement is not allowed
+  "PREPARE TRANSACTION 'x';\n": rejected: line 1: transaction control statement is not allowed
+  "SELECT 'a\\'; COMMIT; --';\n": rejected: line 1: transaction control statement is not allowed
+  "SELECT E'a\\'; COMMIT; --';\n": ACCEPTED
+  'BEGIN;\n': rejected: line 1: transaction control statement is not allowed
+  'SAVEPOINT a;\n': rejected: line 1: transaction control statement is not allowed
+  'START TRANSACTION;\n': rejected: line 1: transaction control statement is not allowed
+
+== lock probes: does the lock material change?
+  table scope: CHANGES
+  table since: CHANGES
+  column added: CHANGES
+  grant since: CHANGES
+  function owner: CHANGES
+  function definer: CHANGES
+  function args: CHANGES
+  function since: CHANGES
+  function grantee: CHANGES
+  provisional function args (L-6): NO CHANGE
+  provisional function since: CHANGES
+  provisional function owner: CHANGES
+  provisional function definer: CHANGES
+  type owner: CHANGES
+  role attribute: raises TypeError: list indices must be integers or slices, not str
+  default ACL entry removed: CHANGES
+  database owner: CHANGES
+  schema owner: CHANGES

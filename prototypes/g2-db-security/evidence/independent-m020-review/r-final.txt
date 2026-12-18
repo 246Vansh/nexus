@@ -1,0 +1,5 @@
+final differences: 0 | snapshot equals part 1: True c1329303f265e7e89df16264f76187e0ee4de3f280745bc9510045efa43cd881
+raw relacl not NULL: [('nexus.tasks', '{nexus_migrator=arwdDxtm/nexus_migrator}')]
+zz objects: (0,) other sessions: (0,)
+rows in tables: [('nexus.auth_tokens', 0), ('nexus.invitations', 0), ('nexus.outbox_events', 0), ('nexus.sessions', 0), ('nexus.tasks', 0), ('nexus.tenant_memberships', 0), ('nexus.tenants', 0), ('nexus.user_credentials', 0), ('nexus.users', 0), ('nexus_meta.schema_migrations', 2)]
+passwords checked: 5 | evidence files containing one: []

@@ -1,0 +1,10 @@
+import sys; sys.path.insert(0, sys.argv[1])
+import ro
+c,_=ro.connect()
+print("track_commit_timestamp", c.execute("SELECT current_setting('track_commit_timestamp')").fetchone())
+print("mailer setting row", c.execute("SELECT xmin::text, cmin::text, ctid::text, setconfig FROM pg_db_role_setting WHERE setrole='nexus_mailer'::regrole").fetchone())
+for r in c.execute("SELECT proname, xmin::text, cmin::text, ctid::text, proowner::regrole::text, prosecdef, proconfig, proacl::text FROM pg_proc WHERE pronamespace='nexus'::regnamespace ORDER BY xmin::text::int8").fetchall(): print(r)
+print("trigger state", c.execute("SELECT tgrelid::regclass::text, tgname::text, tgenabled::text, tgtype, xmin::text, pg_get_triggerdef(oid) FROM pg_trigger ORDER BY 1").fetchall())
+print("rls", c.execute("SELECT oid::regclass::text, relrowsecurity, relforcerowsecurity FROM pg_class WHERE relnamespace='nexus'::regnamespace AND relkind='r' ORDER BY 1").fetchall())
+print("nexus relacl of views etc", c.execute("SELECT count(*) FROM pg_class WHERE relkind IN ('v','m','f','p','S') AND relnamespace IN ('nexus'::regnamespace,'nexus_meta'::regnamespace)").fetchone())
+c.rollback()

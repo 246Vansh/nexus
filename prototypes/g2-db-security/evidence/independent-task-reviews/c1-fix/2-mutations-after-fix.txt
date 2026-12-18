@@ -1,0 +1,34 @@
+=== variant: none  2026-12-16T04:22:47Z
+.....                                                                    [100%]
+5 passed in 83.39s (0:01:23)
+=== variant: no_dispose  2026-12-16T04:24:09Z
+..F..                                                                    [100%]
+=================================== FAILURES ===================================
+________________________ test_shutdown_disposes_engine _________________________
+tests/test_worker_engine.py:46: in test_shutdown_disposes_engine
+    assert closed() == used  # disposed by the child; a backend also ends when its client merely exits
+    ^^^^^^^^^^^^^^^^^^^^^^^
+E   assert {} == {240893: 50946, 240892: 50945}
+E     
+E     Right contains 2 more items:
+E     {240892: 50945, 240893: 50946}
+E     Use -v to get more diff
+------------------------------ Captured log call -------------------------------
+WARNING  kombu.connection:connection.py:760 No hostname was supplied. Reverting to default 'localhost'
+=========================== short test summary info ============================
+FAILED tests/test_worker_engine.py::test_shutdown_disposes_engine - assert {}...
+1 failed, 4 passed in 82.29s (0:01:22)
+=== variant: session_level  2026-12-16T04:25:31Z
+...F.                                                                    [100%]
+=================================== FAILURES ===================================
+_________________________ test_tenant_context_per_task _________________________
+tests/test_worker_engine.py:60: in test_tenant_context_per_task
+    assert not r["setting_before"], (tenant, r)  # NULL or '': nothing carried over from the last task
+    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E   AssertionError: (None, {'os_pid': 242035, 'parent_pid': 241965, 'engine_created_in_pid': 242035, 'engine_id': '635ea552-550b-4a93-9d48-d50d62e2f2af', ...})
+E   assert not '3c5e225e-01b2-4eb2-b84d-41d0ec7644d1'
+------------------------------ Captured log call -------------------------------
+WARNING  kombu.connection:connection.py:760 No hostname was supplied. Reverting to default 'localhost'
+=========================== short test summary info ============================
+FAILED tests/test_worker_engine.py::test_tenant_context_per_task - AssertionE...
+1 failed, 4 passed in 83.13s (0:01:23)

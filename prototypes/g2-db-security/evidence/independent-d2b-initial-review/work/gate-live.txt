@@ -1,0 +1,1 @@
+SEC-L4 gate query on the live catalog (False = no violation): (False,)

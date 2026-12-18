@@ -1,0 +1,28 @@
+[project]
+name = "g2-db-security"
+version = "0.0.0"
+description = "Throw-away PostgreSQL privilege-model prototype (G2). Never merged into any application."
+requires-python = "==3.14.*"
+dependencies = [
+    "psycopg[binary]>=3.2.10",
+    "sqlalchemy[asyncio]>=2,<3",
+    "pytest",
+    "pytest-asyncio",
+    "pyyaml",
+    "celery",  # exact version in uv.lock (5.7.0); used by companion item C1, approved 2026-12-16
+]
+
+[tool.uv]
+package = false
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["tests"]
+# D2b-1: short tracebacks omit function-argument values, so a failed psycopg.connect
+# does not print password=... from the call's kwargs (see tests/test_tb_password_leak.py).
+addopts = ["--tb=short"]
+asyncio_mode = "strict"
+asyncio_default_fixture_loop_scope = "function"
+markers = [
+    "privileged_harness: test may use the cluster-admin connection (observe locks, terminate backends, SET ROLE to an owner)",
+]

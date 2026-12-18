@@ -1,0 +1,67 @@
+   own comparison [0-start]: 0 differences; snapshot equals part 1: True
+   project tests [0-start] exit=0: ============================== 96 passed in 8.36s ==============================
+== a-view
+   as nexus_migrator: CREATE VIEW nexus.zz_a1_view AS SELECT id, title FROM nexus.tasks
+   project tests [a-view-planted] exit=1: ========================= 1 failed, 95 passed in 9.51s =========================
+       FAILED tests/test_privileges.py::test_no_unexpected_objects - AssertionError:...
+   own comparison [a-view-planted]: 100 differences; snapshot equals part 1: False
+       ('relations (kind, owner, persistence, options)', 'unexpected', ('nexus.zz_a1_view', 'v', 'nexus_migrator', 'p', None))
+       ('types (class, owner, raw ACL NULL)', 'unexpected', ('nexus._zz_a1_view', 'array', 'nexus_migrator', None))
+       ('types (class, owner, raw ACL NULL)', 'unexpected', ('nexus.zz_a1_view', 'row', 'nexus_migrator', None))
+       ('tables (2376 checks)', 'unexpected', ('nexus.zz_a1_view', 'nexus_migrator', 'DELETE'))
+       ('tables (2376 checks)', 'unexpected', ('nexus.zz_a1_view', 'nexus_migrator', 'INSERT'))
+       ('tables (2376 checks)', 'unexpected', ('nexus.zz_a1_view', 'nexus_migrator', 'MAINTAIN'))
+       ('tables (2376 checks)', 'unexpected', ('nexus.zz_a1_view', 'nexus_migrator', 'REFERENCES'))
+       ('tables (2376 checks)', 'unexpected', ('nexus.zz_a1_view', 'nexus_migrator', 'SELECT'))
+       ... 92 more (file)
+   as nexus_migrator: DROP VIEW nexus.zz_a1_view
+   RESULT project oracle detected: True | own comparison detected: True
+   project tests [a-view-removed] exit=0: ============================== 96 passed in 8.11s ==============================
+   own comparison [a-view-removed]: 0 differences; snapshot equals part 1: True
+   CLEAN AGAIN: True
+== b-meta-table
+   as nexus_migrator: CREATE TABLE nexus_meta.zz_a1_table (id uuid PRIMARY KEY)
+   project tests [b-meta-table-planted] exit=1: ========================= 1 failed, 95 passed in 9.47s =========================
+       FAILED tests/test_privileges.py::test_no_unexpected_objects - AssertionError:...
+   own comparison [b-meta-table-planted]: 95 differences; snapshot equals part 1: False
+       ('relations (kind, owner, persistence, options)', 'unexpected', ('nexus_meta.zz_a1_table', 'r', 'nexus_migrator', 'p', None))
+       ('indexes off the expected tables or not owned by the migrator', 'unexpected', ('nexus_meta.zz_a1_table_pkey', 'nexus_meta.zz_a1_table', 'nexus_migrator'))
+       ('types (class, owner, raw ACL NULL)', 'unexpected', ('nexus_meta._zz_a1_table', 'array', 'nexus_migrator', None))
+       ('types (class, owner, raw ACL NULL)', 'unexpected', ('nexus_meta.zz_a1_table', 'row', 'nexus_migrator', None))
+       ('columns (position, name, type, not null, default, identity, generated)', 'unexpected', ('nexus_meta.zz_a1_table', 1, 'id', 'uuid', True, None, '', ''))
+       ('constraints (type, definition, validated, deferrable)', 'unexpected', ('nexus_meta.zz_a1_table', 'n', 'NOT NULL id', True, False))
+       ('constraints (type, definition, validated, deferrable)', 'unexpected', ('nexus_meta.zz_a1_table', 'p', 'PRIMARY KEY (id)', True, False))
+       ('index count', 'missing', (25,))
+       ... 87 more (file)
+   as nexus_migrator: DROP TABLE nexus_meta.zz_a1_table
+   RESULT project oracle detected: True | own comparison detected: True
+   project tests [b-meta-table-removed] exit=0: ============================== 96 passed in 8.83s ==============================
+   own comparison [b-meta-table-removed]: 0 differences; snapshot equals part 1: True
+   CLEAN AGAIN: True
+== c1-grant-pg_monitor
+   as nexus_migrator: GRANT SELECT ON nexus.tasks TO pg_monitor
+   project tests [c1-grant-pg_monitor-planted] exit=1: ========================= 1 failed, 95 passed in 9.40s =========================
+       FAILED tests/test_privileges.py::test_full_acl_matches_spec - AssertionError:...
+   own comparison [c1-grant-pg_monitor-planted]: 6 differences; snapshot equals part 1: False
+       ('relation', 'unexpected', ('nexus.tasks', 'pg_monitor', 'SELECT', False, 'nexus_migrator'))
+       ('tables (2160 checks)', 'unexpected', ('nexus.tasks', 'pg_monitor', 'SELECT'))
+       ('columns (9720 checks)', 'unexpected', ('nexus.tasks.created_at', 'pg_monitor', 'SELECT'))
+       ('columns (9720 checks)', 'unexpected', ('nexus.tasks.id', 'pg_monitor', 'SELECT'))
+       ('columns (9720 checks)', 'unexpected', ('nexus.tasks.tenant_id', 'pg_monitor', 'SELECT'))
+       ('columns (9720 checks)', 'unexpected', ('nexus.tasks.title', 'pg_monitor', 'SELECT'))
+   as nexus_migrator: REVOKE SELECT ON nexus.tasks FROM pg_monitor
+   RESULT project oracle detected: True | own comparison detected: True
+   project tests [c1-grant-pg_monitor-removed] exit=0: ============================== 96 passed in 8.29s ==============================
+   own comparison [c1-grant-pg_monitor-removed]: 0 differences; snapshot equals part 1: True
+   CLEAN AGAIN: True
+== c2-grant-pg_read_all_data
+   as nexus_migrator: GRANT SELECT ON nexus.tasks TO pg_read_all_data
+   project tests [c2-grant-pg_read_all_data-planted] exit=1: ========================= 1 failed, 95 passed in 9.41s =========================
+       FAILED tests/test_privileges.py::test_full_acl_matches_spec - AssertionError:...
+   own comparison [c2-grant-pg_read_all_data-planted]: 1 differences; snapshot equals part 1: False
+       ('relation', 'unexpected', ('nexus.tasks', 'pg_read_all_data', 'SELECT', False, 'nexus_migrator'))
+   as nexus_migrator: REVOKE SELECT ON nexus.tasks FROM pg_read_all_data
+   RESULT project oracle detected: True | own comparison detected: True
+   project tests [c2-grant-pg_read_all_data-removed] exit=0: ============================== 96 passed in 8.10s ==============================
+   own comparison [c2-grant-pg_read_all_data-removed]: 0 differences; snapshot equals part 1: True
+   CLEAN AGAIN: True

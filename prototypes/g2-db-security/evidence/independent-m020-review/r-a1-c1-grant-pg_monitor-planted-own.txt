@@ -1,0 +1,57 @@
+-- YAML at `since` <= M020 against my typed expectation
+[OK  ] yaml tables and columns: expected 90, actual 90, missing 0, unexpected 0
+[OK  ] yaml table grants in force: expected 0, actual 0, missing 0, unexpected 0
+[OK  ] yaml functions and types in force: expected 0, actual 0, missing 0, unexpected 0
+[OK  ] yaml schema USAGE in force: expected 8, actual 8, missing 0, unexpected 0
+[OK  ] yaml default ACLs in force: expected 12, actual 12, missing 0, unexpected 0
+-- inventory and ownership
+[OK  ] relations (kind, owner, persistence, options): expected 10, actual 10, missing 0, unexpected 0
+[OK  ] indexes off the expected tables or not owned by the migrator: expected 0, actual 0, missing 0, unexpected 0
+[OK  ] functions and procedures: expected 0, actual 0, missing 0, unexpected 0
+[OK  ] SECURITY DEFINER functions in the database: expected 0, actual 0, missing 0, unexpected 0
+[OK  ] types (class, owner, raw ACL NULL): expected 20, actual 20, missing 0, unexpected 0
+[OK  ] schemas (owner): expected 6, actual 6, missing 0, unexpected 0
+[OK  ] databases (owner, allowconn, template, limit): expected 4, actual 4, missing 0, unexpected 0
+[OK  ] other objects (rules, event triggers, FDW, publications, operators ...): expected 0, actual 0, missing 0, unexpected 0
+-- columns, constraints, indexes
+[OK  ] columns (position, name, type, not null, default, identity, generated): expected 90, actual 90, missing 0, unexpected 0
+[OK  ] constraints (type, definition, validated, deferrable): expected 105, actual 105, missing 0, unexpected 0
+[OK  ] indexes without a constraint: expected 4, actual 4, missing 0, unexpected 0
+[OK  ] index count: expected 1, actual 1, missing 0, unexpected 0
+-- ACLs: grantee, privilege, grant option, grantor (owner's implicit entry left out, NULL read as the built-in default)
+[OK  ] database: expected 4, actual 4, missing 0, unexpected 0
+[OK  ] schema: expected 8, actual 8, missing 0, unexpected 0
+[DIFF] relation: expected 0, actual 1, missing 0, unexpected 1
+         unexpected: ('nexus.tasks', 'pg_monitor', 'SELECT', False, 'nexus_migrator')
+[OK  ] column: expected 0, actual 0, missing 0, unexpected 0
+[OK  ] function: expected 0, actual 0, missing 0, unexpected 0
+[OK  ] PUBLIC anywhere above: expected 0, actual 0, missing 0, unexpected 0
+[OK  ] grant options anywhere: expected 0, actual 0, missing 0, unexpected 0
+[OK  ] default privilege rows: expected 12, actual 12, missing 0, unexpected 0
+[OK  ] default privilege entries: expected 12, actual 12, missing 0, unexpected 0
+[OK  ] parameter, language, tablespace ACLs: expected 0, actual 0, missing 0, unexpected 0
+[OK  ] system objects whose ACL differs from initdb: expected 0, actual 0, missing 0, unexpected 0
+-- roles
+[OK  ] nexus and other non-built-in roles: expected 10, actual 10, missing 0, unexpected 0
+[OK  ] built-in roles with any attribute: expected 0, actual 0, missing 0, unexpected 0
+[OK  ] memberships (admin, inherit, set, grantor): expected 8, actual 8, missing 0, unexpected 0
+[OK  ] role and database settings: expected 13, actual 13, missing 0, unexpected 0
+-- RLS, policies, triggers, ledger
+[OK  ] tables with RLS: expected 0, actual 0, missing 0, unexpected 0
+[OK  ] policies: expected 0, actual 0, missing 0, unexpected 0
+[OK  ] user triggers: expected 0, actual 0, missing 0, unexpected 0
+[OK  ] internal foreign-key triggers (32 in all): expected 16, actual 16, missing 0, unexpected 0
+[OK  ] ledger rows (id, SHA-256 of the file, applied_by): expected 2, actual 2, missing 0, unexpected 0
+-- effective privileges, every role in pg_roles plus PUBLIC
+[DIFF] tables (2160 checks): expected 210, actual 211, missing 0, unexpected 1
+         unexpected: ('nexus.tasks', 'pg_monitor', 'SELECT')
+[DIFF] columns (9720 checks): expected 990, actual 994, missing 0, unexpected 4
+         unexpected: ('nexus.tasks.created_at', 'pg_monitor', 'SELECT')
+         unexpected: ('nexus.tasks.id', 'pg_monitor', 'SELECT')
+         unexpected: ('nexus.tasks.tenant_id', 'pg_monitor', 'SELECT')
+         unexpected: ('nexus.tasks.title', 'pg_monitor', 'SELECT')
+[OK  ] schemas (162 checks): expected 26, actual 26, missing 0, unexpected 0
+[OK  ] databases (324 checks): expected 16, actual 16, missing 0, unexpected 0
+[OK  ] row and array types, built-in PUBLIC USAGE (540 checks): expected 540, actual 540, missing 0, unexpected 0
+[OK  ] role reach (1540 checks): expected 10, actual 10, missing 0, unexpected 0
+TOTAL DIFFERENCES: 6

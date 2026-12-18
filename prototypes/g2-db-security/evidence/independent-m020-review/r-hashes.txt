@@ -1,0 +1,46 @@
+82186fc9b25777c974fc527326c983cb49b6a6940737ed2e29ff0b82903d8bfb *bootstrap/00_cluster.sql
+a3e5c1b9e0bd8d7ea7040867bbd4cb85fa6fd251344764281cfb61e4e35a304e *migrations/010_schema.sql
+0bced9e5bc93204ee96faa67ce7518230b8e61d292dc81c92e3e790c802af57a *migrations/020_tables.sql
+82186fc9b25777c974fc527326c983cb49b6a6940737ed2e29ff0b82903d8bfb */c/Users/Admin/Downloads/nexus/prototypes/g2-db-security/bootstrap/00_cluster.sql
+a3e5c1b9e0bd8d7ea7040867bbd4cb85fa6fd251344764281cfb61e4e35a304e */c/Users/Admin/Downloads/nexus/prototypes/g2-db-security/migrations/010_schema.sql
+0bced9e5bc93204ee96faa67ce7518230b8e61d292dc81c92e3e790c802af57a */c/Users/Admin/Downloads/nexus/prototypes/g2-db-security/migrations/020_tables.sql
+--- recheck of the copied files against the build record
+./bootstrap/00_cluster.sql: OK
+./migrations/000_constants.md: OK
+./migrations/010_schema.sql: OK
+./migrations/020_tables.sql: OK
+./pyproject.toml: OK
+./scripts/apply.py: OK
+./scripts/gen_env.py: OK
+./spec/privileges.final.sha256: OK
+./spec/privileges.yaml: OK
+./tests/conftest.py: OK
+./tests/g2db.py: OK
+./tests/mail_helpers.py: OK
+./tests/migration_guard.py: OK
+./tests/owner_transfer.py: OK
+./tests/pool_harness.py: OK
+./tests/privspec.py: OK
+./tests/seed.py: OK
+./tests/test_apply_unit.py: OK
+./tests/test_gen_env.py: OK
+./tests/test_guards.py: OK
+./tests/test_interleavings.py: OK
+./tests/test_mail_functions.py: OK
+./tests/test_migration_guard_unit.py: OK
+./tests/test_migrations.py: OK
+./tests/test_pool_reuse.py: OK
+./tests/test_privileges.py: OK
+./tests/test_rls.py: OK
+./tests/test_roles.py: OK
+./tests/test_server_config.py: OK
+./tests/test_tb_password_leak.py: OK
+./tests/test_token_consumption.py: OK
+./tests/test_verify_migration.py: OK
+--- differences between copies and project
+Only in /c/Users/Admin/Downloads/nexus/prototypes/g2-db-security/migrations: 030_guards.sql
+Only in /c/Users/Admin/Downloads/nexus/prototypes/g2-db-security/migrations: 040_rls.sql
+Only in /c/Users/Admin/Downloads/nexus/prototypes/g2-db-security/migrations: 050_runtime_grants.sql
+Only in /c/Users/Admin/Downloads/nexus/prototypes/g2-db-security/migrations: 060_mail_functions.sql
+Only in /c/Users/Admin/Downloads/nexus/prototypes/g2-db-security/migrations: 070_auth_functions.sql
+Only in /c/Users/Admin/Downloads/nexus/prototypes/g2-db-security/migrations: 080_verify.sql

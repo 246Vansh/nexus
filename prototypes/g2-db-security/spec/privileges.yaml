@@ -1,0 +1,287 @@
+# Privilege oracle for the G2 prototype: the COMPLETE FINAL ADR-005 s2.8.8.4 matrix
+# (plus the s2.8.8.1-s2.8.8.3 owner column lists and the s2.4 lookup columns), with
+# per-entry stage metadata. Stages only FILTER this file: an entry is expected once the
+# database's applied stage (from nexus_meta.schema_migrations) is at or above its `since`.
+# Nothing is ever removed, overridden or revoked by a later stage.
+#
+# Grant shapes:
+#   <PRIV>: table              -> table-level privilege
+#   <PRIV>: {columns: [...]}   -> one column-level privilege per listed column
+# A role block's `since` applies to every privilege in it. Function EXECUTE grants and
+# database CONNECT grants take the object's `since`. No entry ever carries a grant option.
+#
+# Transcription choices T-1..T-9 and interpretations are in the Task 2 plan s4.1 and
+# EVIDENCE s8.5. Changing any final permission changes spec/privileges.final.sha256.
+# `name_provisional: O-n` marks a function or type whose name or signature no approved document
+# fixes; the lock then records only the approved contract (owner, definer flag, grantees).
+# Nothing is marked today.
+#
+# Scope (SC-2): "complete" means the prototype's nine application tables and the ledger. Not here:
+# audit_events, task_activity and every business table except tasks (parent plan s1).
+
+version: 2
+source: "ADR-005 rev 2.7, s2.8.8.4 (+ s2.8.8.1-3, s2.4)"
+stages: [B0, M010, M020, M030, M040, M050, M060, M070, M080]   # total order; M080 = final
+
+roles:
+  - nexus_app
+  - nexus_outbox_relay
+  - nexus_mailer
+  - nexus_migrator
+  - nexus_invitation_lookup
+  - nexus_mail_prepare_owner
+  - nexus_mail_token_owner
+  - nexus_mail_complete_owner
+  - nexus_token_consume_owner
+
+databases:
+  nexus_g2:
+    owner: postgres
+    since: B0
+    public: []                       # PUBLIC CONNECT/TEMPORARY revoked
+    grants:
+      CONNECT: [nexus_app, nexus_outbox_relay, nexus_mailer, nexus_migrator]
+  template0: {owner: postgres, since: B0, public: []}   # C-2: PUBLIC CONNECT/TEMPORARY absent
+  template1: {owner: postgres, since: B0, public: []}
+  postgres:  {owner: postgres, since: B0, public: []}
+
+schemas:
+  nexus:
+    owner: nexus_migrator
+    since: B0
+    grants:
+      USAGE:
+        since: M010
+        roles:
+          - nexus_app
+          - nexus_outbox_relay
+          - nexus_mailer
+          - nexus_invitation_lookup
+          - nexus_mail_prepare_owner
+          - nexus_mail_token_owner
+          - nexus_mail_complete_owner
+          - nexus_token_consume_owner
+  nexus_meta:                         # D-X1: tooling schema, nothing for anyone but the owner
+    owner: nexus_migrator
+    since: B0
+    grants: {}
+
+default_acl:                          # global form only (defaclnamespace = 0), C-5, D6
+  - {role: nexus_migrator,            kind: function, public: none, since: M010}
+  - {role: nexus_migrator,            kind: type,     public: none, since: M010}
+  - {role: nexus_invitation_lookup,   kind: function, public: none, since: M010}
+  - {role: nexus_invitation_lookup,   kind: type,     public: none, since: M010}
+  - {role: nexus_mail_prepare_owner,  kind: function, public: none, since: M010}
+  - {role: nexus_mail_prepare_owner,  kind: type,     public: none, since: M010}
+  - {role: nexus_mail_token_owner,    kind: function, public: none, since: M010}
+  - {role: nexus_mail_token_owner,    kind: type,     public: none, since: M010}
+  - {role: nexus_mail_complete_owner, kind: function, public: none, since: M010}
+  - {role: nexus_mail_complete_owner, kind: type,     public: none, since: M010}
+  - {role: nexus_token_consume_owner, kind: function, public: none, since: M010}
+  - {role: nexus_token_consume_owner, kind: type,     public: none, since: M010}
+
+tables:
+  nexus_meta.schema_migrations:       # D-X1, X1-b, X1-f: no grants at any stage
+    scope: tooling
+    since: B0
+    columns: [migration_id, checksum, applied_at, applied_by]
+    grants: {}
+
+  nexus.tenants:
+    scope: global
+    since: M020
+    columns: [id, slug, name, status, plan, settings, created_at, updated_at]
+    grants:
+      nexus_app:
+        since: M050
+        SELECT: {columns: [id, slug, name, status, plan, settings]}
+        INSERT: {columns: [id, slug, name, status, settings, created_at, updated_at]}
+        UPDATE: {columns: [name, settings, updated_at]}
+      nexus_mail_prepare_owner:
+        since: M060
+        SELECT: {columns: [id, name]}
+
+  nexus.users:
+    scope: global
+    since: M020
+    columns: [id, email, display_name, avatar_url, status, email_verified_at, last_login_at, created_at]
+    grants:
+      nexus_app:
+        since: M050
+        SELECT: {columns: [id, email, display_name, avatar_url, status, email_verified_at, last_login_at]}
+        INSERT: {columns: [id, email, display_name, status, created_at]}
+        UPDATE: {columns: [display_name, avatar_url, email_verified_at, last_login_at]}
+      nexus_mail_prepare_owner:
+        since: M060
+        SELECT: {columns: [id, email, display_name]}
+
+  nexus.user_credentials:
+    scope: global
+    since: M020
+    columns: [id, user_id, kind, secret_hash, identity_provider_id, subject, created_at, last_used_at]
+    grants:
+      nexus_app:
+        since: M050
+        SELECT: {columns: [id, user_id, kind, secret_hash, last_used_at]}
+        INSERT: {columns: [id, user_id, kind, secret_hash, created_at]}
+        UPDATE: {columns: [secret_hash, last_used_at]}
+
+  nexus.sessions:
+    scope: global
+    since: M020
+    columns: [id, user_id, token_hash, created_at, last_seen_at, idle_expires_at, absolute_expires_at,
+              auth_methods, auth_tenant_id, user_agent, ip, revoked_at]
+    grants:
+      nexus_app:
+        since: M050
+        # T-1: "S (all columns)" -> column-level, every column listed (D5)
+        SELECT: {columns: [id, user_id, token_hash, created_at, last_seen_at, idle_expires_at,
+                           absolute_expires_at, auth_methods, auth_tenant_id, user_agent, ip, revoked_at]}
+        # T-2: "I (all columns except revoked_at)" -> column-level list
+        INSERT: {columns: [id, user_id, token_hash, created_at, last_seen_at, idle_expires_at,
+                           absolute_expires_at, auth_methods, auth_tenant_id, user_agent, ip]}
+        UPDATE: {columns: [last_seen_at, idle_expires_at, revoked_at]}
+        DELETE: table
+
+  nexus.auth_tokens:
+    scope: global
+    since: M020
+    columns: [id, user_id, purpose, outbox_event_id, token_hash, key_id, created_at, expires_at,
+              sent_at, consumed_at, superseded_at]
+    grants:
+      nexus_app:                      # with s2.8.8.2: no token_hash, no UPDATE (consumed_at)
+        since: M050
+        SELECT: {columns: [id, user_id, purpose, expires_at, consumed_at, superseded_at]}
+        INSERT: {columns: [id, user_id, purpose, outbox_event_id, key_id, created_at, expires_at]}
+        UPDATE: {columns: [superseded_at]}
+        DELETE: table                 # T-3
+      nexus_mail_prepare_owner:       # T-7, s2.8.8.1
+        since: M060
+        SELECT: {columns: [id, user_id, purpose, outbox_event_id, key_id, expires_at, consumed_at, superseded_at]}
+      nexus_mail_token_owner:         # T-7, s2.8.8.1
+        since: M060
+        SELECT: {columns: [id, purpose, outbox_event_id, token_hash, key_id, expires_at, consumed_at, superseded_at]}
+        UPDATE: {columns: [token_hash]}
+      nexus_mail_complete_owner:      # T-7, s2.8.8.1
+        since: M060
+        SELECT: {columns: [outbox_event_id, sent_at]}
+        UPDATE: {columns: [sent_at]}
+      nexus_token_consume_owner:      # s2.8.8.2
+        since: M070
+        SELECT: {columns: [id, user_id, purpose, token_hash, expires_at, consumed_at, superseded_at]}
+        UPDATE: {columns: [consumed_at, superseded_at]}
+
+  nexus.outbox_events:
+    scope: global
+    since: M020
+    columns: [id, tenant_id, event_type, payload, created_at, dispatched_at, attempts, last_error,
+              dispatch_generation, mail_lease_generation, mail_lease_until, mail_lease_holder,
+              mail_send_generations, mail_completed_at, mail_outcome, mail_provider_message_id,
+              mail_completed_generation]
+    grants:
+      nexus_app:                      # T-4: "I, RLS, G" -> table-level INSERT
+        since: M050
+        INSERT: table
+      nexus_outbox_relay:             # T-5: column-level SELECT (all except payload); table-level DELETE
+        since: M050
+        SELECT: {columns: [id, tenant_id, event_type, created_at, dispatched_at, attempts, last_error,
+                           dispatch_generation, mail_lease_generation, mail_lease_until, mail_lease_holder,
+                           mail_send_generations, mail_completed_at, mail_outcome, mail_provider_message_id,
+                           mail_completed_generation]}
+        UPDATE: {columns: [dispatched_at, dispatch_generation, attempts, last_error]}
+        DELETE: table
+      nexus_mail_prepare_owner:       # T-7, s2.8.8.1
+        since: M060
+        SELECT: {columns: [id, event_type, created_at, dispatched_at, dispatch_generation,
+                           mail_lease_generation, mail_lease_until, mail_completed_at]}
+        UPDATE: {columns: [mail_lease_generation, mail_lease_until, mail_lease_holder, mail_completed_at,
+                           mail_outcome, mail_completed_generation]}
+      nexus_mail_token_owner:         # T-7, s2.8.8.1
+        since: M060
+        SELECT: {columns: [id, event_type, mail_lease_generation, mail_lease_until, mail_completed_at,
+                           mail_send_generations]}
+        UPDATE: {columns: [mail_send_generations]}
+      nexus_mail_complete_owner:      # T-7, s2.8.8.1
+        since: M060
+        SELECT: {columns: [id, event_type, mail_send_generations, mail_completed_at, mail_outcome,
+                           mail_provider_message_id]}
+        UPDATE: {columns: [mail_completed_at, mail_outcome, mail_provider_message_id, mail_completed_generation]}
+
+  nexus.tenant_memberships:
+    scope: tenant
+    since: M020
+    columns: [id, tenant_id, user_id, role, status, joined_at]
+    grants:
+      nexus_app:                      # T-3: bare "S I U" -> table-level
+        since: M050
+        SELECT: table
+        INSERT: table
+        UPDATE: table
+
+  nexus.invitations:
+    scope: tenant
+    since: M020
+    columns: [id, tenant_id, email, role, token_hash, current_send_event_id, token_key_id, token_expires_at,
+              invited_by_user_id, expires_at, accepted_at, revoked_at]
+    grants:
+      nexus_app:                      # T-3: bare "S I U" -> table-level
+        since: M050
+        SELECT: table
+        INSERT: table
+        UPDATE: table
+      nexus_mail_prepare_owner:       # T-7, s2.8.8.1 (not token_hash)
+        since: M060
+        SELECT: {columns: [id, tenant_id, email, role, invited_by_user_id, current_send_event_id, token_key_id,
+                           token_expires_at, expires_at, accepted_at, revoked_at]}
+      nexus_mail_token_owner:         # T-7, s2.8.8.1
+        since: M060
+        SELECT: {columns: [id, current_send_event_id, token_hash, token_key_id, token_expires_at, expires_at,
+                           accepted_at, revoked_at]}
+        UPDATE: {columns: [token_hash]}
+      nexus_invitation_lookup:        # T-6: "S (minimal columns)"
+        since: M070
+        SELECT: {columns: [id, tenant_id, email, role, token_hash, expires_at, accepted_at, revoked_at]}
+
+  nexus.tasks:
+    scope: tenant
+    since: M020
+    columns: [id, tenant_id, title, created_at]
+    grants:
+      nexus_app:                      # T-8: provisional business row, S I U D table-level
+        since: M050
+        SELECT: table
+        INSERT: table
+        UPDATE: table
+        DELETE: table
+
+types:                                # standalone composite return types; no USAGE for anyone (D6)
+  nexus.mail_prepare_result:    {owner: nexus_mail_prepare_owner, since: M060, grants: {}}
+  nexus.invitation_lookup_result: {owner: nexus_invitation_lookup, since: M070, grants: {}}
+
+functions:
+  nexus.mail_prepare:
+    {args: "uuid, bigint, text", owner: nexus_mail_prepare_owner, security_definer: true, since: M060,
+     grants: {EXECUTE: [nexus_mailer]}}
+  nexus.mail_record_token:
+    {args: "uuid, bigint, bytea, text", owner: nexus_mail_token_owner, security_definer: true, since: M060,
+     grants: {EXECUTE: [nexus_mailer]}}
+  nexus.mail_mark_sent:
+    {args: "uuid, bigint, text", owner: nexus_mail_complete_owner, security_definer: true, since: M060,
+     grants: {EXECUTE: [nexus_mailer]}}
+  # s2.4 fixes the owner, SECURITY DEFINER and EXECUTE for nexus_app only. The name, the argument
+  # type and the result type above were approved by the project owner on 2026-12-16 (O-1).
+  nexus.invitation_lookup:
+    {args: "bytea", owner: nexus_invitation_lookup, security_definer: true, since: M070,
+     grants: {EXECUTE: [nexus_app]}}
+  nexus.auth_consume_token:           # s2.8.8.2 (Proposed)
+    {args: "text, bytea", owner: nexus_token_consume_owner, security_definer: true, since: M070,
+     grants: {EXECUTE: [nexus_app]}}
+  # Guard trigger functions (matrix row "EXECUTE on guard trigger functions": owner only,
+  # PUBLIC revoked). Names and table set from the parent plan s2 M030 and s3.3: open item O-2.
+  nexus.guard_outbox_events:    {args: "", owner: nexus_migrator, security_definer: false, since: M030, grants: {}}
+  nexus.guard_auth_tokens:      {args: "", owner: nexus_migrator, security_definer: false, since: M030, grants: {}}
+  nexus.guard_invitations:      {args: "", owner: nexus_migrator, security_definer: false, since: M030, grants: {}}
+  nexus.guard_users:            {args: "", owner: nexus_migrator, security_definer: false, since: M030, grants: {}}
+  nexus.guard_tenants:          {args: "", owner: nexus_migrator, security_definer: false, since: M030, grants: {}}
+  nexus.guard_user_credentials: {args: "", owner: nexus_migrator, security_definer: false, since: M030, grants: {}}
+  nexus.guard_sessions:         {args: "", owner: nexus_migrator, security_definer: false, since: M030, grants: {}}

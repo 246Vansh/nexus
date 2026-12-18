@@ -1,0 +1,155 @@
+start 2026-12-16T04:39:50Z (new tests, old spec)
+............FFFFFFFFFF.............................FFFFFF............... [ 69%]
+................................                                         [100%]
+=================================== FAILURES ===================================
+______________ test_final_lock_excludes_provisional_names[rename] ______________
+tests/test_privileges.py:186: in test_final_lock_excludes_provisional_names
+    assert privspec.provisional_objects(spec) == set()
+E   AssertionError: assert {'nexus.invit...ookup_result'} == set()
+E     
+E     Extra items in the left set:
+E     'nexus.invitation_lookup(bytea)'
+E     'nexus.invitation_lookup_result'
+E     Use -v to get more diff
+___________ test_final_lock_excludes_provisional_names[change-args] ____________
+tests/test_privileges.py:186: in test_final_lock_excludes_provisional_names
+    assert privspec.provisional_objects(spec) == set()
+E   AssertionError: assert {'nexus.invit...ookup_result'} == set()
+E     
+E     Extra items in the left set:
+E     'nexus.invitation_lookup(bytea)'
+E     'nexus.invitation_lookup_result'
+E     Use -v to get more diff
+___________ test_final_lock_excludes_provisional_names[add-grantee] ____________
+tests/test_privileges.py:186: in test_final_lock_excludes_provisional_names
+    assert privspec.provisional_objects(spec) == set()
+E   AssertionError: assert {'nexus.invit...ookup_result'} == set()
+E     
+E     Extra items in the left set:
+E     'nexus.invitation_lookup(bytea)'
+E     'nexus.invitation_lookup_result'
+E     Use -v to get more diff
+___________ test_final_lock_excludes_provisional_names[not-definer] ____________
+tests/test_privileges.py:186: in test_final_lock_excludes_provisional_names
+    assert privspec.provisional_objects(spec) == set()
+E   AssertionError: assert {'nexus.invit...ookup_result'} == set()
+E     
+E     Extra items in the left set:
+E     'nexus.invitation_lookup(bytea)'
+E     'nexus.invitation_lookup_result'
+E     Use -v to get more diff
+___________ test_final_lock_excludes_provisional_names[other-owner] ____________
+tests/test_privileges.py:186: in test_final_lock_excludes_provisional_names
+    assert privspec.provisional_objects(spec) == set()
+E   AssertionError: assert {'nexus.invit...ookup_result'} == set()
+E     
+E     Extra items in the left set:
+E     'nexus.invitation_lookup(bytea)'
+E     'nexus.invitation_lookup_result'
+E     Use -v to get more diff
+______________ test_final_lock_excludes_provisional_names[unmark] ______________
+tests/test_privileges.py:186: in test_final_lock_excludes_provisional_names
+    assert privspec.provisional_objects(spec) == set()
+E   AssertionError: assert {'nexus.invit...ookup_result'} == set()
+E     
+E     Extra items in the left set:
+E     'nexus.invitation_lookup(bytea)'
+E     'nexus.invitation_lookup_result'
+E     Use -v to get more diff
+____________ test_final_lock_excludes_provisional_names[type-grant] ____________
+tests/test_privileges.py:186: in test_final_lock_excludes_provisional_names
+    assert privspec.provisional_objects(spec) == set()
+E   AssertionError: assert {'nexus.invit...ookup_result'} == set()
+E     
+E     Extra items in the left set:
+E     'nexus.invitation_lookup(bytea)'
+E     'nexus.invitation_lookup_result'
+E     Use -v to get more diff
+____________ test_final_lock_excludes_provisional_names[type-owner] ____________
+tests/test_privileges.py:186: in test_final_lock_excludes_provisional_names
+    assert privspec.provisional_objects(spec) == set()
+E   AssertionError: assert {'nexus.invit...ookup_result'} == set()
+E     
+E     Extra items in the left set:
+E     'nexus.invitation_lookup(bytea)'
+E     'nexus.invitation_lookup_result'
+E     Use -v to get more diff
+___________ test_final_lock_excludes_provisional_names[type-unmark] ____________
+tests/test_privileges.py:186: in test_final_lock_excludes_provisional_names
+    assert privspec.provisional_objects(spec) == set()
+E   AssertionError: assert {'nexus.invit...ookup_result'} == set()
+E     
+E     Extra items in the left set:
+E     'nexus.invitation_lookup(bytea)'
+E     'nexus.invitation_lookup_result'
+E     Use -v to get more diff
+_______________ test_final_lock_holds_approved_lookup_signature ________________
+tests/test_privileges.py:203: in test_final_lock_holds_approved_lookup_signature
+    assert "object|function|nexus.invitation_lookup(bytea)|nexus_invitation_lookup|definer=True|since=M070" in lines
+E   AssertionError: assert 'object|function|nexus.invitation_lookup(bytea)|nexus_invitation_lookup|definer=True|since=M070' in ['stages|B0,M010,M020,M030,M040,M050,M060,M070,M080', 'acl|column|nexus.auth_tokens|consumed_at|nexus_app|SELECT|False...070', 'acl|column|nexus.auth_tokens|consumed_at|nexus_token_consume_owner|UPDATE|False|nexus_migrator|since=M070', ...]
+__________ test_final_lock_covers_objects_and_stages[lookup-renamed] ___________
+tests/test_privileges.py:295: in test_final_lock_covers_objects_and_stages
+    assert privspec.final_lock_digest(other) != privspec.final_lock_digest(spec)
+E   AssertionError: assert 'b39056965a052d64053b4c11f2c5d39dffccdbbbaaad0faf4e0599d99cfae7dd' != 'b39056965a052d64053b4c11f2c5d39dffccdbbbaaad0faf4e0599d99cfae7dd'
+E    +  where 'b39056965a052d64053b4c11f2c5d39dffccdbbbaaad0faf4e0599d99cfae7dd' = <function final_lock_digest at 0x7eaa6482d9b0>({'version': 2, 'source': 'ADR-005 rev 2.7, s2.8.8.4 (+ s2.8.8.1-3, s2.4)', 'stages': ['B0', 'M010', 'M020', 'M030', 'M...exus_outbox_relay', 'nexus_mailer', 'nexus_migrator', 'nexus_invitation_lookup', 'nexus_mail_prepare_owner', ...], ...})
+E    +    where <function final_lock_digest at 0x7eaa6482d9b0> = privspec.final_lock_digest
+E    +  and   'b39056965a052d64053b4c11f2c5d39dffccdbbbaaad0faf4e0599d99cfae7dd' = <function final_lock_digest at 0x7eaa6482d9b0>({'version': 2, 'source': 'ADR-005 rev 2.7, s2.8.8.4 (+ s2.8.8.1-3, s2.4)', 'stages': ['B0', 'M010', 'M020', 'M030', 'M...exus_outbox_relay', 'nexus_mailer', 'nexus_migrator', 'nexus_invitation_lookup', 'nexus_mail_prepare_owner', ...], ...})
+E    +    where <function final_lock_digest at 0x7eaa6482d9b0> = privspec.final_lock_digest
+________ test_final_lock_covers_objects_and_stages[lookup-type-renamed] ________
+tests/test_privileges.py:295: in test_final_lock_covers_objects_and_stages
+    assert privspec.final_lock_digest(other) != privspec.final_lock_digest(spec)
+E   AssertionError: assert 'b39056965a052d64053b4c11f2c5d39dffccdbbbaaad0faf4e0599d99cfae7dd' != 'b39056965a052d64053b4c11f2c5d39dffccdbbbaaad0faf4e0599d99cfae7dd'
+E    +  where 'b39056965a052d64053b4c11f2c5d39dffccdbbbaaad0faf4e0599d99cfae7dd' = <function final_lock_digest at 0x7eaa6482d9b0>({'version': 2, 'source': 'ADR-005 rev 2.7, s2.8.8.4 (+ s2.8.8.1-3, s2.4)', 'stages': ['B0', 'M010', 'M020', 'M030', 'M...exus_outbox_relay', 'nexus_mailer', 'nexus_migrator', 'nexus_invitation_lookup', 'nexus_mail_prepare_owner', ...], ...})
+E    +    where <function final_lock_digest at 0x7eaa6482d9b0> = privspec.final_lock_digest
+E    +  and   'b39056965a052d64053b4c11f2c5d39dffccdbbbaaad0faf4e0599d99cfae7dd' = <function final_lock_digest at 0x7eaa6482d9b0>({'version': 2, 'source': 'ADR-005 rev 2.7, s2.8.8.4 (+ s2.8.8.1-3, s2.4)', 'stages': ['B0', 'M010', 'M020', 'M030', 'M...exus_outbox_relay', 'nexus_mailer', 'nexus_migrator', 'nexus_invitation_lookup', 'nexus_mail_prepare_owner', ...], ...})
+E    +    where <function final_lock_digest at 0x7eaa6482d9b0> = privspec.final_lock_digest
+__________ test_final_lock_covers_objects_and_stages[lookup-arg-type] __________
+tests/test_privileges.py:295: in test_final_lock_covers_objects_and_stages
+    assert privspec.final_lock_digest(other) != privspec.final_lock_digest(spec)
+E   AssertionError: assert 'b39056965a052d64053b4c11f2c5d39dffccdbbbaaad0faf4e0599d99cfae7dd' != 'b39056965a052d64053b4c11f2c5d39dffccdbbbaaad0faf4e0599d99cfae7dd'
+E    +  where 'b39056965a052d64053b4c11f2c5d39dffccdbbbaaad0faf4e0599d99cfae7dd' = <function final_lock_digest at 0x7eaa6482d9b0>({'version': 2, 'source': 'ADR-005 rev 2.7, s2.8.8.4 (+ s2.8.8.1-3, s2.4)', 'stages': ['B0', 'M010', 'M020', 'M030', 'M...exus_outbox_relay', 'nexus_mailer', 'nexus_migrator', 'nexus_invitation_lookup', 'nexus_mail_prepare_owner', ...], ...})
+E    +    where <function final_lock_digest at 0x7eaa6482d9b0> = privspec.final_lock_digest
+E    +  and   'b39056965a052d64053b4c11f2c5d39dffccdbbbaaad0faf4e0599d99cfae7dd' = <function final_lock_digest at 0x7eaa6482d9b0>({'version': 2, 'source': 'ADR-005 rev 2.7, s2.8.8.4 (+ s2.8.8.1-3, s2.4)', 'stages': ['B0', 'M010', 'M020', 'M030', 'M...exus_outbox_relay', 'nexus_mailer', 'nexus_migrator', 'nexus_invitation_lookup', 'nexus_mail_prepare_owner', ...], ...})
+E    +    where <function final_lock_digest at 0x7eaa6482d9b0> = privspec.final_lock_digest
+_________ test_final_lock_covers_objects_and_stages[lookup-extra-arg] __________
+tests/test_privileges.py:295: in test_final_lock_covers_objects_and_stages
+    assert privspec.final_lock_digest(other) != privspec.final_lock_digest(spec)
+E   AssertionError: assert 'b39056965a052d64053b4c11f2c5d39dffccdbbbaaad0faf4e0599d99cfae7dd' != 'b39056965a052d64053b4c11f2c5d39dffccdbbbaaad0faf4e0599d99cfae7dd'
+E    +  where 'b39056965a052d64053b4c11f2c5d39dffccdbbbaaad0faf4e0599d99cfae7dd' = <function final_lock_digest at 0x7eaa6482d9b0>({'version': 2, 'source': 'ADR-005 rev 2.7, s2.8.8.4 (+ s2.8.8.1-3, s2.4)', 'stages': ['B0', 'M010', 'M020', 'M030', 'M...exus_outbox_relay', 'nexus_mailer', 'nexus_migrator', 'nexus_invitation_lookup', 'nexus_mail_prepare_owner', ...], ...})
+E    +    where <function final_lock_digest at 0x7eaa6482d9b0> = privspec.final_lock_digest
+E    +  and   'b39056965a052d64053b4c11f2c5d39dffccdbbbaaad0faf4e0599d99cfae7dd' = <function final_lock_digest at 0x7eaa6482d9b0>({'version': 2, 'source': 'ADR-005 rev 2.7, s2.8.8.4 (+ s2.8.8.1-3, s2.4)', 'stages': ['B0', 'M010', 'M020', 'M030', 'M...exus_outbox_relay', 'nexus_mailer', 'nexus_migrator', 'nexus_invitation_lookup', 'nexus_mail_prepare_owner', ...], ...})
+E    +    where <function final_lock_digest at 0x7eaa6482d9b0> = privspec.final_lock_digest
+___________ test_final_lock_covers_objects_and_stages[lookup-no-arg] ___________
+tests/test_privileges.py:295: in test_final_lock_covers_objects_and_stages
+    assert privspec.final_lock_digest(other) != privspec.final_lock_digest(spec)
+E   AssertionError: assert 'b39056965a052d64053b4c11f2c5d39dffccdbbbaaad0faf4e0599d99cfae7dd' != 'b39056965a052d64053b4c11f2c5d39dffccdbbbaaad0faf4e0599d99cfae7dd'
+E    +  where 'b39056965a052d64053b4c11f2c5d39dffccdbbbaaad0faf4e0599d99cfae7dd' = <function final_lock_digest at 0x7eaa6482d9b0>({'version': 2, 'source': 'ADR-005 rev 2.7, s2.8.8.4 (+ s2.8.8.1-3, s2.4)', 'stages': ['B0', 'M010', 'M020', 'M030', 'M...exus_outbox_relay', 'nexus_mailer', 'nexus_migrator', 'nexus_invitation_lookup', 'nexus_mail_prepare_owner', ...], ...})
+E    +    where <function final_lock_digest at 0x7eaa6482d9b0> = privspec.final_lock_digest
+E    +  and   'b39056965a052d64053b4c11f2c5d39dffccdbbbaaad0faf4e0599d99cfae7dd' = <function final_lock_digest at 0x7eaa6482d9b0>({'version': 2, 'source': 'ADR-005 rev 2.7, s2.8.8.4 (+ s2.8.8.1-3, s2.4)', 'stages': ['B0', 'M010', 'M020', 'M030', 'M...exus_outbox_relay', 'nexus_mailer', 'nexus_migrator', 'nexus_invitation_lookup', 'nexus_mail_prepare_owner', ...], ...})
+E    +    where <function final_lock_digest at 0x7eaa6482d9b0> = privspec.final_lock_digest
+_____ test_final_lock_covers_objects_and_stages[lookup-marked-provisional] _____
+tests/test_privileges.py:295: in test_final_lock_covers_objects_and_stages
+    assert privspec.final_lock_digest(other) != privspec.final_lock_digest(spec)
+E   AssertionError: assert 'b39056965a052d64053b4c11f2c5d39dffccdbbbaaad0faf4e0599d99cfae7dd' != 'b39056965a052d64053b4c11f2c5d39dffccdbbbaaad0faf4e0599d99cfae7dd'
+E    +  where 'b39056965a052d64053b4c11f2c5d39dffccdbbbaaad0faf4e0599d99cfae7dd' = <function final_lock_digest at 0x7eaa6482d9b0>({'version': 2, 'source': 'ADR-005 rev 2.7, s2.8.8.4 (+ s2.8.8.1-3, s2.4)', 'stages': ['B0', 'M010', 'M020', 'M030', 'M...exus_outbox_relay', 'nexus_mailer', 'nexus_migrator', 'nexus_invitation_lookup', 'nexus_mail_prepare_owner', ...], ...})
+E    +    where <function final_lock_digest at 0x7eaa6482d9b0> = privspec.final_lock_digest
+E    +  and   'b39056965a052d64053b4c11f2c5d39dffccdbbbaaad0faf4e0599d99cfae7dd' = <function final_lock_digest at 0x7eaa6482d9b0>({'version': 2, 'source': 'ADR-005 rev 2.7, s2.8.8.4 (+ s2.8.8.1-3, s2.4)', 'stages': ['B0', 'M010', 'M020', 'M030', 'M...exus_outbox_relay', 'nexus_mailer', 'nexus_migrator', 'nexus_invitation_lookup', 'nexus_mail_prepare_owner', ...], ...})
+E    +    where <function final_lock_digest at 0x7eaa6482d9b0> = privspec.final_lock_digest
+=========================== short test summary info ============================
+FAILED tests/test_privileges.py::test_final_lock_excludes_provisional_names[rename]
+FAILED tests/test_privileges.py::test_final_lock_excludes_provisional_names[change-args]
+FAILED tests/test_privileges.py::test_final_lock_excludes_provisional_names[add-grantee]
+FAILED tests/test_privileges.py::test_final_lock_excludes_provisional_names[not-definer]
+FAILED tests/test_privileges.py::test_final_lock_excludes_provisional_names[other-owner]
+FAILED tests/test_privileges.py::test_final_lock_excludes_provisional_names[unmark]
+FAILED tests/test_privileges.py::test_final_lock_excludes_provisional_names[type-grant]
+FAILED tests/test_privileges.py::test_final_lock_excludes_provisional_names[type-owner]
+FAILED tests/test_privileges.py::test_final_lock_excludes_provisional_names[type-unmark]
+FAILED tests/test_privileges.py::test_final_lock_holds_approved_lookup_signature
+FAILED tests/test_privileges.py::test_final_lock_covers_objects_and_stages[lookup-renamed]
+FAILED tests/test_privileges.py::test_final_lock_covers_objects_and_stages[lookup-type-renamed]
+FAILED tests/test_privileges.py::test_final_lock_covers_objects_and_stages[lookup-arg-type]
+FAILED tests/test_privileges.py::test_final_lock_covers_objects_and_stages[lookup-extra-arg]
+FAILED tests/test_privileges.py::test_final_lock_covers_objects_and_stages[lookup-no-arg]
+FAILED tests/test_privileges.py::test_final_lock_covers_objects_and_stages[lookup-marked-provisional]
+16 failed, 88 passed, 137 deselected in 12.71s

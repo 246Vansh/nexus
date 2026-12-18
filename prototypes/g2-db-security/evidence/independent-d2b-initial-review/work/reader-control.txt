@@ -1,0 +1,8 @@
+inventory, live nexus+nexus_meta at M080: (set(), set())
+ACL, live at M080: (frozenset(), frozenset())
+reader on system schemas, kinds: Counter({'function': 3414, 'collation': 880, 'operator': 799, 'view': 145, 'conversion': 128, 'operator_class': 126, 'index': 124, 'type': 111, 'operator_family': 105, 'table': 68, 'text_search_configuration': 30, 'text_search_dictionary': 30, 'text_search_template': 5, 'extension': 1, 'text_search_parser': 1})
+grants to pg_* roles returned: Counter({('function', 'pg_monitor'): 11, ('table', 'pg_read_all_stats'): 4, ('function', 'pg_read_all_stats'): 4})
+sample: AclEntry(kind='table', object='pg_catalog.pg_shmem_allocations', column=None, grantee='pg_read_all_stats', privilege='SELECT', grantable=False, grantor='postgres') InventoryItem(kind='view', name='pg_catalog.pg_stat_all_tables', parent=None)
+views in catalog 145 views returned 145
+comparison with a view in nexus: (set(), {InventoryItem(kind='view', name='nexus.zz', parent=None)})
+roles shape: list | removing one role changes the lock: True

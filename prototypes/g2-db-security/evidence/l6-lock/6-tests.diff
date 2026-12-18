@@ -1,0 +1,82 @@
+--- /c/Users/Admin/AppData/Local/Temp/claude/s/337470846869/scratchpad/l6before/test_privileges.py	2026-12-16 10:09:51.142707000 +0530
++++ tests/test_privileges.py	2026-12-16 10:09:51.705386800 +0530
+@@ -159,6 +159,11 @@
+     return doc["types"]["nexus.invitation_lookup_result"]
+ 
+ 
++def _mark_lookup(doc):
++    """The lookup as it was before O-1 was approved, to test the provisional mechanism itself."""
++    _lookup(doc)["name_provisional"] = _lookup_type(doc)["name_provisional"] = "O-1"
++
++
+ def _rename_lookup(doc):
+     doc["functions"]["nexus.zz_any_name"] = doc["functions"].pop("nexus.invitation_lookup")
+     doc["types"]["nexus.zz_any_result"] = doc["types"].pop("nexus.invitation_lookup_result")
+@@ -177,16 +182,27 @@
+ ], ids=["rename", "change-args", "add-grantee", "not-definer", "other-owner", "unmark",
+         "type-grant", "type-owner", "type-unmark"])
+ def test_final_lock_excludes_provisional_names(tmp_path, spec, mutate, changes):
+-    """O-1: the lock holds the s2.4 contract of the lookup function, never its invented name or args."""
+-    material = privspec.final_lock_material(spec)
++    """A marked object: the lock holds its name-free contract, never its name or args. Nothing is marked today."""
++    assert privspec.provisional_objects(spec) == set()
++    doc = yaml.safe_load(privspec.SPEC_PATH.read_text(encoding="utf-8"))
++    _mark_lookup(doc)
++    marked = privspec.load_privilege_spec(_write_spec(tmp_path, doc))
++    material = privspec.final_lock_material(marked)
+     assert "invitation_lookup(" not in material and "invitation_lookup_result" not in material
+     lines = material.splitlines()
+     assert "contract|function|nexus_invitation_lookup|True|EXECUTE=nexus_app|grantable=False|since=M070" in lines
+     assert "contract|type|nexus_invitation_lookup||none|grantable=False|since=M070" in lines
+-    doc = yaml.safe_load(privspec.SPEC_PATH.read_text(encoding="utf-8"))
+     mutate(doc)
+     other = privspec.load_privilege_spec(_write_spec(tmp_path, doc))
+-    assert (privspec.final_lock_digest(other) != privspec.final_lock_digest(spec)) is changes
++    assert (privspec.final_lock_digest(other) != privspec.final_lock_digest(marked)) is changes
++
++
++def test_final_lock_holds_approved_lookup_signature(spec):
++    """L-6, O-1 approved: name, argument type and result type are locked like those of any other object."""
++    lines = privspec.final_lock_material(spec).splitlines()
++    assert "object|function|nexus.invitation_lookup(bytea)|nexus_invitation_lookup|definer=True|since=M070" in lines
++    assert "object|type|nexus.invitation_lookup_result|nexus_invitation_lookup|since=M070" in lines
++    assert not [ln for ln in lines if ln.startswith("contract|")]
+ 
+ 
+ def _fn(name):
+@@ -200,6 +216,12 @@
+     return mutate
+ 
+ 
++def _rename(section, name):
++    def mutate(doc):
++        doc[section]["nexus.zz_other_name"] = doc[section].pop(name)
++    return mutate
++
++
+ GUARDS = tuple(f"nexus.guard_{t}" for t in (
+     "outbox_events", "auth_tokens", "invitations", "users", "tenants", "user_credentials", "sessions"))
+ 
+@@ -251,13 +273,20 @@
+     lambda d: d["tables"]["nexus.tasks"].update(since="M030"),
+     lambda d: _lookup(d).update(since="M080"),
+     lambda d: _lookup_type(d).update(since="M080"),
++    _rename("functions", "nexus.invitation_lookup"),
++    _rename("types", "nexus.invitation_lookup_result"),
++    lambda d: _lookup(d).update(args="text"),
++    lambda d: _lookup(d).update(args="bytea, text"),
++    lambda d: _lookup(d).update(args=""),
++    _mark_lookup,
+ ], ids=["definer-mail_prepare", "definer-auth_consume_token", "guard-becomes-definer", "guard-owner",
+         "function-args", "function-since", "all-guards-deleted", "one-guard-deleted", "ungranted-function-added",
+         "type-deleted", "type-owner", "type-since", "database-deleted", "database-owner", "schema-deleted",
+         "schema-owner", "schema-grant-since", "app-grants-before-guards", "app-grants-later",
+         "owner-grant-since", "default-acl-since", "database-since", "table-scope", "column-dropped",
+-        "column-order", "ungranted-table-deleted", "table-since", "provisional-function-since",
+-        "provisional-type-since"])
++        "column-order", "ungranted-table-deleted", "table-since", "lookup-since", "lookup-type-since",
++        "lookup-renamed", "lookup-type-renamed", "lookup-arg-type", "lookup-extra-arg", "lookup-no-arg",
++        "lookup-marked-provisional"])
+ def test_final_lock_covers_objects_and_stages(tmp_path, spec, mutate):
+     """SC-1: owners, SECURITY DEFINER, every stage and objects without grants are all in the lock."""
+     doc = yaml.safe_load(privspec.SPEC_PATH.read_text(encoding="utf-8"))

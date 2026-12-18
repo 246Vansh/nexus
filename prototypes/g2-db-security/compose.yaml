@@ -1,0 +1,38 @@
+# Disposable PostgreSQL for the G2 prototype. Independent of the current directory.
+# Start: docker compose -f <abs>/compose.yaml --env-file <abs>/.env up -d
+name: g2-db-security
+
+services:
+  postgres:
+    image: postgres:18.7-trixie@sha256:64c8b0d31e4ab6ea665e8426ea406a94bf52de3c05b3a4a8bf713704eefa9328
+    container_name: g2-postgres
+    restart: "no"
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?run scripts/gen_env.py first}
+      POSTGRES_INITDB_ARGS: "--auth-host=scram-sha-256 --auth-local=scram-sha-256"
+      POSTGRES_HOST_AUTH_METHOD: scram-sha-256
+    command:
+      - postgres
+      - -c
+      - password_encryption=scram-sha-256
+      # PG18: log_connections takes a list of stages (bool still accepted).
+      - -c
+      - log_connections=receipt,authentication,authorization
+      - -c
+      - log_disconnections=on
+      - -c
+      - "log_line_prefix=%m [%p] %q%u@%d/%a "
+    ports:
+      - "127.0.0.1:55432:5432"
+    # Data lives in memory only (PG18 image data root is /var/lib/postgresql); nothing survives `down`.
+    tmpfs:
+      - /var/lib/postgresql:rw,size=512m
+    security_opt:
+      - no-new-privileges:true
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d postgres -h 127.0.0.1"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+      start_period: 5s

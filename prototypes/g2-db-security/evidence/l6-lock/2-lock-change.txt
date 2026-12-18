@@ -1,0 +1,14 @@
+Final-spec lock, 2026-12-16: b39056965a052d64053b4c11f2c5d39dffccdbbbaaad0faf4e0599d99cfae7dd -> ff563717f4044faf58633c9b23cd6d53e9b28ab079e428107b03f3b30c8123ba
+Lock material, old (-) and new (+):
+215a216
++ acl|function|nexus.invitation_lookup(bytea)||nexus_app|EXECUTE|False|nexus_invitation_lookup|since=M070
+252a254
++ object|function|nexus.invitation_lookup(bytea)|nexus_invitation_lookup|definer=True|since=M070
+267a270
++ object|type|nexus.invitation_lookup_result|nexus_invitation_lookup|since=M070
+269,270d271
+- contract|function|nexus_invitation_lookup|True|EXECUTE=nexus_app|grantable=False|since=M070
+- contract|type|nexus_invitation_lookup||none|grantable=False|since=M070
+lines: 370 -> 371
+Expected ACL at all nine stages, old against new:
+identical, 943 entries

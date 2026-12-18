@@ -1,0 +1,21 @@
+============================= test session starts ==============================
+platform linux -- Python 3.14.10, pytest-9.2.0, pluggy-1.7.0
+r_port_plugin: g2db=/mnt/c/Users/Admin/AppData/Local/Temp/claude/s/018871932025/scratchpad/m020/tests/g2db.py port=55433; server start and ledger verified
+rootdir: /mnt/c/Users/Admin/AppData/Local/Temp/claude/s/018871932025/scratchpad/m020
+configfile: pyproject.toml
+plugins: asyncio-1.5.0
+asyncio: mode=Mode.STRICT, debug=False, asyncio_default_fixture_loop_scope=function, asyncio_default_test_loop_scope=function
+collected 96 items
+
+tests/test_privileges.py F.............................................. [ 48%]
+.................................................                        [100%]
+
+=================================== FAILURES ===================================
+__________________________ test_no_unexpected_objects __________________________
+tests/test_privileges.py:589: in test_no_unexpected_objects
+    assert not missing and not unexpected, (sorted(missing), sorted(unexpected))
+E   AssertionError: ([], [InventoryItem(kind='view', name='nexus.zz_a1_view', parent=None)])
+E   assert (not set() and not {InventoryItem(kind='view', name='nexus.zz_a1_view', parent=None)})
+=========================== short test summary info ============================
+FAILED tests/test_privileges.py::test_no_unexpected_objects - AssertionError:...
+========================= 1 failed, 95 passed in 9.51s =========================
