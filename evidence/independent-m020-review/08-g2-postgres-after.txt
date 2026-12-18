@@ -1,0 +1,4 @@
+server start 2026-12-15 15:30:12.176581+00 port 55432
+ledger ['010_schema', '020_tables', '030_guards', '040_rls', '050_runtime_grants', '060_mail_functions', '070_auth_functions', '080_verify']
+catalog sha256 b254ef35f8617fab38899740eb0bea20b224def8a9b686e0d7e585e028baf3dc
+rows [('users', 0), ('tenants', 0), ('sessions', 0), ('auth_tokens', 0), ('user_credentials', 0)]

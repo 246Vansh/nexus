@@ -1,0 +1,3 @@
+readable catalogs: rows written after xid 762 = 0
+unreadable for the migrator: ['pg_authid', 'pg_largeobject', 'pg_statistic', 'pg_statistic_ext_data', 'pg_subscription', 'pg_user_mapping']
+autovacuum/analyze runs: [('pg_constraint', 0, 1), ('pg_depend', 0, 1)]

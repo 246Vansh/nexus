@@ -1,0 +1,30 @@
+start 2026-12-15T17:34:54Z
+$ (prototypes/g2-celery-engine) ../g2-db-security/.venv/bin/python -m pytest -q -rA -p no:cacheprovider
+<frozen site>:101: RuntimeWarning: Unexpected value in sys.prefix, expected /mnt/c/Users/Admin/Downloads/nexus/prototypes/g2-db-security/.venv, got /mnt/c/Users/Admin/Downloads/nexus/prototypes/g2-celery-engine/../g2-db-security/.venv
+<frozen site>:101: RuntimeWarning: Unexpected value in sys.exec_prefix, expected /mnt/c/Users/Admin/Downloads/nexus/prototypes/g2-db-security/.venv, got /mnt/c/Users/Admin/Downloads/nexus/prototypes/g2-celery-engine/../g2-db-security/.venv
+.....                                                                    [100%]
+==================================== PASSES ====================================
+_____________________ test_no_engine_inherited_from_parent _____________________
+------------------------------ Captured log call -------------------------------
+WARNING  kombu.connection:connection.py:760 No hostname was supplied. Reverting to default 'localhost'
+________________ test_each_child_has_own_engine_and_connections ________________
+------------------------------ Captured log call -------------------------------
+WARNING  kombu.connection:connection.py:760 No hostname was supplied. Reverting to default 'localhost'
+________________________ test_shutdown_disposes_engine _________________________
+------------------------------ Captured log call -------------------------------
+WARNING  kombu.connection:connection.py:760 No hostname was supplied. Reverting to default 'localhost'
+_________________________ test_tenant_context_per_task _________________________
+------------------------------ Captured log call -------------------------------
+WARNING  kombu.connection:connection.py:760 No hostname was supplied. Reverting to default 'localhost'
+____________________________ test_runtime_role_only ____________________________
+------------------------------ Captured log call -------------------------------
+WARNING  kombu.connection:connection.py:760 No hostname was supplied. Reverting to default 'localhost'
+=========================== short test summary info ============================
+PASSED tests/test_worker_engine.py::test_no_engine_inherited_from_parent
+PASSED tests/test_worker_engine.py::test_each_child_has_own_engine_and_connections
+PASSED tests/test_worker_engine.py::test_shutdown_disposes_engine
+PASSED tests/test_worker_engine.py::test_tenant_context_per_task
+PASSED tests/test_worker_engine.py::test_runtime_role_only
+5 passed in 85.15s (0:01:25)
+exit 0
+end 2026-12-15T17:36:24Z

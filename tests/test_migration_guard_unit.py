@@ -423,7 +423,7 @@ def test_remove_stale_probes_without_residue_deletes_nothing():
     conn = _LedgerConn({"010_schema": (H1, "nexus_migrator"), "020_tables": (H2, "nexus_migrator")})
     assert MG.remove_stale_probes(conn, FILES, _lock) == []
     assert not [e for e in conn.log if e[0] == "execute" and e[1].startswith("DELETE")]
-    assert conn.log[-1] == ("commit",)
+    assert conn.log[-1] == ("rollback",) and ("commit",) not in conn.log
 
 
 def test_remove_stale_probes_fails_closed_on_unexpected_rowcount():
@@ -483,6 +483,9 @@ def test_migration_tests_use_the_safe_probe_cleanup():
     cleanup = _fn(tree, "_cleanup_exploit")
     assert _refs_name(cleanup, "remove_stale_probes") and _refs_name(cleanup, "_take_lock")
     assert "DELETE FROM nexus_meta.schema_migrations" not in src
+    # the only other deletion: the SEC-L4 scrub, by its fixed list of test IDs
+    assert src.count("DELETE FROM") == 1 and ast.unparse(_fn(tree, "_scrub_secl4")).count("DELETE FROM") == 1
+    assert "migration_id = ANY(%s)" in ast.unparse(_fn(tree, "_scrub_secl4"))
     for text in MG.PROBES.values():
         assert text.strip() not in src, "write probe files from MG.PROBES"
 

@@ -159,6 +159,11 @@ def _lookup_type(doc):
     return doc["types"]["nexus.invitation_lookup_result"]
 
 
+def _mark_lookup(doc):
+    """The lookup as it was before O-1 was approved, to test the provisional mechanism itself."""
+    _lookup(doc)["name_provisional"] = _lookup_type(doc)["name_provisional"] = "O-1"
+
+
 def _rename_lookup(doc):
     doc["functions"]["nexus.zz_any_name"] = doc["functions"].pop("nexus.invitation_lookup")
     doc["types"]["nexus.zz_any_result"] = doc["types"].pop("nexus.invitation_lookup_result")
@@ -174,19 +179,32 @@ def _rename_lookup(doc):
     (lambda d: _lookup_type(d).update(grants={"USAGE": ["nexus_app"]}), True),
     (lambda d: _lookup_type(d).update(owner="nexus_mail_prepare_owner"), True),
     (lambda d: _lookup_type(d).pop("name_provisional"), True),  # its contract line disappears
+    (lambda d: _lookup(d).update(since="M080"), True),
+    (lambda d: _lookup_type(d).update(since="M080"), True),
 ], ids=["rename", "change-args", "add-grantee", "not-definer", "other-owner", "unmark",
-        "type-grant", "type-owner", "type-unmark"])
+        "type-grant", "type-owner", "type-unmark", "since", "type-since"])
 def test_final_lock_excludes_provisional_names(tmp_path, spec, mutate, changes):
-    """O-1: the lock holds the s2.4 contract of the lookup function, never its invented name or args."""
-    material = privspec.final_lock_material(spec)
+    """A marked object: the lock holds its name-free contract, never its name or args."""
+    doc = yaml.safe_load(privspec.SPEC_PATH.read_text(encoding="utf-8"))
+    _mark_lookup(doc)
+    marked = privspec.load_privilege_spec(_write_spec(tmp_path, doc))
+    material = privspec.final_lock_material(marked)
     assert "invitation_lookup(" not in material and "invitation_lookup_result" not in material
     lines = material.splitlines()
     assert "contract|function|nexus_invitation_lookup|True|EXECUTE=nexus_app|grantable=False|since=M070" in lines
     assert "contract|type|nexus_invitation_lookup||none|grantable=False|since=M070" in lines
-    doc = yaml.safe_load(privspec.SPEC_PATH.read_text(encoding="utf-8"))
     mutate(doc)
     other = privspec.load_privilege_spec(_write_spec(tmp_path, doc))
-    assert (privspec.final_lock_digest(other) != privspec.final_lock_digest(spec)) is changes
+    assert (privspec.final_lock_digest(other) != privspec.final_lock_digest(marked)) is changes
+
+
+def test_final_lock_holds_approved_lookup_signature(spec):
+    """L-6, O-1 approved: name, argument type and the result type's name are locked like those of any other
+    object. As for the others, the RETURNS clause and the type's fields are not part of the lock."""
+    lines = privspec.final_lock_material(spec).splitlines()
+    assert "object|function|nexus.invitation_lookup(bytea)|nexus_invitation_lookup|definer=True|since=M070" in lines
+    assert "object|type|nexus.invitation_lookup_result|nexus_invitation_lookup|since=M070" in lines
+    assert not [ln for ln in lines if ln.startswith("contract|")]
 
 
 def _fn(name):
@@ -197,6 +215,12 @@ def _del(section, *names):
     def mutate(doc):
         for n in names:
             del doc[section][n]
+    return mutate
+
+
+def _rename(section, name):
+    def mutate(doc):
+        doc[section]["nexus.zz_other_name"] = doc[section].pop(name)
     return mutate
 
 
@@ -251,13 +275,20 @@ def _drop_ungranted_column(doc):
     lambda d: d["tables"]["nexus.tasks"].update(since="M030"),
     lambda d: _lookup(d).update(since="M080"),
     lambda d: _lookup_type(d).update(since="M080"),
+    _rename("functions", "nexus.invitation_lookup"),
+    _rename("types", "nexus.invitation_lookup_result"),
+    lambda d: _lookup(d).update(args="text"),
+    lambda d: _lookup(d).update(args="bytea, text"),
+    lambda d: _lookup(d).update(args=""),
+    _mark_lookup,
 ], ids=["definer-mail_prepare", "definer-auth_consume_token", "guard-becomes-definer", "guard-owner",
         "function-args", "function-since", "all-guards-deleted", "one-guard-deleted", "ungranted-function-added",
         "type-deleted", "type-owner", "type-since", "database-deleted", "database-owner", "schema-deleted",
         "schema-owner", "schema-grant-since", "app-grants-before-guards", "app-grants-later",
         "owner-grant-since", "default-acl-since", "database-since", "table-scope", "column-dropped",
-        "column-order", "ungranted-table-deleted", "table-since", "provisional-function-since",
-        "provisional-type-since"])
+        "column-order", "ungranted-table-deleted", "table-since", "lookup-since", "lookup-type-since",
+        "lookup-renamed", "lookup-type-renamed", "lookup-arg-type", "lookup-extra-arg", "lookup-no-arg",
+        "lookup-marked-provisional"])
 def test_final_lock_covers_objects_and_stages(tmp_path, spec, mutate):
     """SC-1: owners, SECURITY DEFINER, every stage and objects without grants are all in the lock."""
     doc = yaml.safe_load(privspec.SPEC_PATH.read_text(encoding="utf-8"))
@@ -1044,12 +1075,12 @@ def test_oracle_distinguishes_table_and_column_grants(oracle, harness):
     before = _snapshot(oracle.conn)
     cols = oracle.spec["tables"]["nexus.tenants"]["columns"]
     m = "nexus_migrator"
-    synthetic = frozenset(AclEntry("column", "nexus.tenants", c, "nexus_app", "SELECT", False, m) for c in cols)
+    synthetic = frozenset(AclEntry("column", "nexus.tenants", c, "nexus_mailer", "SELECT", False, m) for c in cols)
     with _rolled_back(harness):
-        harness.execute("GRANT SELECT ON nexus.tenants TO nexus_app")
-        act = _for(privspec.actual_acl(harness), kinds={"table", "column"}, objects="nexus.tenants", grantee="nexus_app")
+        harness.execute("GRANT SELECT ON nexus.tenants TO nexus_mailer")
+        act = _for(privspec.actual_acl(harness), kinds={"table", "column"}, objects="nexus.tenants", grantee="nexus_mailer")
         missing, unexpected = privspec.diff(synthetic, act)
-        assert unexpected == {AclEntry("table", "nexus.tenants", None, "nexus_app", "SELECT", False, m)}
+        assert unexpected == {AclEntry("table", "nexus.tenants", None, "nexus_mailer", "SELECT", False, m)}
         assert missing == synthetic
     assert _snapshot(oracle.conn) == before
 
@@ -1094,10 +1125,10 @@ def test_oracle_detects_membership_privilege(oracle, harness):
     with _rolled_back(harness):
         harness.execute("CREATE ROLE zz_probe_group")
         harness.execute("GRANT SELECT ON nexus.tasks TO zz_probe_group")
-        harness.execute("GRANT zz_probe_group TO nexus_app")
+        harness.execute("GRANT zz_probe_group TO nexus_mailer")
         mism, _ = privspec.effective_mismatches(
-            harness, oracle.spec, oracle.stage, grantees=["nexus_app"], objects=["nexus.tasks"])
-        assert Mismatch("nexus_app", "table", "nexus.tasks", None, "SELECT", True, False) in mism
+            harness, oracle.spec, oracle.stage, grantees=["nexus_mailer"], objects=["nexus.tasks"])
+        assert Mismatch("nexus_mailer", "table", "nexus.tasks", None, "SELECT", True, False) in mism
     (gone,) = oracle.conn.execute("SELECT to_regrole('zz_probe_group') IS NULL").fetchone()
     oracle.conn.rollback()
     assert gone is True

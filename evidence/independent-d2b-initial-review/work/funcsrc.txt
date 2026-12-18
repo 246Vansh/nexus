@@ -1,0 +1,32 @@
+functions in files 12 live 12 name sets equal True
+auth_consume_token 070_auth_functions.sql body identical: True | file opts: VOLATILE SECURITY DEFINER SET search_path = pg_catalog, pg_temp | live: ('v', False, True, ['search_path=pg_catalog, pg_temp'], 0, ['p_purpose', 'p_token_hash'], 'uuid', '5939', 0.0, False, 'u')
+guard_auth_tokens 030_guards.sql body identical: True | file opts: SET search_path = pg_catalog, pg_temp | live: ('v', False, False, ['search_path=pg_catalog, pg_temp'], 0, None, 'trigger', '763', 0.0, False, 'u')
+guard_invitations 030_guards.sql body identical: True | file opts: SET search_path = pg_catalog, pg_temp | live: ('v', False, False, ['search_path=pg_catalog, pg_temp'], 0, None, 'trigger', '763', 0.0, False, 'u')
+guard_outbox_events 030_guards.sql body identical: True | file opts: SET search_path = pg_catalog, pg_temp | live: ('v', False, False, ['search_path=pg_catalog, pg_temp'], 0, None, 'trigger', '763', 0.0, False, 'u')
+guard_sessions 030_guards.sql body identical: True | file opts: SET search_path = pg_catalog, pg_temp | live: ('v', False, False, ['search_path=pg_catalog, pg_temp'], 0, None, 'trigger', '763', 0.0, False, 'u')
+guard_tenants 030_guards.sql body identical: True | file opts: SET search_path = pg_catalog, pg_temp | live: ('v', False, False, ['search_path=pg_catalog, pg_temp'], 0, None, 'trigger', '763', 0.0, False, 'u')
+guard_user_credentials 030_guards.sql body identical: True | file opts: SET search_path = pg_catalog, pg_temp | live: ('v', False, False, ['search_path=pg_catalog, pg_temp'], 0, None, 'trigger', '763', 0.0, False, 'u')
+guard_users 030_guards.sql body identical: True | file opts: SET search_path = pg_catalog, pg_temp | live: ('v', False, False, ['search_path=pg_catalog, pg_temp'], 0, None, 'trigger', '763', 0.0, False, 'u')
+invitation_lookup 070_auth_functions.sql body identical: True | file opts: VOLATILE SECURITY DEFINER ROWS 1 SET search_path = pg_catalog, pg_temp | live: ('v', True, True, ['search_path=pg_catalog, pg_temp'], 0, ['p_token_hash'], 'SETOF nexus.invitation_lookup_result', '767', 1.0, False, 'u')
+mail_mark_sent 060_mail_functions.sql body identical: True | file opts: VOLATILE SECURITY DEFINER SET search_path = pg_catalog, pg_temp | live: ('v', False, True, ['search_path=pg_catalog, pg_temp'], 0, ['p_event_id', 'p_lease_generation', 'p_provider_message_id'], 'text', '766', 0.0, False, 'u')
+mail_prepare 060_mail_functions.sql body identical: True | file opts: VOLATILE SECURITY DEFINER SET search_path = pg_catalog, pg_temp | live: ('v', False, True, ['search_path=pg_catalog, pg_temp'], 0, ['p_event_id', 'p_dispatch_generation', 'p_worker_id'], 'nexus.mail_prepare_result', '766', 0.0, False, 'u')
+mail_record_token 060_mail_functions.sql body identical: True | file opts: VOLATILE SECURITY DEFINER SET search_path = pg_catalog, pg_temp | live: ('v', False, True, ['search_path=pg_catalog, pg_temp'], 0, ['p_event_id', 'p_lease_generation', 'p_token_hash', 'p_key_id'], 'text', '5401', 0.0, False, 'u')
+
+catalog rows changed after the last migration (xmin > 768 ):
+  pg_namespace 1 [('nexus', 7250)]
+  pg_proc 2 [('nexus.mail_record_token(uuid,bigint,bytea,text)', 5401), ('nexus.auth_consume_token(text,bytea)', 5939)]
+  pg_class 52 [(7233, 51), (6718, 1)]
+  pg_attribute 1 [('nexus_meta.schema_migrations.applied_by', 6718)]
+  pg_type 0 []
+  pg_trigger 3 [('zz_guard_outbox_events', 6598), ('zz_guard_auth_tokens', 6916), ('zz_guard_invitations', 7232)]
+  pg_policy 0 []
+  pg_constraint 0 []
+  pg_attrdef 1 [('nexus_meta.schema_migrations.4', 6718)]
+  pg_default_acl 0 []
+  pg_auth_members 0 []
+  pg_db_role_setting 1 [('nexus_mailer', 3591)]
+  pg_database 0 []
+  pg_shdepend 0 []
+  pg_index 0 []
+next xid ('7267',)
+data rows visible [('users', 0), ('tenants', 0), ('user_credentials', 0), ('sessions', 0), ('auth_tokens', 0), ('outbox_events', 0), ('tenant_memberships', 0), ('invitations', 0), ('tasks', 0)]

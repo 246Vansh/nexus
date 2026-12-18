@@ -1,0 +1,79 @@
+connection: ('nexus_migrator', 'nexus_migrator', 'on', 'on', 'pg_catalog', '18.7 (Debian 18.7-1.pgdg13+5)', False)
+
+== 1. ADR (by hand) against YAML
+[OK ] table-level grants: expected 14, actual 14, missing 0, unexpected 0
+[OK ] column-level grants: expected 197, actual 197, missing 0, unexpected 0
+[OK ] tables: expected 10, actual 10, missing 0, unexpected 0
+[OK ] functions (owner, definer, grantees): expected 12, actual 12, missing 0, unexpected 0
+[OK ] types: expected 2, actual 2, missing 0, unexpected 0
+[OK ] schema USAGE: expected 8, actual 8, missing 0, unexpected 0
+[OK ] database CONNECT: expected 4, actual 4, missing 0, unexpected 0
+
+== 2. Object inventory, both schemas (and public)
+[OK ] relations that can hold data: expected 10, actual 10, missing 0, unexpected 0
+[OK ] indexes: parents outside the YAML tables: expected 0, actual 0, missing 0, unexpected 0
+[OK ] functions and procedures: expected 12, actual 12, missing 0, unexpected 0
+[OK ] types other than row types and arrays: expected 2, actual 2, missing 0, unexpected 0
+[OK ] schemas: expected 6, actual 6, missing 0, unexpected 0
+[OK ] columns, name and order: expected 90, actual 90, missing 0, unexpected 0
+[OK ] sequences, identity, generated, nextval: expected 0, actual 0, missing 0, unexpected 0
+[OK ] extensions other than plpgsql: expected 0, actual 0, missing 0, unexpected 0
+[OK ] event triggers: expected 0, actual 0, missing 0, unexpected 0
+[OK ] FDWs: expected 0, actual 0, missing 0, unexpected 0
+[OK ] publications: expected 0, actual 0, missing 0, unexpected 0
+[OK ] large objects: expected 0, actual 0, missing 0, unexpected 0
+[OK ] rules: expected 0, actual 0, missing 0, unexpected 0
+[OK ] parameter ACLs: expected 0, actual 0, missing 0, unexpected 0
+[OK ] triggers or policies on the ledger: expected 0, actual 0, missing 0, unexpected 0
+
+== 3. Ownership and SECURITY DEFINER
+[OK ] databases: expected 4, actual 4, missing 0, unexpected 0
+[OK ] schemas: expected 2, actual 2, missing 0, unexpected 0
+[OK ] relations and indexes not owned by the migrator: expected 2, actual 2, missing 0, unexpected 0
+[OK ] functions (owner, definer): expected 12, actual 12, missing 0, unexpected 0
+[OK ] SECURITY DEFINER functions in the whole database: expected 5, actual 5, missing 0, unexpected 0
+[OK ] standalone types and their arrays (owner): expected 4, actual 4, missing 0, unexpected 0
+
+== 4. Raw ACLs: (object, grantee, privilege, grant option, grantor), NULL read through acldefault, owner self-entries listed apart
+[OK ] database ACLs (all 4): expected 4, actual 4, missing 0, unexpected 0
+        owner self-entries: 12; with grant option 0
+[OK ] schema ACLs (nexus, nexus_meta, public): expected 8, actual 8, missing 0, unexpected 0
+        owner self-entries: 6; with grant option 0
+[OK ] table ACLs: expected 14, actual 14, missing 0, unexpected 0
+        owner self-entries: 80; with grant option 0
+[OK ] column ACLs (attnum of any sign): expected 197, actual 197, missing 0, unexpected 0
+        owner self-entries: 0; with grant option 0
+[OK ] function ACLs: expected 5, actual 5, missing 0, unexpected 0
+        owner self-entries: 12; with grant option 0
+[OK ] standalone type ACLs: expected 0, actual 0, missing 0, unexpected 0
+        owner self-entries: 2; with grant option 0
+        row types and array types: 22, typacl NULL (built-in PUBLIC USAGE): 22
+[OK ] default ACLs, all rows: expected 12, actual 12, missing 0, unexpected 0
+[OK ] default ACL rows with an empty ACL: expected 0, actual 0, missing 0, unexpected 0
+[OK ] any ACL in pg_catalog or information_schema naming a nexus role or a non-initdb grantee: expected 0, actual 0, missing 0, unexpected 0
+[DIFF] PUBLIC grants beyond initdb in system schemas: expected 0, actual 1, missing 0, unexpected 1
+       unexpected ('pg_settings', 'UPDATE')
+
+== 5. Roles, memberships, settings
+[OK ] role attributes (super, inherit, createrole, createdb, login, replication, bypassrls): expected 9, actual 9, missing 0, unexpected 0
+[OK ] login or privileged built-in roles: expected 1, actual 1, missing 0, unexpected 0
+[OK ] memberships (role, member, admin, inherit, set, grantor): expected 8, actual 8, missing 0, unexpected 0
+[OK ] settings, every pg_db_role_setting row: expected 5, actual 5, missing 0, unexpected 0
+
+== 6. Effective privileges, every role in pg_roles plus PUBLIC, both directions
+[OK ] tables (2160 checks): expected 224, actual 224, missing 0, unexpected 0
+[OK ] columns (9720 checks): expected 1270, actual 1270, missing 0, unexpected 0
+[OK ] schemas (162 checks): expected 26, actual 26, missing 0, unexpected 0
+[OK ] databases (324 checks): expected 16, actual 16, missing 0, unexpected 0
+[OK ] functions (324 checks): expected 29, actual 29, missing 0, unexpected 0
+[OK ] standalone types (54 checks): expected 4, actual 4, missing 0, unexpected 0
+[OK ] role reach: MEMBER, USAGE, SET, ADMIN (1540 checks): expected 10, actual 10, missing 0, unexpected 0
+[OK ] SET on superuser-only parameters: expected 0, actual 0, missing 0, unexpected 0
+
+== 7. Ledger against files
+[OK ] rows (id, sha256, applied_by): expected 8, actual 8, missing 0, unexpected 0
+       applied_at order equals id order: True
+       ledger columns: [('migration_id', 'text', True, None), ('checksum', 'bytea', True, None), ('applied_at', 'timestamp with time zone', True, 'clock_timestamp()'), ('applied_by', 'text', True, 'CURRENT_USER')]
+       ledger constraints: [("CHECK ((migration_id ~ '^[0-9]{3}_[a-z0-9_]+$'::text))",), ('CHECK ((octet_length(checksum) = 32))',), ('NOT NULL applied_at',), ('NOT NULL applied_by',), ('NOT NULL checksum',), ('NOT NULL migration_id',), ('PRIMARY KEY (migration_id)',)]
+
+TOTAL DIFFERENCES: 1

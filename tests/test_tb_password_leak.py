@@ -24,6 +24,8 @@ import tomllib
 import uuid
 from pathlib import Path
 
+import pytest
+
 TESTS_DIR = Path(__file__).resolve().parent
 ROOT = TESTS_DIR.parent
 
@@ -88,6 +90,32 @@ def test_effective_traceback_options(request):
     assert opt.tbstyle == "short", f"effective --tb is {opt.tbstyle!r}, not 'short'"
     assert opt.showlocals is False, "showlocals (-l) is on: tracebacks would print locals"
     assert opt.fulltrace is False, "--full-trace is on: it forces long tracebacks"
+
+
+@pytest.mark.parametrize("args, env, refused", [
+    (["--tb=long"], {}, True),
+    (["--tb=auto"], {}, True),
+    (["-l"], {}, True),
+    (["--full-trace"], {}, True),
+    (["-o", "addopts="], {}, True),
+    ([], {"PYTEST_ADDOPTS": "--tb=long"}, True),
+    ([], {}, False),
+    (["--tb=line"], {}, False),
+], ids=["long", "auto", "showlocals", "full-trace", "addopts-removed", "env-long", "default", "line"])
+def test_unsafe_traceback_options_stop_the_run(args, env, refused):
+    """R-1, N-1: tests/conftest.py refuses these options before any test runs.
+
+    Known limits: --noconftest or --confcutdir can skip conftest.py itself, and --pdb shows values on request.
+    """
+    clean = {k: v for k, v in os.environ.items() if not k.startswith("PYTEST_")}
+    proc = subprocess.run(
+        [sys.executable, "-m", "pytest", "-p", "no:cacheprovider", "--collect-only", "-q", *args,
+         "tests/test_tb_password_leak.py::test_project_sets_short_tracebacks"],
+        cwd=ROOT, env={**clean, **env}, capture_output=True, text=True, timeout=120,
+    )
+    out = proc.stdout + proc.stderr
+    assert (proc.returncode == pytest.ExitCode.USAGE_ERROR and "would print passwords" in out) is refused, out
+    assert refused or proc.returncode == 0, out
 
 
 def test_failed_connection_report_hides_password(tmp_path):

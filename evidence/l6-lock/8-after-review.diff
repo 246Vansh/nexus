@@ -1,0 +1,39 @@
+--- /c/Users/Admin/AppData/Local/Temp/claude/s/337470846869/scratchpad/tp-r1.py	2026-12-16 10:20:00.191687800 +0530
++++ tests/test_privileges.py	2026-12-16 10:20:00.436128500 +0530
+@@ -179,11 +179,12 @@
+     (lambda d: _lookup_type(d).update(grants={"USAGE": ["nexus_app"]}), True),
+     (lambda d: _lookup_type(d).update(owner="nexus_mail_prepare_owner"), True),
+     (lambda d: _lookup_type(d).pop("name_provisional"), True),  # its contract line disappears
++    (lambda d: _lookup(d).update(since="M080"), True),
++    (lambda d: _lookup_type(d).update(since="M080"), True),
+ ], ids=["rename", "change-args", "add-grantee", "not-definer", "other-owner", "unmark",
+-        "type-grant", "type-owner", "type-unmark"])
++        "type-grant", "type-owner", "type-unmark", "since", "type-since"])
+ def test_final_lock_excludes_provisional_names(tmp_path, spec, mutate, changes):
+-    """A marked object: the lock holds its name-free contract, never its name or args. Nothing is marked today."""
+-    assert privspec.provisional_objects(spec) == set()
++    """A marked object: the lock holds its name-free contract, never its name or args."""
+     doc = yaml.safe_load(privspec.SPEC_PATH.read_text(encoding="utf-8"))
+     _mark_lookup(doc)
+     marked = privspec.load_privilege_spec(_write_spec(tmp_path, doc))
+@@ -198,7 +199,8 @@
+ 
+ 
+ def test_final_lock_holds_approved_lookup_signature(spec):
+-    """L-6, O-1 approved: name, argument type and result type are locked like those of any other object."""
++    """L-6, O-1 approved: name, argument type and the result type's name are locked like those of any other
++    object. As for the others, the RETURNS clause and the type's fields are not part of the lock."""
+     lines = privspec.final_lock_material(spec).splitlines()
+     assert "object|function|nexus.invitation_lookup(bytea)|nexus_invitation_lookup|definer=True|since=M070" in lines
+     assert "object|type|nexus.invitation_lookup_result|nexus_invitation_lookup|since=M070" in lines
+--- /c/Users/Admin/AppData/Local/Temp/claude/s/337470846869/scratchpad/sp-r1.yaml	2026-12-16 10:20:00.223473900 +0530
++++ spec/privileges.yaml	2026-12-16 10:20:00.436128500 +0530
+@@ -17,7 +17,7 @@
+ # Nothing is marked today.
+ #
+ # Scope (SC-2): "complete" means the prototype's nine application tables and the ledger. Not here:
+-# audit_events, task_activity and every business table except tasks (parent plan s2).
++# audit_events, task_activity and every business table except tasks (parent plan s1).
+ 
+ version: 2
+ source: "ADR-005 rev 2.7, s2.8.8.4 (+ s2.8.8.1-3, s2.4)"

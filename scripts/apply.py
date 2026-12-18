@@ -133,6 +133,7 @@ def discover(dir: Path) -> list[Path]:
 
 _PLACEHOLDER = " _q_ "  # stands in for a string, quoted identifier or dollar-quoted body
 _DOLLAR_TAG = re.compile(r"\$(?:[A-Za-z_\u0080-\U0010FFFF][A-Za-z0-9_\u0080-\U0010FFFF]*)?\$")
+_IDENT = re.compile(r"[A-Za-z_\u0080-\U0010FFFF][A-Za-z0-9_$\u0080-\U0010FFFF]*")
 _BEGIN_ATOMIC = re.compile(r"\bBEGIN\s+ATOMIC\b", re.I)
 _FIRST_WORDS = re.compile(r"\s*([A-Za-z_]+)(?:\s+([A-Za-z_]+))?")
 _TX_CONTROL = {"BEGIN", "START", "COMMIT", "END", "ROLLBACK", "ABORT", "SAVEPOINT", "RELEASE"}
@@ -144,10 +145,6 @@ def _line(text: str, i: int) -> int:
 
 def _fail_at(text: str, i: int, reason: str) -> MigrationError:
     return MigrationError(f"line {_line(text, i)}: {reason}")
-
-
-def _is_ident_char(ch: str) -> bool:
-    return ch.isalnum() or ch in "_$" or ord(ch) >= 0x80
 
 
 def _end_quoted(text: str, j: int, quote: str, start: int, what: str) -> int:
@@ -179,12 +176,19 @@ def _end_escape_string(text: str, j: int, start: int) -> int:
     raise _fail_at(text, start, "unterminated escape string")
 
 
-def _split(text: str) -> list[tuple[str, list[int]]]:
-    """One left-to-right pass. Returns top-level statements with the source offset of each character."""
+def _split(text: str) -> list[tuple[str, list[int], str]]:
+    """One left-to-right pass. Returns each top-level statement as (text with comments and quoted constructs
+    replaced, source offset of each of its characters, its exact source text).
+
+    Identifiers are read whole, as the server does, so E, U&, B, X, N and $ start a quoted construct only
+    at the start of a token, also directly after another quoted construct ($a$...$a$E'...').
+    """
     nul = text.find("\x00")
     if nul >= 0:
         raise _fail_at(text, nul, "NUL character")
-    stmts: list[tuple[str, list[int]]] = []
+    stmts: list[tuple[str, list[int], str]] = []
+    first = 0  # where the current statement starts in text
+    escape_end = -1  # end of the last E'...' while only whitespace and comments have followed it
     buf: list[str] = []
     pos: list[int] = []
 
@@ -195,14 +199,13 @@ def _split(text: str) -> list[tuple[str, list[int]]]:
     def flush() -> None:
         s = "".join(buf)
         if s.strip():
-            stmts.append((s, list(pos)))
+            stmts.append((s, list(pos), text[first:i]))
         buf.clear()
         pos.clear()
 
     i, n = 0, len(text)
     while i < n:
         c = text[i]
-        prev_ident = i > 0 and _is_ident_char(text[i - 1])
         if c == "\\" and not text[text.rfind("\n", 0, i) + 1:i].strip():
             raise _fail_at(text, i, "backslash command at the start of a line (psql meta-command)")
         if text.startswith("--", i):
@@ -224,20 +227,28 @@ def _split(text: str) -> list[tuple[str, list[int]]]:
             emit(" ", i)
             i = j
             continue
+        if c in " \t\n\r\f\v":  # the server's list; str.isspace() also has U+00A0 and others
+            emit(c, i)
+            i += 1
+            continue
+        if c == "'" and escape_end >= 0 and "\n" in text[escape_end:i]:
+            # The server continues the escape string here, with its backslash rules.
+            raise _fail_at(text, i, "continued escape string is not allowed (write it as one string)")
+        escape_end = -1
         end = None
-        if not prev_ident and c in "Ee" and text.startswith("'", i + 1):
-            end = _end_escape_string(text, i + 2, i)
-        elif not prev_ident and c in "Uu" and text.startswith("&'", i + 1):
+        if c in "Ee" and text.startswith("'", i + 1):
+            end = escape_end = _end_escape_string(text, i + 2, i)
+        elif c in "Uu" and text.startswith("&'", i + 1):
             end = _end_quoted(text, i + 3, "'", i, "string")
-        elif not prev_ident and c in "Uu" and text.startswith('&"', i + 1):
+        elif c in "Uu" and text.startswith('&"', i + 1):
             end = _end_quoted(text, i + 3, '"', i, "quoted identifier")
-        elif not prev_ident and c in "BbXxNn" and text.startswith("'", i + 1):
+        elif c in "BbXxNn" and text.startswith("'", i + 1):
             end = _end_quoted(text, i + 2, "'", i, "string")
         elif c == "'":
             end = _end_quoted(text, i + 1, "'", i, "string")
         elif c == '"':
             end = _end_quoted(text, i + 1, '"', i, "quoted identifier")
-        elif c == "$" and not prev_ident:
+        elif c == "$":
             m = _DOLLAR_TAG.match(text, i)
             if m:  # $tag$ ... $tag$ (case-sensitive); $1 and a lone $ do not match
                 k = text.find(m.group(0), m.end())
@@ -248,13 +259,20 @@ def _split(text: str) -> list[tuple[str, list[int]]]:
             emit(_PLACEHOLDER, i)
             i = end
             continue
+        word = _IDENT.match(text, i)
+        if word:
+            for k in range(i, word.end()):
+                emit(text[k], k)
+            i = word.end()
+            continue
         if c == ";":
             flush()
+            first = i + 1
         else:
             emit(c, i)
         i += 1
     flush()
-    for s, p in stmts:
+    for s, p, _ in stmts:
         m = _BEGIN_ATOMIC.search(s)
         if m:
             raise _fail_at(text, p[m.start()], "SQL-standard routine body is not allowed (use a dollar-quoted body)")
@@ -267,13 +285,18 @@ def scan_statements(sql_text: str) -> list[str]:
     Fails closed (MigrationError with a line number, never SQL text) on unterminated
     constructs, BEGIN ATOMIC bodies, NUL characters and psql meta-commands.
     """
-    return [s.strip() for s, _ in _split(sql_text)]
+    return [s.strip() for s, _, _ in _split(sql_text)]
+
+
+def statement_sources(sql_text: str) -> list[str]:
+    """The exact source text of each top-level statement, without its semicolon."""
+    return [src for _, _, src in _split(sql_text)]
 
 
 def check_no_transaction_control(sql_text: str) -> None:
     """Reject top-level transaction control (BEGIN, START, COMMIT, END, ROLLBACK, ABORT,
     SAVEPOINT, RELEASE, PREPARE TRANSACTION). Bodies of DO/CALL are opaque by design."""
-    for s, p in _split(sql_text):
+    for s, p, _ in _split(sql_text):
         m = _FIRST_WORDS.match(s)
         if not m:
             continue
@@ -293,7 +316,8 @@ def check_no_transaction_control(sql_text: str) -> None:
 #   REVOKE CREATE ON SCHEMA nexus FROM <owner role>;
 #
 # This check enforces the bracket statically, before any database access. DO/CALL bodies are
-# opaque to it; the privilege oracle checks the committed state after every stage.
+# opaque to it; the SEC-L4 gate (_assert_no_schema_create) checks schema CREATE in every file's
+# transaction before commit, and the privilege oracle checks the committed state after every stage.
 
 _WS = re.compile(r"\s+")
 _GRANT_TMP = re.compile(r"GRANT CREATE ON SCHEMA nexus TO ([a-z_][a-z0-9_]*)", re.I)
@@ -301,7 +325,7 @@ _REVOKE_TMP = re.compile(r"REVOKE CREATE ON SCHEMA nexus FROM ([a-z_][a-z0-9_]*)
 _GRANT_PRIVS = re.compile(r"\bGRANT (.*?) ON ", re.I)
 _COLUMN_LIST = re.compile(r"\([^()]*\)")
 _GRANTABLE_PRIVS = {"SELECT", "INSERT", "UPDATE", "DELETE", "REFERENCES", "TRIGGER", "TRUNCATE", "USAGE", "EXECUTE"}
-_OWNER_TO = re.compile(r"\bOWNER TO (\S+)$", re.I)
+_OWNER_TO = re.compile(r"\bOWNER TO ([^\s,]+)", re.I)  # anywhere: ALTER TABLE takes several actions (L-3)
 _TRANSFER = re.compile(r"ALTER (?:FUNCTION|TYPE) nexus\.\S.* OWNER TO ([a-z_][a-z0-9_]*)", re.I)
 
 
@@ -312,12 +336,17 @@ def check_owner_transfers(sql_text: str) -> None:
     one bracket is open at a time; only `ALTER FUNCTION|TYPE nexus.… OWNER TO <that role>` runs
     inside it; it is closed by `REVOKE CREATE ON SCHEMA nexus FROM <that role>` in the same file;
     no statement transfers ownership to an owner role outside a bracket; REASSIGN OWNED is never
-    allowed. Errors carry a line number and a fixed reason, never SQL text.
+    allowed; no non-ASCII character appears outside quotes and comments, because Python folds some of
+    them to ASCII letters and the server does not (L-7). Errors carry a line number and a fixed reason,
+    never SQL text.
     """
     owners = set(g2db.OWNER_ROLES)
     open_role: str | None = None
     open_at = 0
-    for s, p in _split(sql_text):
+    for s, p, _ in _split(sql_text):
+        odd = next((k for k, ch in enumerate(s) if not ch.isascii()), None)
+        if odd is not None:
+            raise _fail_at(sql_text, p[odd], "non-ASCII character outside quotes and comments is not allowed")
         lead = len(s) - len(s.lstrip())
         at = p[lead] if lead < len(p) else p[-1]
         stmt = _WS.sub(" ", s).strip()
@@ -355,8 +384,7 @@ def check_owner_transfers(sql_text: str) -> None:
                 raise _fail_at(sql_text, at,
                                "only ALTER FUNCTION/TYPE ... OWNER TO the bracketed role may run while CREATE is granted")
             continue
-        o = _OWNER_TO.search(stmt)
-        if o and o.group(1).lower() != "nexus_migrator":
+        if any(o.group(1).lower() != "nexus_migrator" for o in _OWNER_TO.finditer(stmt)):
             raise _fail_at(sql_text, at, "ownership transfer to a role other than the migrator outside a temporary CREATE bracket")
     if open_role is not None:
         raise _fail_at(sql_text, open_at, "temporary CREATE grant is not revoked in the same migration")
@@ -393,6 +421,85 @@ _SESSION_CHECK_SQL = (
     f"AND pg_catalog.current_setting('search_path') OPERATOR(pg_catalog.=) '{_PINNED_SEARCH_PATH}'")
 
 
+# SEC-L4 gate (Task 2 plan s13): the last query of each file's transaction, run after the ledger insert
+# and _seal_transaction, so it also sees grants made inside DO blocks or dynamic SQL (EXECUTE), which
+# the static check cannot read, and grants made by deferred or ledger triggers. True means a violation:
+#   1. nexus or nexus_meta is missing (for example renamed) or not owned by nexus_migrator;
+#   2. an ACL entry gives CREATE on either schema to anyone but its owner, PUBLIC (grantee 0) included;
+#   3. a non-superuser role other than the owner has effective CREATE on either schema, or can reach
+#      the owner's privileges or grant its membership (pg_has_role, PostgreSQL 16+ semantics):
+#      USAGE (inherits them), SET (can SET ROLE to it) or MEMBER WITH ADMIN OPTION (can grant it;
+#      with CREATEROLE also alter it). A membership with none of these confers nothing and passes.
+#      Checking every role, not only direct members, catches every chain: the role holding the
+#      chain's last edge into the owner is itself flagged;
+#   4. a default ACL for schemas gives CREATE to a role other than the one that set it;
+#   5. a non-superuser role has USAGE or SET on a superuser role (SET ROLE makes it a superuser;
+#      USAGE gives it the superuser's ordinary privileges and ownerships). ADMIN alone is not
+#      checked: granting membership in a superuser role requires being a superuser.
+# Every name is schema-qualified and every operator is OPERATOR(pg_catalog.…), so a search_path or a
+# SET ROLE left by the file cannot change what the query means. Catalog reads and has_schema_privilege
+# for other roles work for any current role.
+_SCHEMA_CREATE_CHECK_SQL = """WITH s AS (
+  SELECT n.oid, n.nspowner, n.nspacl FROM pg_catalog.pg_namespace n
+  WHERE n.nspname OPERATOR(pg_catalog.=) 'nexus' OR n.nspname OPERATOR(pg_catalog.=) 'nexus_meta'
+)
+SELECT
+  (SELECT pg_catalog.count(*) FROM s
+   WHERE s.nspowner OPERATOR(pg_catalog.=) pg_catalog.to_regrole('nexus_migrator')::pg_catalog.oid)
+    OPERATOR(pg_catalog.<>) 2
+  OR EXISTS (
+    SELECT 1 FROM s, pg_catalog.aclexplode(s.nspacl) a
+    WHERE a.privilege_type OPERATOR(pg_catalog.=) 'CREATE'
+      AND a.grantee OPERATOR(pg_catalog.<>) s.nspowner)
+  OR EXISTS (
+    SELECT 1 FROM s, pg_catalog.pg_roles r
+    WHERE NOT r.rolsuper
+      AND r.oid OPERATOR(pg_catalog.<>) s.nspowner
+      AND (pg_catalog.has_schema_privilege(r.oid, s.oid, 'CREATE')
+           OR pg_catalog.pg_has_role(r.oid, s.nspowner, 'USAGE')
+           OR pg_catalog.pg_has_role(r.oid, s.nspowner, 'SET')
+           OR pg_catalog.pg_has_role(r.oid, s.nspowner, 'MEMBER WITH ADMIN OPTION')))
+  OR EXISTS (
+    SELECT 1 FROM pg_catalog.pg_default_acl d, pg_catalog.aclexplode(d.defaclacl) a
+    WHERE d.defaclobjtype OPERATOR(pg_catalog.=) 'n'
+      AND a.privilege_type OPERATOR(pg_catalog.=) 'CREATE'
+      AND a.grantee OPERATOR(pg_catalog.<>) d.defaclrole)
+  OR EXISTS (
+    SELECT 1 FROM pg_catalog.pg_roles r, pg_catalog.pg_roles su
+    WHERE NOT r.rolsuper AND su.rolsuper
+      AND (pg_catalog.pg_has_role(r.oid, su.oid, 'USAGE')
+           OR pg_catalog.pg_has_role(r.oid, su.oid, 'SET')))"""
+
+
+_SEALED_SQL = "SELECT pg_catalog.current_setting('transaction_read_only') OPERATOR(pg_catalog.=) 'on'"
+
+
+def _seal_transaction(conn, mid: str) -> None:
+    """SEC-L4 F1: make the gate's answer final. Runs after the ledger insert and before the gate.
+
+    COMMIT still runs code that a file can plant: deferred triggers and holdable cursors. First the drain
+    runs the deferred work now, so the gate sees its effects (and deferred foreign keys, whose checks take
+    row locks, still work). Then READ ONLY makes any GRANT that still runs during COMMIT fail with 25006,
+    for example from a trigger that deferred itself again; PostgreSQL refuses to switch the transaction
+    back (25001). Must run at top level: read-only set in a savepoint lapses on release.
+    """
+    conn.execute("SET CONSTRAINTS ALL IMMEDIATE")
+    conn.execute("SET TRANSACTION READ ONLY")
+    (sealed,) = conn.execute(_SEALED_SQL).fetchone()
+    if sealed is not True:
+        raise MigrationError(f"{mid}: transaction not read-only before the final check")
+
+
+def _assert_no_schema_create(conn, mid: str) -> None:
+    """SEC-L4: fail the file (its transaction rolls back) if a schema CREATE would outlast it.
+
+    Fails closed: anything but an explicit False is a violation. Fixed reason, no values.
+    """
+    (violation,) = conn.execute(_SCHEMA_CREATE_CHECK_SQL).fetchone()
+    if violation is not False:
+        raise MigrationError(f"{mid}: schema CREATE held after migration")
+
+
 def _db_reason(e: psycopg.Error) -> str:
     """Fixed reason plus SQLSTATE only: message_primary can echo SQL fragments or values (ruling R-L2)."""
     if e.sqlstate == "55P03":
@@ -406,15 +513,20 @@ def _take_lock(conn) -> None:
     conn.execute("SELECT pg_catalog.pg_advisory_xact_lock(%s, %s)", MIGRATE_LOCK_KEY)
 
 
+def _pin_lexing(conn) -> None:
+    """How the server reads statement text: the same rules as the static scanner."""
+    conn.execute("SET LOCAL standard_conforming_strings = on")
+    conn.execute("SET LOCAL client_encoding = 'UTF8'")
+
+
 def _pin_session(conn) -> None:
     """Pin, then verify, the session state the static scanner assumes (finding M1).
 
-    The server lexes a whole simple-query string with the session's standard_conforming_strings
-    before running any of it, and one connection serves every file, so a plain SET committed by an
-    earlier migration (or PGOPTIONS, or a role setting) would otherwise carry over. SET LOCAL lasts
+    One connection serves every file, so a plain SET committed by an earlier migration (or PGOPTIONS,
+    or a role setting) would otherwise carry over. SET LOCAL lasts
     only for this transaction. Fails closed with a fixed reason and no values.
     """
-    conn.execute("SET LOCAL standard_conforming_strings = on")
+    _pin_lexing(conn)
     conn.execute(f"SET LOCAL search_path = {_PINNED_SEARCH_PATH}")
     (ok,) = conn.execute(_SESSION_CHECK_SQL).fetchone()
     if ok is not True:
@@ -454,7 +566,7 @@ def _migrate(conn, mdir: Path) -> None:
         _take_lock(conn)
         _pin_session(conn)
         plan = plan_pending(files, _read_ledger(conn), checksums=checksums)
-        conn.commit()
+        conn.rollback()  # it only reads; never commit what a planted ledger policy did (SEC-L4 F1)
         if not plan:
             print("nothing to apply")
             return
@@ -472,7 +584,13 @@ def _migrate(conn, mdir: Path) -> None:
                 raise MigrationError("ledger changed concurrently")
             (xid,) = conn.execute("SELECT pg_catalog.pg_current_xact_id()::pg_catalog.text").fetchone()
             try:
-                conn.execute(texts[mid])
+                # One statement per message. binary=True selects the extended protocol, where the server
+                # refuses text holding several commands (42601). So if the scanner and the server ever
+                # disagree on where a string ends, a hidden COMMIT fails instead of running. Lexing is
+                # pinned before each one, because an earlier statement may have changed it.
+                for stmt in statement_sources(texts[mid]):
+                    _pin_lexing(conn)
+                    conn.execute(stmt, binary=True)
             except psycopg.Error as e:
                 raise MigrationError(f"{mid}: migration failed, {_db_reason(e)}") from None
             (xid_after,) = conn.execute("SELECT pg_catalog.pg_current_xact_id()::pg_catalog.text").fetchone()
@@ -481,6 +599,8 @@ def _migrate(conn, mdir: Path) -> None:
             conn.execute(
                 "INSERT INTO nexus_meta.schema_migrations (migration_id, checksum) VALUES (%s, %s)",
                 (mid, checksums[mid]))
+            _seal_transaction(conn, mid)
+            _assert_no_schema_create(conn, mid)
             conn.commit()
             print(f"applied {mid}")
     except psycopg.Error as e:
@@ -494,6 +614,9 @@ def migrate(dir: Path = g2db.ROOT / "migrations") -> None:
     and stops; later files are not attempted. Messages never contain SQL text or values.
     """
     conn = g2db.migrator_conn()
+    # SEC-L4 F2: no named prepared statements, which a file could replace (DEALLOCATE, PREPARE) to fake
+    # the answer of a later check. Set before the first query.
+    conn.prepare_threshold = None
     try:
         _migrate(conn, Path(dir))
     except BaseException:

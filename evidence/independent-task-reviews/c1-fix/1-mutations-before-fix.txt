@@ -1,0 +1,9 @@
+=== variant: none  2026-12-16T04:17:49Z
+.....                                                                    [100%]
+5 passed in 90.80s (0:01:30)
+=== variant: no_dispose  2026-12-16T04:19:20Z
+.....                                                                    [100%]
+5 passed in 92.20s (0:01:32)
+=== variant: session_level  2026-12-16T04:20:52Z
+.....                                                                    [100%]
+5 passed in 82.12s (0:01:22)

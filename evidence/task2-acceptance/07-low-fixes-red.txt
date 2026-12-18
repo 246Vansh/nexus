@@ -1,0 +1,350 @@
+........................................................................ [ 33%]
+........................................................................ [ 66%]
+......................FFFFFF..................................FFFFFF...  [100%]
+=================================== FAILURES ===================================
+________ test_owner_transfer_bracket_rejected[owner-to-then-add-column] ________
+tests/test_apply_unit.py:648: in test_owner_transfer_bracket_rejected
+    with pytest.raises(MigrationError) as e:
+         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E   Failed: DID NOT RAISE MigrationError
+_______ test_owner_transfer_bracket_rejected[owner-to-then-set-not-null] _______
+tests/test_apply_unit.py:648: in test_owner_transfer_bracket_rejected
+    with pytest.raises(MigrationError) as e:
+         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E   Failed: DID NOT RAISE MigrationError
+______________ test_owner_transfer_bracket_rejected[two-owner-to] ______________
+tests/test_apply_unit.py:648: in test_owner_transfer_bracket_rejected
+    with pytest.raises(MigrationError) as e:
+         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E   Failed: DID NOT RAISE MigrationError
+____________ test_owner_transfer_bracket_rejected[long-s-privilege] ____________
+tests/test_apply_unit.py:648: in test_owner_transfer_bracket_rejected
+    with pytest.raises(MigrationError) as e:
+         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E   Failed: DID NOT RAISE MigrationError
+____________ test_owner_transfer_bracket_rejected[long-s-set-role] _____________
+tests/test_apply_unit.py:648: in test_owner_transfer_bracket_rejected
+    with pytest.raises(MigrationError) as e:
+         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E   Failed: DID NOT RAISE MigrationError
+______________ test_owner_transfer_bracket_rejected[kelvin-role] _______________
+tests/test_apply_unit.py:651: in test_owner_transfer_bracket_rejected
+    assert msg.startswith(f"line {line}: ") and reason in msg, msg
+E   AssertionError: line 1: temporary CREATE grant is not revoked in the same migration
+E   assert (True and 'non-ASCII character' in 'line 1: temporary CREATE grant is not revoked in the same migration')
+E    +  where True = <built-in method startswith of str object at 0x784f8de92720>('line 1: ')
+E    +    where <built-in method startswith of str object at 0x784f8de92720> = 'line 1: temporary CREATE grant is not revoked in the same migration'.startswith
+_______________ test_unsafe_traceback_options_stop_the_run[long] _______________
+tests/test_tb_password_leak.py:114: in test_unsafe_traceback_options_stop_the_run
+    assert (proc.returncode == pytest.ExitCode.USAGE_ERROR and "would print passwords" in out) is refused, out
+E   AssertionError: tests/test_tb_password_leak.py::test_project_sets_short_tracebacks
+E     
+E     1 test collected in 0.18s
+E     
+E   assert ((0 == <ExitCode.USAGE_ERROR: 4>)) is True
+E    +  where 0 = CompletedProcess(args=['/mnt/c/Users/Admin/Downloads/nexus/prototypes/g2-db-security/.venv/bin/python', '-m', 'pytest'... stdout='tests/test_tb_password_leak.py::test_project_sets_short_tracebacks\n\n1 test collected in 0.18s\n', stderr='').returncode
+E    +  and   <ExitCode.USAGE_ERROR: 4> = <enum 'ExitCode'>.USAGE_ERROR
+E    +    where <enum 'ExitCode'> = pytest.ExitCode
+_______________ test_unsafe_traceback_options_stop_the_run[auto] _______________
+tests/test_tb_password_leak.py:114: in test_unsafe_traceback_options_stop_the_run
+    assert (proc.returncode == pytest.ExitCode.USAGE_ERROR and "would print passwords" in out) is refused, out
+E   AssertionError: tests/test_tb_password_leak.py::test_project_sets_short_tracebacks
+E     
+E     1 test collected in 0.18s
+E     
+E   assert ((0 == <ExitCode.USAGE_ERROR: 4>)) is True
+E    +  where 0 = CompletedProcess(args=['/mnt/c/Users/Admin/Downloads/nexus/prototypes/g2-db-security/.venv/bin/python', '-m', 'pytest'... stdout='tests/test_tb_password_leak.py::test_project_sets_short_tracebacks\n\n1 test collected in 0.18s\n', stderr='').returncode
+E    +  and   <ExitCode.USAGE_ERROR: 4> = <enum 'ExitCode'>.USAGE_ERROR
+E    +    where <enum 'ExitCode'> = pytest.ExitCode
+____________ test_unsafe_traceback_options_stop_the_run[showlocals] ____________
+tests/test_tb_password_leak.py:114: in test_unsafe_traceback_options_stop_the_run
+    assert (proc.returncode == pytest.ExitCode.USAGE_ERROR and "would print passwords" in out) is refused, out
+E   AssertionError: tests/test_tb_password_leak.py::test_project_sets_short_tracebacks
+E     
+E     1 test collected in 0.19s
+E     
+E   assert ((0 == <ExitCode.USAGE_ERROR: 4>)) is True
+E    +  where 0 = CompletedProcess(args=['/mnt/c/Users/Admin/Downloads/nexus/prototypes/g2-db-security/.venv/bin/python', '-m', 'pytest'... stdout='tests/test_tb_password_leak.py::test_project_sets_short_tracebacks\n\n1 test collected in 0.19s\n', stderr='').returncode
+E    +  and   <ExitCode.USAGE_ERROR: 4> = <enum 'ExitCode'>.USAGE_ERROR
+E    +    where <enum 'ExitCode'> = pytest.ExitCode
+____________ test_unsafe_traceback_options_stop_the_run[full-trace] ____________
+tests/test_tb_password_leak.py:114: in test_unsafe_traceback_options_stop_the_run
+    assert (proc.returncode == pytest.ExitCode.USAGE_ERROR and "would print passwords" in out) is refused, out
+E   AssertionError: tests/test_tb_password_leak.py::test_project_sets_short_tracebacks
+E     
+E     1 test collected in 0.22s
+E     
+E   assert ((0 == <ExitCode.USAGE_ERROR: 4>)) is True
+E    +  where 0 = CompletedProcess(args=['/mnt/c/Users/Admin/Downloads/nexus/prototypes/g2-db-security/.venv/bin/python', '-m', 'pytest'... stdout='tests/test_tb_password_leak.py::test_project_sets_short_tracebacks\n\n1 test collected in 0.22s\n', stderr='').returncode
+E    +  and   <ExitCode.USAGE_ERROR: 4> = <enum 'ExitCode'>.USAGE_ERROR
+E    +    where <enum 'ExitCode'> = pytest.ExitCode
+_________ test_unsafe_traceback_options_stop_the_run[addopts-removed] __________
+tests/test_tb_password_leak.py:114: in test_unsafe_traceback_options_stop_the_run
+    assert (proc.returncode == pytest.ExitCode.USAGE_ERROR and "would print passwords" in out) is refused, out
+E   AssertionError: tests/test_tb_password_leak.py::test_project_sets_short_tracebacks
+E     
+E     1 test collected in 0.21s
+E     
+E   assert ((0 == <ExitCode.USAGE_ERROR: 4>)) is True
+E    +  where 0 = CompletedProcess(args=['/mnt/c/Users/Admin/Downloads/nexus/prototypes/g2-db-security/.venv/bin/python', '-m', 'pytest'... stdout='tests/test_tb_password_leak.py::test_project_sets_short_tracebacks\n\n1 test collected in 0.21s\n', stderr='').returncode
+E    +  and   <ExitCode.USAGE_ERROR: 4> = <enum 'ExitCode'>.USAGE_ERROR
+E    +    where <enum 'ExitCode'> = pytest.ExitCode
+_____________ test_unsafe_traceback_options_stop_the_run[env-long] _____________
+tests/test_tb_password_leak.py:114: in test_unsafe_traceback_options_stop_the_run
+    assert (proc.returncode == pytest.ExitCode.USAGE_ERROR and "would print passwords" in out) is refused, out
+E   AssertionError: tests/test_tb_password_leak.py::test_project_sets_short_tracebacks
+E     
+E     1 test collected in 0.18s
+E     
+E   assert ((0 == <ExitCode.USAGE_ERROR: 4>)) is True
+E    +  where 0 = CompletedProcess(args=['/mnt/c/Users/Admin/Downloads/nexus/prototypes/g2-db-security/.venv/bin/python', '-m', 'pytest'... stdout='tests/test_tb_password_leak.py::test_project_sets_short_tracebacks\n\n1 test collected in 0.18s\n', stderr='').returncode
+E    +  and   <ExitCode.USAGE_ERROR: 4> = <enum 'ExitCode'>.USAGE_ERROR
+E    +    where <enum 'ExitCode'> = pytest.ExitCode
+==================================== PASSES ====================================
+______________________ test_migrate_sets_own_lock_timeout ______________________
+----------------------------- Captured stdout call -----------------------------
+applied 010_a
+applied 020_b
+__________ test_session_state_pinned_and_checked_in_every_transaction __________
+----------------------------- Captured stdout call -----------------------------
+applied 010_a
+applied 020_b
+___________________ test_catalog_calls_are_schema_qualified ____________________
+----------------------------- Captured stdout call -----------------------------
+applied 010_a
+applied 020_b
+___________ test_owner_transfer_bracket_runs_as_one_file_transaction ___________
+----------------------------- Captured stdout call -----------------------------
+applied 060_x
+__________ test_fake_fixture_refuses_real_connections_until_installed __________
+----------------------------- Captured stdout call -----------------------------
+applied 010_a
+applied 020_b
+_______________________ test_create_check_order_per_file _______________________
+----------------------------- Captured stdout call -----------------------------
+applied 010_a
+applied 020_b
+_____________________ test_create_check_runs_after_bracket _____________________
+----------------------------- Captured stdout call -----------------------------
+applied 060_x
+___________ test_named_prepared_statements_disabled_before_any_query ___________
+----------------------------- Captured stdout call -----------------------------
+applied 010_a
+applied 020_b
+=========================== short test summary info ============================
+PASSED tests/test_apply_unit.py::test_create_database_with_other_statement_refused[CREATE/**/DATABASE x; SELECT 1]
+PASSED tests/test_apply_unit.py::test_create_database_with_other_statement_refused[create  -- c\n database x; select 1;]
+PASSED tests/test_apply_unit.py::test_create_database_with_other_statement_refused[CREATE DATABASE x; CREATE ROLE y;]
+PASSED tests/test_apply_unit.py::test_lone_create_database_accepted[CREATE DATABASE x]
+PASSED tests/test_apply_unit.py::test_lone_create_database_accepted[-- a; b\nCREATE DATABASE x;\n]
+PASSED tests/test_apply_unit.py::test_lone_create_database_accepted[/* ; */ CREATE DATABASE x;]
+PASSED tests/test_apply_unit.py::test_other_multistatement_segments_allowed
+PASSED tests/test_apply_unit.py::test_valid_passwords_accepted
+PASSED tests/test_apply_unit.py::test_empty_or_short_password_refused_naming_only_key[]
+PASSED tests/test_apply_unit.py::test_empty_or_short_password_refused_naming_only_key[abc123XYZ]
+PASSED tests/test_apply_unit.py::test_empty_or_short_password_refused_naming_only_key[xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx]
+PASSED tests/test_apply_unit.py::test_missing_password_key_refused
+PASSED tests/test_apply_unit.py::test_checksum_normalises_line_endings
+PASSED tests/test_apply_unit.py::test_discover_orders_and_rejects_duplicates
+PASSED tests/test_apply_unit.py::test_plan_pending_after_applied
+PASSED tests/test_apply_unit.py::test_plan_rejects_changed_missing_out_of_order
+PASSED tests/test_apply_unit.py::test_transaction_control_in_migration_rejected[BEGIN;]
+PASSED tests/test_apply_unit.py::test_transaction_control_in_migration_rejected[SELECT 1;\nBEGIN;]
+PASSED tests/test_apply_unit.py::test_transaction_control_in_migration_rejected[/* x */ BEGIN;]
+PASSED tests/test_apply_unit.py::test_transaction_control_in_migration_rejected[-- x\nBEGIN;]
+PASSED tests/test_apply_unit.py::test_transaction_control_in_migration_rejected[BEGIN]
+PASSED tests/test_apply_unit.py::test_transaction_control_in_migration_rejected[SELECT 1;\nBEGIN]
+PASSED tests/test_apply_unit.py::test_transaction_control_in_migration_rejected[begin work;]
+PASSED tests/test_apply_unit.py::test_transaction_control_in_migration_rejected[SELECT 1;\nbegin work;]
+PASSED tests/test_apply_unit.py::test_transaction_control_in_migration_rejected[/* x */ begin work;]
+PASSED tests/test_apply_unit.py::test_transaction_control_in_migration_rejected[-- x\nbegin work;]
+PASSED tests/test_apply_unit.py::test_transaction_control_in_migration_rejected[begin work]
+PASSED tests/test_apply_unit.py::test_transaction_control_in_migration_rejected[SELECT 1;\nbegin work]
+PASSED tests/test_apply_unit.py::test_transaction_control_in_migration_rejected[START TRANSACTION;]
+PASSED tests/test_apply_unit.py::test_transaction_control_in_migration_rejected[SELECT 1;\nSTART TRANSACTION;]
+PASSED tests/test_apply_unit.py::test_transaction_control_in_migration_rejected[/* x */ START TRANSACTION;]
+PASSED tests/test_apply_unit.py::test_transaction_control_in_migration_rejected[-- x\nSTART TRANSACTION;]
+PASSED tests/test_apply_unit.py::test_transaction_control_in_migration_rejected[START TRANSACTION]
+PASSED tests/test_apply_unit.py::test_transaction_control_in_migration_rejected[SELECT 1;\nSTART TRANSACTION]
+PASSED tests/test_apply_unit.py::test_transaction_control_in_migration_rejected[COMMIT;]
+PASSED tests/test_apply_unit.py::test_transaction_control_in_migration_rejected[SELECT 1;\nCOMMIT;]
+PASSED tests/test_apply_unit.py::test_transaction_control_in_migration_rejected[/* x */ COMMIT;]
+PASSED tests/test_apply_unit.py::test_transaction_control_in_migration_rejected[-- x\nCOMMIT;]
+PASSED tests/test_apply_unit.py::test_transaction_control_in_migration_rejected[COMMIT]
+PASSED tests/test_apply_unit.py::test_transaction_control_in_migration_rejected[SELECT 1;\nCOMMIT]
+PASSED tests/test_apply_unit.py::test_transaction_control_in_migration_rejected[commit prepared 'x';]
+PASSED tests/test_apply_unit.py::test_transaction_control_in_migration_rejected[SELECT 1;\ncommit prepared 'x';]
+PASSED tests/test_apply_unit.py::test_transaction_control_in_migration_rejected[/* x */ commit prepared 'x';]
+PASSED tests/test_apply_unit.py::test_transaction_control_in_migration_rejected[-- x\ncommit prepared 'x';]
+PASSED tests/test_apply_unit.py::test_transaction_control_in_migration_rejected[commit prepared 'x']
+PASSED tests/test_apply_unit.py::test_transaction_control_in_migration_rejected[SELECT 1;\ncommit prepared 'x']
+PASSED tests/test_apply_unit.py::test_transaction_control_in_migration_rejected[END;]
+PASSED tests/test_apply_unit.py::test_transaction_control_in_migration_rejected[SELECT 1;\nEND;]
+PASSED tests/test_apply_unit.py::test_transaction_control_in_migration_rejected[/* x */ END;]
+PASSED tests/test_apply_unit.py::test_transaction_control_in_migration_rejected[-- x\nEND;]
+PASSED tests/test_apply_unit.py::test_transaction_control_in_migration_rejected[END]
+PASSED tests/test_apply_unit.py::test_transaction_control_in_migration_rejected[SELECT 1;\nEND]
+PASSED tests/test_apply_unit.py::test_transaction_control_in_migration_rejected[ROLLBACK;]
+PASSED tests/test_apply_unit.py::test_transaction_control_in_migration_rejected[SELECT 1;\nROLLBACK;]
+PASSED tests/test_apply_unit.py::test_transaction_control_in_migration_rejected[/* x */ ROLLBACK;]
+PASSED tests/test_apply_unit.py::test_transaction_control_in_migration_rejected[-- x\nROLLBACK;]
+PASSED tests/test_apply_unit.py::test_transaction_control_in_migration_rejected[ROLLBACK]
+PASSED tests/test_apply_unit.py::test_transaction_control_in_migration_rejected[SELECT 1;\nROLLBACK]
+PASSED tests/test_apply_unit.py::test_transaction_control_in_migration_rejected[rollback to savepoint s;]
+PASSED tests/test_apply_unit.py::test_transaction_control_in_migration_rejected[SELECT 1;\nrollback to savepoint s;]
+PASSED tests/test_apply_unit.py::test_transaction_control_in_migration_rejected[/* x */ rollback to savepoint s;]
+PASSED tests/test_apply_unit.py::test_transaction_control_in_migration_rejected[-- x\nrollback to savepoint s;]
+PASSED tests/test_apply_unit.py::test_transaction_control_in_migration_rejected[rollback to savepoint s]
+PASSED tests/test_apply_unit.py::test_transaction_control_in_migration_rejected[SELECT 1;\nrollback to savepoint s]
+PASSED tests/test_apply_unit.py::test_transaction_control_in_migration_rejected[ABORT;]
+PASSED tests/test_apply_unit.py::test_transaction_control_in_migration_rejected[SELECT 1;\nABORT;]
+PASSED tests/test_apply_unit.py::test_transaction_control_in_migration_rejected[/* x */ ABORT;]
+PASSED tests/test_apply_unit.py::test_transaction_control_in_migration_rejected[-- x\nABORT;]
+PASSED tests/test_apply_unit.py::test_transaction_control_in_migration_rejected[ABORT]
+PASSED tests/test_apply_unit.py::test_transaction_control_in_migration_rejected[SELECT 1;\nABORT]
+PASSED tests/test_apply_unit.py::test_transaction_control_in_migration_rejected[SAVEPOINT s;]
+PASSED tests/test_apply_unit.py::test_transaction_control_in_migration_rejected[SELECT 1;\nSAVEPOINT s;]
+PASSED tests/test_apply_unit.py::test_transaction_control_in_migration_rejected[/* x */ SAVEPOINT s;]
+PASSED tests/test_apply_unit.py::test_transaction_control_in_migration_rejected[-- x\nSAVEPOINT s;]
+PASSED tests/test_apply_unit.py::test_transaction_control_in_migration_rejected[SAVEPOINT s]
+PASSED tests/test_apply_unit.py::test_transaction_control_in_migration_rejected[SELECT 1;\nSAVEPOINT s]
+PASSED tests/test_apply_unit.py::test_transaction_control_in_migration_rejected[RELEASE s;]
+PASSED tests/test_apply_unit.py::test_transaction_control_in_migration_rejected[SELECT 1;\nRELEASE s;]
+PASSED tests/test_apply_unit.py::test_transaction_control_in_migration_rejected[/* x */ RELEASE s;]
+PASSED tests/test_apply_unit.py::test_transaction_control_in_migration_rejected[-- x\nRELEASE s;]
+PASSED tests/test_apply_unit.py::test_transaction_control_in_migration_rejected[RELEASE s]
+PASSED tests/test_apply_unit.py::test_transaction_control_in_migration_rejected[SELECT 1;\nRELEASE s]
+PASSED tests/test_apply_unit.py::test_transaction_control_in_migration_rejected[PREPARE TRANSACTION 'x';]
+PASSED tests/test_apply_unit.py::test_transaction_control_in_migration_rejected[SELECT 1;\nPREPARE TRANSACTION 'x';]
+PASSED tests/test_apply_unit.py::test_transaction_control_in_migration_rejected[/* x */ PREPARE TRANSACTION 'x';]
+PASSED tests/test_apply_unit.py::test_transaction_control_in_migration_rejected[-- x\nPREPARE TRANSACTION 'x';]
+PASSED tests/test_apply_unit.py::test_transaction_control_in_migration_rejected[PREPARE TRANSACTION 'x']
+PASSED tests/test_apply_unit.py::test_transaction_control_in_migration_rejected[SELECT 1;\nPREPARE TRANSACTION 'x']
+PASSED tests/test_apply_unit.py::test_scanner_accepts_quoted_and_commented_keywords[SELECT 'COMMIT';]
+PASSED tests/test_apply_unit.py::test_scanner_accepts_quoted_and_commented_keywords[SELECT 'it''s; COMMIT';]
+PASSED tests/test_apply_unit.py::test_scanner_accepts_quoted_and_commented_keywords[SELECT E'\\'; COMMIT; ';]
+PASSED tests/test_apply_unit.py::test_scanner_accepts_quoted_and_commented_keywords[SELECT 1 AS "COMMIT";]
+PASSED tests/test_apply_unit.py::test_scanner_accepts_quoted_and_commented_keywords[CREATE TABLE t ("COMMIT" int);]
+PASSED tests/test_apply_unit.py::test_scanner_accepts_quoted_and_commented_keywords[SELECT $$ BEGIN COMMIT; END; $$;]
+PASSED tests/test_apply_unit.py::test_scanner_accepts_quoted_and_commented_keywords[SELECT $fn$ a; $$ COMMIT; $$ b; COMMIT; $fn$;]
+PASSED tests/test_apply_unit.py::test_scanner_accepts_quoted_and_commented_keywords[SELECT 1; -- COMMIT;\nSELECT 2;]
+PASSED tests/test_apply_unit.py::test_scanner_accepts_quoted_and_commented_keywords[SELECT 1 /* COMMIT; */;]
+PASSED tests/test_apply_unit.py::test_scanner_accepts_quoted_and_commented_keywords[SELECT 1 /* /* COMMIT; */ ; ROLLBACK; */;]
+PASSED tests/test_apply_unit.py::test_scanner_accepts_quoted_and_commented_keywords[PREPARE q AS SELECT 1;]
+PASSED tests/test_apply_unit.py::test_scanner_accepts_quoted_and_commented_keywords[DO $$ BEGIN PERFORM 1; END $$;]
+PASSED tests/test_apply_unit.py::test_scanner_accepts_quoted_and_commented_keywords[SELECT U&'COMMIT; \\0041', B'01', X'1F', N'COMMIT;';]
+PASSED tests/test_apply_unit.py::test_scanner_accepts_quoted_and_commented_keywords[SELECT U&"COMMIT;" FROM t;]
+PASSED tests/test_apply_unit.py::test_scanner_splits_correctly
+PASSED tests/test_apply_unit.py::test_scanner_fails_closed[quote]
+PASSED tests/test_apply_unit.py::test_scanner_fails_closed[escape-quote]
+PASSED tests/test_apply_unit.py::test_scanner_fails_closed[ident]
+PASSED tests/test_apply_unit.py::test_scanner_fails_closed[dollar]
+PASSED tests/test_apply_unit.py::test_scanner_fails_closed[tagged-dollar]
+PASSED tests/test_apply_unit.py::test_scanner_fails_closed[comment]
+PASSED tests/test_apply_unit.py::test_scanner_fails_closed[nested-comment]
+PASSED tests/test_apply_unit.py::test_scanner_fails_closed[begin-atomic]
+PASSED tests/test_apply_unit.py::test_scanner_fails_closed[nul]
+PASSED tests/test_apply_unit.py::test_scanner_fails_closed[psql-meta]
+PASSED tests/test_apply_unit.py::test_static_check_runs_before_any_db_access
+PASSED tests/test_apply_unit.py::test_advisory_lock_is_first_in_every_transaction
+PASSED tests/test_apply_unit.py::test_migrate_sets_own_lock_timeout
+PASSED tests/test_apply_unit.py::test_missing_ledger_rejected_after_lock
+PASSED tests/test_apply_unit.py::test_concurrent_ledger_change_detected[same]
+PASSED tests/test_apply_unit.py::test_concurrent_ledger_change_detected[higher]
+PASSED tests/test_apply_unit.py::test_failure_rolls_back_file_and_ledger
+PASSED tests/test_apply_unit.py::test_xact_id_change_detected
+PASSED tests/test_apply_unit.py::test_migrate_refuses_wrong_identity[postgres-False]
+PASSED tests/test_apply_unit.py::test_migrate_refuses_wrong_identity[nexus_migrator-True]
+PASSED tests/test_apply_unit.py::test_session_state_pinned_and_checked_in_every_transaction
+PASSED tests/test_apply_unit.py::test_wrong_session_state_rejected_before_execution[pre-flight]
+PASSED tests/test_apply_unit.py::test_wrong_session_state_rejected_before_execution[per-file]
+PASSED tests/test_apply_unit.py::test_catalog_calls_are_schema_qualified
+PASSED tests/test_apply_unit.py::test_error_output_is_sqlstate_and_fixed_reason_only
+PASSED tests/test_apply_unit.py::test_owner_transfer_bracket_accepted[canonical]
+PASSED tests/test_apply_unit.py::test_owner_transfer_bracket_accepted[two-brackets]
+PASSED tests/test_apply_unit.py::test_owner_transfer_bracket_accepted[case-and-whitespace]
+PASSED tests/test_apply_unit.py::test_owner_transfer_bracket_accepted[owner-to-migrator]
+PASSED tests/test_apply_unit.py::test_owner_transfer_bracket_accepted[column-created_at]
+PASSED tests/test_apply_unit.py::test_owner_transfer_bracket_accepted[quoted-and-commented]
+PASSED tests/test_apply_unit.py::test_owner_transfer_bracket_accepted[quoted-column-list]
+PASSED tests/test_apply_unit.py::test_owner_transfer_bracket_accepted[owner-to-migrator-then-add-column]
+PASSED tests/test_apply_unit.py::test_owner_transfer_bracket_accepted[non-ascii-quoted]
+PASSED tests/test_apply_unit.py::test_owner_transfer_bracket_rejected[no-revoke]
+PASSED tests/test_apply_unit.py::test_owner_transfer_bracket_rejected[alter-without-grant]
+PASSED tests/test_apply_unit.py::test_owner_transfer_bracket_rejected[alter-after-revoke]
+PASSED tests/test_apply_unit.py::test_owner_transfer_bracket_rejected[revoke-without-grant]
+PASSED tests/test_apply_unit.py::test_owner_transfer_bracket_rejected[revoke-other-role]
+PASSED tests/test_apply_unit.py::test_owner_transfer_bracket_rejected[nested-grant]
+PASSED tests/test_apply_unit.py::test_owner_transfer_bracket_rejected[other-statement-inside]
+PASSED tests/test_apply_unit.py::test_owner_transfer_bracket_rejected[table-owner-inside]
+PASSED tests/test_apply_unit.py::test_owner_transfer_bracket_rejected[other-owner-inside]
+PASSED tests/test_apply_unit.py::test_owner_transfer_bracket_rejected[other-schema-inside]
+PASSED tests/test_apply_unit.py::test_owner_transfer_bracket_rejected[set-role-inside]
+PASSED tests/test_apply_unit.py::test_owner_transfer_bracket_rejected[grant-to-runtime-role]
+PASSED tests/test_apply_unit.py::test_owner_transfer_bracket_rejected[grant-to-migrator]
+PASSED tests/test_apply_unit.py::test_owner_transfer_bracket_rejected[grant-on-nexus-meta]
+PASSED tests/test_apply_unit.py::test_owner_transfer_bracket_rejected[quoted-schema]
+PASSED tests/test_apply_unit.py::test_owner_transfer_bracket_rejected[grant-list-with-create]
+PASSED tests/test_apply_unit.py::test_owner_transfer_bracket_rejected[grant-all-schema]
+PASSED tests/test_apply_unit.py::test_owner_transfer_bracket_rejected[grant-all-table]
+PASSED tests/test_apply_unit.py::test_owner_transfer_bracket_rejected[grant-create-database]
+PASSED tests/test_apply_unit.py::test_owner_transfer_bracket_rejected[default-privileges-create]
+PASSED tests/test_apply_unit.py::test_owner_transfer_bracket_rejected[quoted-create]
+PASSED tests/test_apply_unit.py::test_owner_transfer_bracket_rejected[quoted-create-in-list]
+PASSED tests/test_apply_unit.py::test_owner_transfer_bracket_rejected[default-privileges-quoted]
+PASSED tests/test_apply_unit.py::test_owner_transfer_bracket_rejected[temporary]
+PASSED tests/test_apply_unit.py::test_owner_transfer_bracket_rejected[role-membership-grant]
+PASSED tests/test_apply_unit.py::test_owner_transfer_bracket_rejected[quoted-create-odd-spacing]
+PASSED tests/test_apply_unit.py::test_owner_transfer_bracket_rejected[owner-to-runtime-role]
+PASSED tests/test_apply_unit.py::test_owner_transfer_bracket_rejected[owner-to-quoted-role]
+PASSED tests/test_apply_unit.py::test_owner_transfer_bracket_rejected[reassign-owned]
+PASSED tests/test_apply_unit.py::test_owner_transfer_check_runs_before_any_db_access
+PASSED tests/test_apply_unit.py::test_owner_transfer_bracket_runs_as_one_file_transaction
+PASSED tests/test_apply_unit.py::test_owner_transfer_failure_rolls_back_whole_file
+PASSED tests/test_apply_unit.py::test_rule8_rejects_role_membership_grant_with_comment_and_newline
+PASSED tests/test_apply_unit.py::test_rule8_is_the_only_rule_that_rejects_it
+PASSED tests/test_apply_unit.py::test_fake_fixture_refuses_real_connections_until_installed
+PASSED tests/test_apply_unit.py::test_create_check_order_per_file
+PASSED tests/test_apply_unit.py::test_create_check_positive_rolls_back[violation]
+PASSED tests/test_apply_unit.py::test_create_check_positive_rolls_back[null-fails-closed]
+PASSED tests/test_apply_unit.py::test_create_check_message_fixed[nexus]
+PASSED tests/test_apply_unit.py::test_create_check_message_fixed[nexus_meta]
+PASSED tests/test_apply_unit.py::test_create_check_runs_without_bracket
+PASSED tests/test_apply_unit.py::test_create_check_runs_after_bracket
+PASSED tests/test_apply_unit.py::test_create_check_query_covers_both_schemas_and_all_rules
+PASSED tests/test_apply_unit.py::test_create_check_membership_terms_are_guarded_like_effective_create
+PASSED tests/test_apply_unit.py::test_create_check_superuser_reach_term
+PASSED tests/test_apply_unit.py::test_preflight_is_rolled_back
+PASSED tests/test_apply_unit.py::test_named_prepared_statements_disabled_before_any_query
+PASSED tests/test_apply_unit.py::test_unsealed_transaction_rolls_back[read-write]
+PASSED tests/test_apply_unit.py::test_unsealed_transaction_rolls_back[null-fails-closed]
+PASSED tests/test_apply_unit.py::test_failing_drain_or_seal_rolls_back[SET CONSTRAINTS ALL IMMEDIATE]
+PASSED tests/test_apply_unit.py::test_failing_drain_or_seal_rolls_back[SET TRANSACTION READ ONLY]
+PASSED tests/test_apply_unit.py::test_scanner_sees_commit_hidden_by_lexing[SELECT E'a'\n'b\\' '; COMMIT; --'\n;-line 2: continued escape string]
+PASSED tests/test_apply_unit.py::test_scanner_sees_commit_hidden_by_lexing[SELECT e'a' -- c\n /* d */ 'b\\' '; COMMIT; --'\n;-line 2: continued escape string]
+PASSED tests/test_apply_unit.py::test_scanner_sees_commit_hidden_by_lexing[DO LANGUAGE $a$plpgsql$a$E'x --\\' '; COMMIT; --'\n;-transaction control]
+PASSED tests/test_apply_unit.py::test_scanner_sees_commit_hidden_by_lexing[SELECT "a"E'x\\' '; COMMIT; --'\n;-transaction control]
+PASSED tests/test_apply_unit.py::test_scanner_sees_commit_hidden_by_lexing[SELECT 1$a$'$a$; COMMIT; --'-transaction control]
+PASSED tests/test_apply_unit.py::test_scanner_sees_commit_hidden_by_lexing[SELECT 1 AS \xa0$a$; COMMIT; --$a$;-transaction control]
+PASSED tests/test_apply_unit.py::test_scanner_sees_commit_hidden_by_lexing[SELECT 1 AS \x85E'\\'; COMMIT; --';-transaction control]
+PASSED tests/test_apply_unit.py::test_scanner_sees_commit_hidden_by_lexing[SELECT 1 AS \u3000$a$; COMMIT; --$a$;-transaction control]
+PASSED tests/test_apply_unit.py::test_scanner_still_accepts_ordinary_adjacent_strings
+PASSED tests/test_apply_unit.py::test_statement_sources_are_exact
+PASSED tests/test_tb_password_leak.py::test_project_sets_short_tracebacks
+PASSED tests/test_tb_password_leak.py::test_effective_traceback_options
+PASSED tests/test_tb_password_leak.py::test_unsafe_traceback_options_stop_the_run[default]
+PASSED tests/test_tb_password_leak.py::test_unsafe_traceback_options_stop_the_run[line]
+PASSED tests/test_tb_password_leak.py::test_failed_connection_report_hides_password
+FAILED tests/test_apply_unit.py::test_owner_transfer_bracket_rejected[owner-to-then-add-column]
+FAILED tests/test_apply_unit.py::test_owner_transfer_bracket_rejected[owner-to-then-set-not-null]
+FAILED tests/test_apply_unit.py::test_owner_transfer_bracket_rejected[two-owner-to]
+FAILED tests/test_apply_unit.py::test_owner_transfer_bracket_rejected[long-s-privilege]
+FAILED tests/test_apply_unit.py::test_owner_transfer_bracket_rejected[long-s-set-role]
+FAILED tests/test_apply_unit.py::test_owner_transfer_bracket_rejected[kelvin-role]
+FAILED tests/test_tb_password_leak.py::test_unsafe_traceback_options_stop_the_run[long]
+FAILED tests/test_tb_password_leak.py::test_unsafe_traceback_options_stop_the_run[auto]
+FAILED tests/test_tb_password_leak.py::test_unsafe_traceback_options_stop_the_run[showlocals]
+FAILED tests/test_tb_password_leak.py::test_unsafe_traceback_options_stop_the_run[full-trace]
+FAILED tests/test_tb_password_leak.py::test_unsafe_traceback_options_stop_the_run[addopts-removed]
+FAILED tests/test_tb_password_leak.py::test_unsafe_traceback_options_stop_the_run[env-long]
+12 failed, 203 passed in 34.89s

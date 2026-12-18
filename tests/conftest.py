@@ -11,6 +11,14 @@ import g2db
 g2db.set_gate(False)
 
 
+def pytest_configure(config):
+    """R-1, N-1: long tracebacks and locals print psycopg.connect's password, so stop before any test runs."""
+    opt = config.option
+    if opt.tbstyle in ("auto", "long") or opt.showlocals or opt.fulltrace:
+        raise pytest.UsageError("these traceback options would print passwords; keep --tb=short, "
+                                "without -l/--showlocals or --full-trace")
+
+
 @pytest.hookimpl(wrapper=True)
 def pytest_fixture_setup(fixturedef, request):
     if fixturedef.scope == "function":
@@ -66,3 +74,17 @@ def migrator():
     conn = g2db.migrator_conn()
     yield conn
     conn.close()
+
+
+@pytest.fixture
+def clean(migrator):
+    """Empty data tables before and after the test (parent plan s5), truncated as the owner, nexus_migrator."""
+    def truncate():
+        migrator.rollback()
+        migrator.execute("SET LOCAL lock_timeout = '10s'")
+        migrator.execute("TRUNCATE nexus.outbox_events, nexus.auth_tokens, nexus.invitations, nexus.tasks, "
+                         "nexus.tenant_memberships, nexus.sessions, nexus.user_credentials, nexus.tenants, nexus.users")
+        migrator.commit()
+    truncate()
+    yield
+    truncate()

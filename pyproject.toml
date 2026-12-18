@@ -9,7 +9,7 @@ dependencies = [
     "pytest",
     "pytest-asyncio",
     "pyyaml",
-    "celery",  # lock only; companion item C1 is not implemented
+    "celery",  # exact version in uv.lock (5.7.0); used by companion item C1, approved 2026-12-16
 ]
 
 [tool.uv]

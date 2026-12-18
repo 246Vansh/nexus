@@ -1,0 +1,10 @@
+$ python run_apply.py bootstrap   (2026-12-15T17:04:17Z)
+bootstrap applied
+exit=0
+$ python run_apply.py migrate   (2026-12-15T17:04:20Z)
+applied 010_schema
+applied 020_tables
+exit=0
+$ python run_apply.py migrate   (2026-12-15T17:04:22Z)
+nothing to apply
+exit=0

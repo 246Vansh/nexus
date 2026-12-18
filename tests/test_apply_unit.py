@@ -66,6 +66,13 @@ import psycopg  # noqa: E402
 
 MigrationError = apply.MigrationError
 IDENTITY = "current_user"
+CREATE_CHECK = "pg_catalog.has_schema_privilege"  # marks the SEC-L4 gate query
+DRAIN, SEAL = "SET CONSTRAINTS ALL IMMEDIATE", "SET TRANSACTION READ ONLY"
+# what migrate runs after a file, in order (SEC-L4, F1)
+# The server lexes each statement with the session's current settings, which an earlier one may have changed.
+LEXING_PINS = ["SET LOCAL standard_conforming_strings = on", "SET LOCAL client_encoding = 'UTF8'"]
+FILE_STMT = ["pin", "pin", "file"]
+AFTER_FILE = ["xact", "insert", "drain", "seal", "seal_check", "create_check"]
 
 
 # ---------------------------------------------------------------- checksum, discover, plan
@@ -237,13 +244,17 @@ class FakeConn:
 
     def __init__(self, *, user="nexus_migrator", superuser=False, ledger=None, regclass="nexus_meta.schema_migrations",
                  ledger_reads=None, xact_ids=None, fail_on=None, lock_error_on=None, session_ok=None,
-                 error_cls=psycopg.errors.DivisionByZero):
+                 error_cls=psycopg.errors.DivisionByZero, schema_create=None, sealed=None):
         self.user, self.superuser, self.regclass = user, superuser, regclass
         self.ledger = dict(ledger or {})
         self.ledger_reads = list(ledger_reads) if ledger_reads is not None else None
         self.xact_ids = list(xact_ids) if xact_ids is not None else None
         self.fail_on, self.lock_error_on = fail_on, lock_error_on
         self.session_ok = list(session_ok) if session_ok is not None else None
+        self.schema_create = list(schema_create) if schema_create is not None else None  # SEC-L4 answers
+        self.sealed = list(sealed) if sealed is not None else None  # read-only check answers
+        self.prepare_threshold = 5  # psycopg's default
+        self.thresholds = []  # the value in force at each execute
         self.error_cls = error_cls
         self.txs = [[]]
         self.calls = []
@@ -273,12 +284,21 @@ class FakeConn:
     def close(self):
         self.closed = True
 
-    def execute(self, query, params=None):
+    def execute(self, query, params=None, *, binary=None):
         q = str(query)
         self.txs[-1].append((q, params))
         self.calls.append("execute")
+        self.thresholds.append(self.prepare_threshold)
+        if q in (DRAIN, SEAL):
+            if self.fail_on == q:
+                raise self.error_cls()
+            return FakeCursor([])
+        if "'transaction_read_only'" in q:
+            return FakeCursor([(self.sealed.pop(0) if self.sealed else True,)])
         if q.startswith("SET LOCAL "):
             return FakeCursor([])
+        if CREATE_CHECK in q:
+            return FakeCursor([(self.schema_create.pop(0) if self.schema_create else False,)])
         if "current_setting('standard_conforming_strings')" in q:
             return FakeCursor([(self.session_ok.pop(0) if self.session_ok else True,)])
         if IDENTITY in q and "rolsuper" in q:
@@ -302,6 +322,7 @@ class FakeConn:
         if "FROM nexus_meta.schema_migrations" in q:
             state = self.ledger_reads.pop(0) if self.ledger_reads else self.ledger
             return FakeCursor(sorted(state.items()))
+        assert binary is True and params is None, "migration statements must use the extended protocol"
         self.files_executed.append(q)
         if self.fail_on and self.fail_on in q:
             raise self.error_cls()
@@ -342,8 +363,14 @@ def fake(monkeypatch):
 
 
 def _kind(stmt):
+    if stmt in (DRAIN, SEAL):
+        return "drain" if stmt == DRAIN else "seal"
+    if "'transaction_read_only'" in stmt:
+        return "seal_check"
     if stmt.startswith("SET LOCAL "):
         return "pin"
+    if CREATE_CHECK in stmt:
+        return "create_check"
     if "current_setting('standard_conforming_strings')" in stmt:
         return "session_check"
     if IDENTITY in stmt and "rolsuper" in stmt:
@@ -381,7 +408,7 @@ def test_advisory_lock_is_first_in_every_transaction(tmp_path, fake, capsys):
         assert tx[a][1] == apply.MIGRATE_LOCK_KEY
         assert tx[a - 1][1] == (apply.MIGRATE_LOCK_TIMEOUT,)
         # then the session pin and its check, and only then the ledger (M1)
-        assert kinds[a + 1:a + 5] == ["pin", "pin", "session_check", "regclass"], kinds
+        assert kinds[a + 1:a + 6] == ["pin", "pin", "pin", "session_check", "regclass"], kinds
         assert all(k not in ("regclass", "lock_table", "read", "file", "insert") for k in kinds[:a + 4])
     for s in conn.statements:
         assert "pg_advisory_lock" not in s and "pg_advisory_unlock" not in s
@@ -410,7 +437,7 @@ def test_missing_ledger_rejected_after_lock(tmp_path, fake):
     with pytest.raises(MigrationError, match=r"ledger missing \(run bootstrap\)"):
         apply.migrate(_dir(tmp_path, TWO))
     kinds = [_kind(s) for s in conn.statements]
-    assert kinds == ["identity", "set_config", "advisory", "pin", "pin", "session_check", "regclass"]
+    assert kinds == ["identity", "set_config", "advisory", "pin", "pin", "pin", "session_check", "regclass"]
     assert conn.files_executed == [] and conn.ledger == {}
     assert conn.calls[-1] == "rollback"
 
@@ -473,14 +500,14 @@ def test_session_state_pinned_and_checked_in_every_transaction(tmp_path, fake):
         kinds = [_kind(q) for q in stmts]
         a = kinds.index("pin")
         assert kinds[a - 2:a] == ["set_config", "advisory"]
-        assert stmts[a:a + 2] == ["SET LOCAL standard_conforming_strings = on",
-                                  "SET LOCAL search_path = pg_catalog, pg_temp"]
-        assert kinds[a + 2] == "session_check"
-        check = stmts[a + 2]
+        assert stmts[a:a + 3] == [*LEXING_PINS, "SET LOCAL search_path = pg_catalog, pg_temp"]
+        assert kinds[a + 3] == "session_check"
+        check = stmts[a + 3]
         assert "current_user OPERATOR(pg_catalog.=) 'nexus_migrator'" in check
         assert "pg_catalog.current_setting('search_path') OPERATOR(pg_catalog.=) 'pg_catalog, pg_temp'" in check
         if "file" in kinds:
-            assert kinds.index("file") > a + 2
+            f = kinds.index("file")
+            assert f > a + 3 and stmts[f - 2:f] == LEXING_PINS  # again before every file statement
 
 
 @pytest.mark.parametrize("session_ok, txs_before_failure", [([False], 0), ([True, False], 1)],
@@ -501,7 +528,8 @@ def test_catalog_calls_are_schema_qualified(tmp_path, fake):
     conn = fake()
     apply.migrate(_dir(tmp_path, TWO))
     names = ("set_config", "pg_advisory_xact_lock", "to_regclass", "pg_current_xact_id", "current_setting",
-             "pg_roles")
+             "pg_roles", "pg_namespace", "aclexplode", "has_schema_privilege", "pg_default_acl", "to_regrole",
+             "count", "pg_has_role")
     checked = 0
     for q in conn.statements:
         if _kind(q) == "file":
@@ -510,8 +538,7 @@ def test_catalog_calls_are_schema_qualified(tmp_path, fake):
             for m in re.finditer(name, q):
                 checked += 1
                 assert q[:m.start()].endswith("pg_catalog."), (name, q)
-        assert " = " not in q.replace("SET LOCAL standard_conforming_strings = on", "").replace(
-            "SET LOCAL search_path = pg_catalog, pg_temp", ""), q  # operators qualified too
+        assert _kind(q) == "pin" or " = " not in q, q  # operators qualified too
     assert checked >= 10
 
 
@@ -558,8 +585,10 @@ R = f"REVOKE CREATE ON SCHEMA nexus FROM {OWNER};\n"
     "GRANT SELECT (created_at) ON nexus.users TO nexus_app;\n",
     "-- GRANT CREATE ON SCHEMA nexus TO nexus_app;\nSELECT 'ALTER FUNCTION f() OWNER TO nexus_app';\n",
     'GRANT SELECT ("Id", tenant_id), UPDATE (name) ON nexus.tenants TO nexus_app;\n',
+    "ALTER TABLE nexus.a OWNER TO nexus_migrator, ADD COLUMN b int;\n",
+    "-- caf\u00e9\nSELECT 'caf\u00e9', $\u00e9$ \u017f $\u00e9$;\n",
 ], ids=["canonical", "two-brackets", "case-and-whitespace", "owner-to-migrator", "column-created_at",
-        "quoted-and-commented", "quoted-column-list"])
+        "quoted-and-commented", "quoted-column-list", "owner-to-migrator-then-add-column", "non-ascii-quoted"])
 def test_owner_transfer_bracket_accepted(text):
     apply.check_no_transaction_control(text)
     apply.check_owner_transfers(text)
@@ -597,12 +626,24 @@ def test_owner_transfer_bracket_accepted(text):
     ("ALTER FUNCTION nexus.f(uuid) OWNER TO nexus_app;\n", 1, "outside a temporary CREATE bracket"),
     ('ALTER FUNCTION nexus.f(uuid) OWNER TO "nexus_mail_prepare_owner";\n', 1, "outside a temporary CREATE bracket"),
     ("SELECT 1;\nREASSIGN OWNED BY nexus_migrator TO nexus_mail_prepare_owner;\n", 2, "REASSIGN OWNED"),
+    # L-3: OWNER TO before the end of the statement
+    ("ALTER TABLE nexus.tasks OWNER TO nexus_app, ADD COLUMN zz int;\n", 1, "outside a temporary CREATE bracket"),
+    ("ALTER TABLE nexus.tasks OWNER TO nexus_mail_prepare_owner, ALTER COLUMN id SET NOT NULL;\n", 1,
+     "outside a temporary CREATE bracket"),
+    ("ALTER TABLE nexus.tasks OWNER TO nexus_app , OWNER TO nexus_migrator;\n", 1,
+     "outside a temporary CREATE bracket"),
+    # L-7: characters that Python folds to ASCII letters and PostgreSQL does not (long s, Kelvin sign)
+    ("GRANT \u017fELECT ON nexus.tasks TO nexus_app;\n", 1, "non-ASCII character"),
+    ("SELECT 1;\n\u017fET ROLE nexus_mail_prepare_owner;\n", 2, "non-ASCII character"),
+    ("GRANT CREATE ON SCHEMA nexus TO nexus_to\u212aen_consume_owner;\n", 1, "non-ASCII character"),
 ], ids=["no-revoke", "alter-without-grant", "alter-after-revoke", "revoke-without-grant", "revoke-other-role",
         "nested-grant", "other-statement-inside", "table-owner-inside", "other-owner-inside", "other-schema-inside",
         "set-role-inside", "grant-to-runtime-role", "grant-to-migrator", "grant-on-nexus-meta", "quoted-schema",
         "grant-list-with-create", "grant-all-schema", "grant-all-table", "grant-create-database",
         "default-privileges-create", "quoted-create", "quoted-create-in-list", "default-privileges-quoted",
-        "temporary", "role-membership-grant", "quoted-create-odd-spacing", "owner-to-runtime-role", "owner-to-quoted-role", "reassign-owned"])
+        "temporary", "role-membership-grant", "quoted-create-odd-spacing", "owner-to-runtime-role", "owner-to-quoted-role", "reassign-owned",
+        "owner-to-then-add-column", "owner-to-then-set-not-null", "two-owner-to", "long-s-privilege", "long-s-set-role",
+        "kelvin-role"])
 def test_owner_transfer_bracket_rejected(text, line, reason):
     with pytest.raises(MigrationError) as e:
         apply.check_owner_transfers(text)
@@ -628,8 +669,9 @@ def test_owner_transfer_bracket_runs_as_one_file_transaction(tmp_path, fake):
     conn = fake()
     apply.migrate(_dir(tmp_path, {"060_x.sql": CANONICAL}))
     tx = [_kind(s) for s, _ in [t for t in conn.txs if t][1]]
-    assert tx[-3:] == ["file", "xact", "insert"] and tx.count("file") == 1
-    assert conn.files_executed == [CANONICAL]
+    n = len(apply.scan_statements(CANONICAL))
+    assert n == 5 and tx[-6 - 3 * n:] == FILE_STMT * n + AFTER_FILE and tx.count("file") == n
+    assert conn.files_executed == apply.statement_sources(CANONICAL)
 
 
 def test_owner_transfer_failure_rolls_back_whole_file(tmp_path, fake):
@@ -677,3 +719,201 @@ def test_fake_fixture_refuses_real_connections_until_installed(tmp_path, fake):
     conn = fake()
     apply.migrate(_dir(tmp_path, TWO, name="m2"))
     assert fake.made == [conn]
+
+
+# ---------------------------------------------------------------- SEC-L4 gate (plan s13): schema CREATE before commit
+
+GATE_MSG = "{}: schema CREATE held after migration"
+# Passes both static checks: the grant is inside a DO body, which the scanner sees only as a placeholder.
+DO_GRANT = {s: f"DO $$ BEGIN EXECUTE 'GRANT CREATE ON SCHEMA {s} TO nexus_app'; END $$;\n"
+            for s in ("nexus", "nexus_meta")}
+
+
+def _file_txs(conn):
+    """Kinds per per-file transaction (the first non-empty transaction is the pre-flight)."""
+    return [[_kind(s) for s, _ in tx] for tx in [t for t in conn.txs if t][1:]]
+
+
+def test_create_check_order_per_file(tmp_path, fake):
+    """file -> transaction-ID check -> ledger insert -> drain -> READ ONLY -> its check -> CREATE check -> commit,
+    once per file, nothing in between (F1: nothing a file planted runs unseen after the CREATE check)."""
+    conn = fake()
+    apply.migrate(_dir(tmp_path, TWO))
+    txs = _file_txs(conn)
+    assert len(txs) == 2
+    for kinds in txs:
+        f = kinds.index("file")
+        assert kinds[f - 3:] == ["xact", *FILE_STMT, *AFTER_FILE], kinds
+        assert kinds.count("create_check") == 1
+    assert "create_check" not in [_kind(s) for s, _ in [t for t in conn.txs if t][0]]  # not in pre-flight
+    assert conn.calls[-1] == "commit" and conn.ledger.keys() == {"010_a", "020_b"}
+
+
+@pytest.mark.parametrize("violation", [True, None], ids=["violation", "null-fails-closed"])
+def test_create_check_positive_rolls_back(tmp_path, fake, capsys, violation):
+    """A flagged file is rolled back with no ledger row; later files are not attempted; earlier ones stay."""
+    conn = fake(schema_create=[False, violation])
+    d = _dir(tmp_path, {**TWO, "030_c.sql": "SELECT 3;\n"})
+    with pytest.raises(MigrationError) as e:
+        apply.migrate(d)
+    assert str(e.value) == GATE_MSG.format("020_b")
+    assert conn.calls[-1] == "rollback"
+    assert conn.calls[-2] == "execute"  # rolled back straight after the check, no commit in between
+    assert set(conn.ledger) == {"010_a"}
+    last = [_kind(s) for s, _ in [t for t in conn.txs if t][-1]]
+    assert last[-1] == "create_check"
+    assert not any("SELECT 3" in s for s in conn.files_executed)
+    assert "applied 020_b" not in capsys.readouterr().out
+
+
+@pytest.mark.parametrize("schema", ["nexus", "nexus_meta"])
+def test_create_check_message_fixed(tmp_path, fake, capsys, schema):
+    """The message is the fixed s13 reason: no SQL text, schema, role or privilege values."""
+    body = DO_GRANT[schema]
+    apply.check_no_transaction_control(body)
+    apply.check_owner_transfers(body)  # the static checks accept it: only the gate can stop it
+    conn = fake(schema_create=[True])
+    with pytest.raises(MigrationError) as e:
+        apply.migrate(_dir(tmp_path, {"010_a.sql": body}))
+    msg = str(e.value)
+    assert msg == "010_a: schema CREATE held after migration"
+    out = capsys.readouterr()
+    for text in (out.out, out.err, msg.removeprefix("010_a: ")):
+        for leak in ("nexus_app", "GRANT", "EXECUTE", "DO $$", "nexus_meta", "nexus."):
+            assert leak not in text
+    assert conn.ledger == {} and conn.calls[-1] == "rollback"
+
+
+def test_create_check_runs_without_bracket(tmp_path, fake):
+    """Every file is checked, not only files with an owner-transfer bracket."""
+    conn = fake(schema_create=[True])
+    with pytest.raises(MigrationError, match="schema CREATE held after migration"):
+        apply.migrate(_dir(tmp_path, {"010_a.sql": "CREATE TABLE nexus.a (id uuid);\n"}))
+    assert "GRANT" not in conn.files_executed[0]
+    assert conn.ledger == {}
+
+
+def test_create_check_runs_after_bracket(tmp_path, fake):
+    """Negative case: a correct bracket (grant revoked in the same file) passes the gate and commits."""
+    conn = fake(schema_create=[False])
+    apply.migrate(_dir(tmp_path, {"060_x.sql": CANONICAL}))
+    assert _file_txs(conn)[0][-6:] == AFTER_FILE
+    assert set(conn.ledger) == {"060_x"} and conn.calls[-1] == "commit"
+
+
+def test_create_check_query_covers_both_schemas_and_all_rules():
+    """The gate query names both schemas and each approved check, fully qualified (plan s13, SEC-L4)."""
+    q = apply._SCHEMA_CREATE_CHECK_SQL
+    assert "'nexus'" in q and "'nexus_meta'" in q
+    assert "pg_catalog.to_regrole('nexus_migrator')" in q and "OPERATOR(pg_catalog.<>) 2" in q  # 1. exist + owner
+    assert "pg_catalog.aclexplode(s.nspacl)" in q and "privilege_type OPERATOR(pg_catalog.=) 'CREATE'" in q  # 2.
+    assert "pg_catalog.has_schema_privilege(r.oid, s.oid, 'CREATE')" in q and "NOT r.rolsuper" in q  # 3.
+    for priv in ("USAGE", "SET", "MEMBER WITH ADMIN OPTION"):  # 3. owner reachable or grantable
+        assert f"pg_catalog.pg_has_role(r.oid, s.nspowner, '{priv}')" in q
+    assert "'MEMBER')" not in q  # plain MEMBER would flag memberships that confer nothing
+    for priv in ("USAGE", "SET"):  # 5. a superuser reachable
+        assert f"pg_catalog.pg_has_role(r.oid, su.oid, '{priv}')" in q
+    assert "pg_catalog.pg_default_acl" in q and "defaclobjtype OPERATOR(pg_catalog.=) 'n'" in q  # 4.
+    bare = re.sub(r"OPERATOR\(pg_catalog\.(=|<>)\)", "", q)
+    assert not re.search(r"[=<>]", bare), "unqualified operator in gate query"
+    assert "search_path" not in q and "current_user" not in q  # independent of session state the file can change
+
+
+def test_create_check_membership_terms_are_guarded_like_effective_create():
+    """SET ROLE bypass: the three owner-membership terms (USAGE, SET, MEMBER WITH ADMIN OPTION) sit in
+    the same EXISTS as effective CREATE, so they share its exclusions: superusers (always true for
+    every term) and the owner itself (a member of itself) are not flagged."""
+    q = apply._SCHEMA_CREATE_CHECK_SQL
+    [block] = [b for b in q.split("OR EXISTS (") if "s.nspowner, 'USAGE'" in b]
+    assert "FROM s, pg_catalog.pg_roles r" in block
+    assert "NOT r.rolsuper" in block and "r.oid OPERATOR(pg_catalog.<>) s.nspowner" in block
+    assert re.search(r"AND \(pg_catalog\.has_schema_privilege\(r\.oid, s\.oid, 'CREATE'\)\s+"
+                     r"OR pg_catalog\.pg_has_role\(r\.oid, s\.nspowner, 'USAGE'\)\s+"
+                     r"OR pg_catalog\.pg_has_role\(r\.oid, s\.nspowner, 'SET'\)\s+"
+                     r"OR pg_catalog\.pg_has_role\(r\.oid, s\.nspowner, 'MEMBER WITH ADMIN OPTION'\)\)", block)
+    assert "pg_has_role(s.nspowner" not in q  # member -> role direction: candidate first, owner second
+
+
+def test_create_check_superuser_reach_term():
+    """Rule 5: a non-superuser that inherits from, or can SET ROLE to, any superuser role is flagged;
+    superusers themselves are not (each is trivially a member of itself and of every role)."""
+    q = apply._SCHEMA_CREATE_CHECK_SQL
+    [block] = [b for b in q.split("OR EXISTS (") if "su.rolsuper" in b]
+    assert "FROM pg_catalog.pg_roles r, pg_catalog.pg_roles su" in block
+    assert "NOT r.rolsuper AND su.rolsuper" in block
+    assert re.search(r"AND \(pg_catalog\.pg_has_role\(r\.oid, su\.oid, 'USAGE'\)\s+"
+                     r"OR pg_catalog\.pg_has_role\(r\.oid, su\.oid, 'SET'\)\)", block)
+    assert "pg_has_role(su.oid" not in q
+
+
+# ---------------------------------------------------------------- SEC-L4 F1/F2: drain, seal, no named statements
+
+def test_preflight_is_rolled_back(tmp_path, fake, capsys):
+    """The pre-flight only reads. It ends with ROLLBACK, so code planted on the ledger cannot persist anything."""
+    conn = fake()
+    d = _dir(tmp_path, TWO)
+    apply.migrate(d)
+    assert [c for c in conn.calls if c != "execute"] == ["rollback", "commit", "commit"]
+    again = fake(ledger=conn.ledger)
+    capsys.readouterr()
+    apply.migrate(d)  # nothing pending: no commit at all
+    assert "commit" not in again.calls and capsys.readouterr().out.strip() == "nothing to apply"
+
+
+def test_named_prepared_statements_disabled_before_any_query(tmp_path, fake):
+    """F2: prepare_threshold is None from the first statement on, so no query gets a replaceable name."""
+    conn = fake()
+    apply.migrate(_dir(tmp_path, TWO))
+    assert conn.thresholds and set(conn.thresholds) == {None}
+
+
+@pytest.mark.parametrize("answer", [False, None], ids=["read-write", "null-fails-closed"])
+def test_unsealed_transaction_rolls_back(tmp_path, fake, answer):
+    conn = fake(sealed=[answer])
+    with pytest.raises(MigrationError) as e:
+        apply.migrate(_dir(tmp_path, TWO))
+    assert str(e.value) == "010_a: transaction not read-only before the final check"
+    assert conn.calls[-1] == "rollback" and "commit" not in conn.calls and conn.ledger == {}
+    assert _file_txs(conn)[-1][-1] == "seal_check"
+
+
+@pytest.mark.parametrize("stmt", [DRAIN, SEAL])
+def test_failing_drain_or_seal_rolls_back(tmp_path, fake, stmt):
+    conn = fake(fail_on=stmt, error_cls=psycopg.errors.ForeignKeyViolation)
+    with pytest.raises(MigrationError) as e:
+        apply.migrate(_dir(tmp_path, TWO))
+    assert str(e.value) == "database error (SQLSTATE 23503)"
+    assert conn.calls[-1] == "rollback" and "commit" not in conn.calls and conn.ledger == {}
+
+
+# ---------------------------------------------------------------- independent review finding 1: hidden COMMIT
+
+@pytest.mark.parametrize("text, reason", [
+    ("SELECT E'a'\n'b\\' '; COMMIT; --'\n;", "line 2: continued escape string"),
+    ("SELECT e'a' -- c\n /* d */ 'b\\' '; COMMIT; --'\n;", "line 2: continued escape string"),
+    ("DO LANGUAGE $a$plpgsql$a$E'x --\\' '; COMMIT; --'\n;", "transaction control"),
+    ("SELECT \"a\"E'x\\' '; COMMIT; --'\n;", "transaction control"),
+    ("SELECT 1$a$'$a$; COMMIT; --'", "transaction control"),
+    # U+00A0, U+0085, U+3000: spaces for Python, identifier characters for the server
+    ("SELECT 1 AS \u00a0$a$; COMMIT; --$a$;", "transaction control"),
+    ("SELECT 1 AS \u0085E'\\'; COMMIT; --';", "transaction control"),
+    ("SELECT 1 AS \u3000$a$; COMMIT; --$a$;", "transaction control"),
+])
+def test_scanner_sees_commit_hidden_by_lexing(text, reason):
+    """Each text holds a top-level COMMIT for the server; the scanner must see it or refuse the file."""
+    with pytest.raises(MigrationError) as e:
+        apply.check_no_transaction_control(text)
+    assert reason in str(e.value)
+
+
+def test_scanner_still_accepts_ordinary_adjacent_strings():
+    for text in ("SELECT 'a'\n'b; COMMIT'", "SELECT E'a\\'b', 'c; COMMIT'", "SELECT E'a' AS x\n, 'b'",
+                 "SELECT a$b$c, name'x', 1e5"):
+        assert len(apply.scan_statements(text)) == 1
+        apply.check_no_transaction_control(text)
+
+
+def test_statement_sources_are_exact():
+    text = "-- head\nSELECT ';' ; ;\n/* ; */ DO $$ BEGIN; END $$;\nSELECT 2 -- tail ;\n"
+    assert apply.statement_sources(text) == ["-- head\nSELECT ';' ", "\n/* ; */ DO $$ BEGIN; END $$", "\nSELECT 2 -- tail ;\n"]
+    assert len(apply.scan_statements(text)) == 3

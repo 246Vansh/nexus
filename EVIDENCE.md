@@ -1,12 +1,14 @@
 # G2 prototype evidence
 
+**Current status: §15 (prototype accepted 2026-12-17; gate G2 still open).** Earlier sections record what was true when they were written.
+
 ## 1. Environment
 
 | Item | Value |
 |---|---|
 | PostgreSQL image | `postgres:18.7-trixie@sha256:64c8b0d31e4ab6ea665e8426ea406a94bf52de3c05b3a4a8bf713704eefa9328` (linux/amd64; `PostgreSQL 18.7 (Debian 18.7-1.pgdg13+5)`, verified by the user) |
-| Container runtime | Docker in WSL Ubuntu-22.04, run by the user (with sudo); tests run from Windows Python against `127.0.0.1:55432` |
-| Python | uv-managed CPython 3.14.10. **Deviation:** the plan's 3.14.11 is not yet available in any uv release; 3.14.10 is used (`.python-version`, `requires-python = "==3.14.*"`) |
+| Container runtime | Docker in WSL Ubuntu-22.04, run by the user (with sudo); tests run from Windows Python against `127.0.0.1:55432`. The runs of 2026-12-15 recorded in §8.13 to §11 used the Python in WSL instead (`.venv/bin/python`) |
+| Python | uv-managed CPython 3.14.10. **Deviation:** the plan's 3.14.11 is not yet available in any uv release; 3.14.10 is used (`.python-version`, `requires-python = "==3.14.*"`). The WSL interpreter is also 3.14.10 |
 | uv | 0.12.13 (used as installed; `UV_PYTHON_DOWNLOADS=never`, interpreter passed explicitly) |
 | Asyncio pytest plugin | `pytest-asyncio` (ruling R3), strict mode; the single plugin |
 | Storage | `tmpfs` at `/var/lib/postgresql` (PG18 data root), no volumes; `down` leaves nothing |
@@ -14,7 +16,7 @@
 | Server flags | `password_encryption=scram-sha-256`; `log_connections=receipt,authentication,authorization` (PG18 takes a stage list; this records every connection attempt, authentication and authorization so the later superuser-session log review has the user and time of each session); `log_disconnections=on` |
 | Credentials | random `secrets.token_urlsafe(32)` per run via `scripts/gen_env.py` into git-ignored `.env` |
 
-Locked packages (from `uv.lock`; `celery` is locked only, no Celery code exists):
+Locked packages (from `uv.lock`; `celery` was locked only at that point; C1 was added later, §10):
 
 | Package | Version |
 |---|---|
@@ -48,7 +50,7 @@ Locked packages (from `uv.lock`; `celery` is locked only, no Celery code exists)
 | wcwidth | 0.9.6 |
 
 Notes:
-- `celery` approved for locking only (companion item C1 not implemented).
+- `celery` approved for locking only (companion item C1 not implemented). *Superseded: C1 was requested and built on 2026-12-15, §10.*
 - The container-log review for item 4 (superuser sessions carrying only harness statements) needs `docker logs`, which only the user can run; it is performed later from log output the user supplies. Task 1 provides the fixture-level guarantees only: `runtime_conn` allow-list `nexus_app` / `nexus_outbox_relay` / `nexus_mailer` checked before connecting, then `current_user = role` and `NOT rolsuper` after; `harness_conn` fails unless the test carries `privileged_harness`.
 
 ### Phase A status
@@ -212,8 +214,8 @@ Summary: `90 passed in 3.02s` (at commit `00cb062`). Superseded by the final run
 - L3: temp-file pre-hardening handle race. It requires a local attacker, as another principal, to win a race on a random temp name; the ACL is verified before any secret is written.
 - L4: the allowed principal is derived from environment variables (single local account here).
 - L5: `check_segments` ignores string literals and dollar quotes; the server rejects CREATE DATABASE inside an implicit transaction anyway, so this fails safe.
-- Role settings are stored without `IN DATABASE` scope (roles cannot connect to other databases).
-- template0 keeps PUBLIC CONNECT (`datallowconn = false`); the revoke is deferred to the Task 2 bootstrap rebuild.
+- Role settings are stored without `IN DATABASE` scope (roles cannot connect to other databases). *Superseded by the Task 2 bootstrap: they are now set `IN DATABASE nexus_g2`.*
+- template0 keeps PUBLIC CONNECT (`datallowconn = false`); the revoke is deferred to the Task 2 bootstrap rebuild. *Superseded: done there.*
 - Role settings are user-overridable defaults, not a privilege boundary.
 - Login roles can change their own password (PostgreSQL cannot revoke this).
 - `.gitignore` ignores `.env*` (except `.env.example`), covering any `.env.tmp-<hex>` file left by a hard-killed gen_env.
@@ -245,7 +247,7 @@ All log figures in this section come from `docker logs g2-postgres`, which only 
 - Authentication: every logged authentication used SCRAM-SHA-256. There were no matches for weak methods (`trust`, `md5`, `password`) and no secret values in the log.
 - Attribution: `log_line_prefix` is `%m [%p] %q%u@%d/%a ` (source: command line). Each session's application name (`g2-bootstrap`, `g2-migrator`, `g2-harness`, `g2-runtime`) is in the `application_name=` field of its `connection authorized` message and in the `%a` prefix of its `disconnection` line.
 - The `%a` prefix shows `[unknown]` on `connection authorized` lines. This is expected: PostgreSQL logs that message before the client's `application_name` setting is applied. The message text still carries the name. No configuration change was made.
-- Limit: `log_statement` is off by design (the password session must not log statements), so the log shows **who** held each superuser session and **when**, but not **what** it ran. The "superuser sessions carry only harness statements" check (§1 Notes, item 4) is therefore covered by the fixture guarantees, not by the log.
+- Limit: `log_statement` is off by design (the password session must not log statements), so the log shows **who** held each superuser session and **when**, but not **what** it ran. The "superuser sessions carry only harness statements" check (§1 Notes, item 4) is therefore not proved by the log. The fixture gate limits which tests can open a superuser session; what those tests run was checked only by reading them (§11.3).
 
 ### 6.2 Reconciling `g2-harness` connections and disconnections
 At first the log showed more `g2-harness` `connection authorized` lines than `disconnection` lines: 719 against 420, a gap of 299. The controller confirmed that no harness session was still open (`pg_stat_activity` showed only the controller's own check session). The user then ran the read-only reconcile script (`reconcile-harness.sh`). For each `g2-harness` authorized backend, keyed by PID, it looks for that PID's `disconnection` line and, failing that, its startup `FATAL`. It masks quoted names as `"*"` and prints no statement text. Its output, as the user reported it:
@@ -458,7 +460,7 @@ Requested by the project owner after Steps 1–5 (plan §10, revision 3). The co
 
 **R3-1, ownership-transfer bracket (finding C1 / I-1).**
 
-- A non-superuser `ALTER FUNCTION|TYPE … OWNER TO r` needs `r` to hold `CREATE` on the schema, and the owner roles hold only `USAGE`. Each transfer therefore runs inside `GRANT CREATE ON SCHEMA nexus TO r; ALTER … OWNER TO r; REVOKE CREATE ON SCHEMA nexus FROM r;`, followed by a `DO` assertion that no role other than the schema owner holds `CREATE` on `nexus`. All of it is in the file's one transaction (plan §3.5.2).
+- A non-superuser `ALTER FUNCTION|TYPE … OWNER TO r` needs `r` to hold `CREATE` on the schema, and the owner roles hold only `USAGE`. Each transfer therefore runs inside `GRANT CREATE ON SCHEMA nexus TO r; ALTER … OWNER TO r; REVOKE CREATE ON SCHEMA nexus FROM r;`, followed by a `DO` assertion that no role other than the schema owner holds `CREATE` on `nexus`. All of it is in the file's one transaction (plan §3.5.2). *M060 and M070 later omitted the `DO` assertion: §8.5.*
 - `apply.check_owner_transfers` enforces the bracket statically. It runs in `migrate` step 2, before any lock or ledger access.
 - `tests/owner_transfer.py` holds the canonical text and the probe objects.
 - `test_definer_composite_return_callable_without_type_usage` (D6) now transfers ownership through the bracket.
@@ -686,6 +688,50 @@ The `m020_stage` guard checked this itself, before and after each deferred test.
 - **oracle:** `privspec.diff(expected_acl(spec, 'M020'), actual_acl)` is empty both ways.
 
 The tests left no residue, and the database is at stage M020. M010 and M020 were not modified, and Step 10 has not been started.
+
+### 8.5 Interpretations and deviations (written 2026-12-15; plan §3.3, §4.1, §10)
+
+**D-X1 (deviation from ADR-005 §2.8.8.4).** The migration ledger is in its own schema, `nexus_meta`, owned by `nexus_migrator`. The ADR lists only "the application schema" for the migrator. Proposed amendment, verbatim from the plan: "The migrator also owns a tooling schema (`nexus_meta`) that holds the migration ledger. No other role holds any privilege on it."
+
+**D7 (deviation from DATABASE_DESIGN §1).** `users` has `created_at` but no `updated_at`, because the matrix grants no role `UPDATE (updated_at)` on it. Proposed DATABASE_DESIGN §4.2 amendment: add `created_at`, and state that there is no `updated_at`.
+
+**Ownership transfers (deviation from plan §3.5.2).** M060 and M070 use the temporary schema-`CREATE` bracket, but **without its closing `DO` assertion** that no role except the schema owner holds `CREATE` on `nexus`. The plan and `migrations/000_constants.md` require that assertion in every file that transfers ownership. No reason was recorded when the files were written; the omission was found on 2026-12-15 (§11.4).
+
+- **What covers it now:** the static check rejects an unclosed bracket, and the SEC-L4 gate in `scripts/apply.py` checks schema `CREATE` on `nexus` and `nexus_meta` before every commit.
+- **What is not covered:** the same SQL applied by another tool, such as `psql` or Alembic in Phase 2, has neither check.
+- **Disposition: open, for the project owner.** Either add the assertion to M060 and M070 (a migration change, so a database rebuild), or amend the plan so that the gate replaces it and require an equivalent gate in Phase 2.
+
+**Scope of the oracle (SC-2).** `spec/privileges.yaml` covers the prototype's nine application tables and the ledger. It omits `audit_events`, `task_activity` and every business table except `tasks`, as parent plan §2 allows. The YAML header still says "COMPLETE FINAL" without this limit. That half of SC-2 is open, because it needs a change to a `spec/` file.
+
+**Interpretations.** The plan lists I-1 to I-6 as "recorded, no approval needed". "Inferred" marks a reason that no document states; it was derived from the design on 2026-12-15.
+
+| # | Choice | Reason | Outcome |
+|---|---|---|---|
+| I-1 | Email `event_type` values are the purpose names; no `CHECK` on `event_type` | Inferred: the table also carries business event types, which the prototype does not define. The mail functions accept only the three purposes (ADR §2.8.4.3, condition 1) | Kept |
+| I-2 | No foreign key on `auth_tokens.outbox_event_id` | Inferred: the relay deletes old events, and a foreign key would block that or affect the token. `UNIQUE (outbox_event_id)` keeps the link one to one | Kept |
+| I-3 | The slug blocklist is application-level | Inferred: DATABASE_DESIGN gives an open-ended list ("`admin`, `api`, `www`, …") without saying where it is enforced | Kept. The database does not enforce it, so Phase 2 must |
+| I-4 | "Printable ASCII" means `0x21` to `0x7E`, so a space is refused | **No reason documented** | Kept. A provider message ID with a space would be `rejected`. **Open:** check against the chosen provider |
+| I-5 | The invitation `role` uses the membership set | Inferred: an accepted invitation becomes a membership, and DATABASE_DESIGN gives no separate set | Kept |
+| I-6 | A 32-byte `CHECK` on `invitations.token_hash` | Inferred: the same check as on `auth_tokens.token_hash`; `mail_record_token` writes both | Kept |
+| T-1 | `sessions` `SELECT` lists every column | Owner ruling D5, column-by-column grants | Kept |
+| T-2 | `sessions` `INSERT` lists every column except `revoked_at` | The matrix excludes that column; ruling D5 | Kept |
+| T-3 | A bare "S I U (D)" in the matrix is table-level | The matrix names columns where it limits them, and names none here | Kept |
+| T-4 | `outbox_events` `INSERT` for `nexus_app` is table-level | As T-3. The RLS `WITH CHECK` and the guard limit the values | Kept. I-2 in §10.4 (a future `created_at`) is open |
+| T-5 | The relay's `SELECT` is a column list without `payload`; its `DELETE` is table-level | The matrix excludes `payload`; PostgreSQL has no column-level `DELETE` | Kept |
+| T-6 | The lookup's minimal columns are the §2.4 result columns plus `token_hash`, `accepted_at` and `revoked_at` | The added columns are needed for the exact match and the status | Kept for the prototype. **Open** with O-1, SC-4 and L-5 in §10.4: `token_expires_at` is not included |
+| T-7 | Function owners get the exact §2.8.8.1 column lists | ADR §2.8.8.1 is the authoritative list | Kept |
+| T-8 | `tasks`: `nexus_app` S I U D, table-level | A provisional table that stands for the tenant-owned business tables, which have S I U D in the matrix | Kept, provisional |
+| T-9 | Grant stages: runtime M050, mail M060, lookup and token consumption M070, schema `USAGE` M010 | Follows the parent plan's migrations, so the guards (M030) and RLS (M040) exist before the runtime grants | Kept |
+
+The round 1 spec review compared the YAML with the ADR and found no grant difference (§8.7). It did not record a separate verdict for each row above.
+
+### 8.6 Deferred minors (D8), still outstanding
+
+1. Eager migrator fixture.
+2. Weak POSIX `--force` test.
+3. Wide-scope fixture finalizers run under the item's gate state.
+4. `conftest.py` reads the private `_gate_open`.
+5. Walrus readability in `apply.py`.
 
 ### 8.7 Step 10: independent reviews (plan §7), round 1 — 2026-12-13
 
@@ -993,7 +1039,7 @@ These are unchanged in this round. Each needs either a change to `scripts/apply.
 - Post-apply check (read-only): the ledger holds exactly `010_schema` and `020_tables`, both `applied_by = nexus_migrator`, and both checksums equal `apply.file_checksum` of the files. `nexus` holds exactly the 9 YAML tables.
 - The full suite was then reported by the user as **569 passed**. The tests are not taken here as proof of the live catalog; the comparison below was made directly.
 
-**Reviewer and independence.** The review was run by the Claude session that implemented the fix-round-2 test-harness changes (§8.9). That session did not write B0, M010, M020, `scripts/apply.py`, `tests/privspec.py` or `spec/privileges.yaml`. It is therefore independent of the reviewed SQL and of the oracle code, but it is **not** the fresh, no-implementer-reasoning D2b reviewer that plan §7 specifies. Whether this satisfies §7 for SR-1, or a fresh D2b reviewer must repeat the comparison, is for the project owner to decide.
+**Reviewer and independence.** The review was run by the Claude session that implemented the fix-round-2 test-harness changes (§8.9). That session did not write B0, M010, M020, `scripts/apply.py`, `tests/privspec.py` or `spec/privileges.yaml`. It is therefore independent of the reviewed SQL and of the oracle code, but it is **not** the fresh, no-implementer-reasoning D2b reviewer that plan §7 specifies. Whether this satisfies §7 for SR-1, or a fresh D2b reviewer must repeat the comparison, is for the project owner to decide. **Decided 2026-12-15:** it does not satisfy §7. The results stay as supplemental evidence, and Step 10 stays open (§11.4).
 
 **Method.**
 - **Connection:** `nexus_migrator`, with the session forced read-only (`transaction_read_only = on`); every query ended in a rollback. No object, grant, role or row was changed, and no password, `.env` value or connection string was printed.
@@ -1048,7 +1094,7 @@ These are unchanged in this round. Each needs either a change to `scripts/apply.
 
 #### Info notes (not spec differences)
 
-1. **SR-4, observed and awaiting explicit acceptance.** All 20 table row types and their array types (10 tables) have `typacl` NULL, which means the default PUBLIC USAGE. Type USAGE gives no access to table data, which stays governed by the table ACLs above. This is the verbatim record that plan §4.3 requires. **SR-4 stays open until the project owner explicitly accepts this state** or requires a change.
+1. **SR-4, observed and awaiting explicit acceptance.** All 20 table row types and their array types (10 tables) have `typacl` NULL, which means the default PUBLIC USAGE. Type USAGE gives no access to table data, which stays governed by the table ACLs above. This is the verbatim record that plan §4.3 requires. **SR-4 stays open until the project owner explicitly accepts this state** or requires a change. **Accepted 2026-12-15 (§11.4).**
 2. **Languages.** `plpgsql` and `sql` have `lanacl` NULL, which means the default PUBLIC USAGE (`internal` and `c` are untrusted and have no PUBLIC USAGE). This is not exploitable at M020, because no non-owner role has CREATE on any schema.
 3. **RLS is disabled** (`relrowsecurity` and `relforcerowsecurity` false) on all 10 tables, and there are no policies. This matches the M020 design: M020 adds no RLS (§8.7), and the YAML does not stage RLS. RLS must be checked live when the migration that enables it is applied. Separately, **SR-5 (Info) is unchanged**: `nexus_app` has no `statement_timeout` or `lock_timeout`, and only `nexus_outbox_relay` and `nexus_mailer` have role-level `lock_timeout = 2s` and `statement_timeout = 10s`.
 
@@ -1230,3 +1276,758 @@ No main-thread connection was cancelled, including the lock holder and the watch
   - The connection wrapper is installed for the whole process while the helper runs, which is safe only because the tests run one at a time (no xdist).
   - The advisory watcher still matches any `nexus_migrator` backend waiting on an advisory lock, not the worker's exact pid.
 - **Step 10 is not complete,** and the Task 2 plan's Step 10 checkbox (plan §11) is unchanged. ADR-005 is unchanged and still **Proposed**.
+
+### 8.13 Gate SEC-L4: remediation, independent review and verification (2026-12-15)
+
+**Database reset record.** `g2-postgres` was found stopped, with its tmpfs data gone. With the user's approval it was started as root (`docker start`; not recreated) at 13:39:01 UTC, then bootstrapped and migrated as the normal user: `bootstrap applied`, `applied 010_schema`, `applied 020_tables`, rerun `nothing to apply`. No other reset had been made at that time; later ones are in §9.3.
+
+**Defects found and fixed**
+
+| Finding | Severity | Fix |
+|---|---|---|
+| F1: code planted by a file (deferred or ledger trigger, default, policy, holdable cursor) ran after the gate and granted `CREATE` | per plan §13 | ledger `INSERT`, then `SET CONSTRAINTS ALL IMMEDIATE`, then `SET TRANSACTION READ ONLY` (verified), then the gate, then commit; the pre-flight transaction is rolled back |
+| F2: a file could replace the gate's named prepared statement | per plan §13 | `prepare_threshold = None` before the first query |
+| Review 1, finding 1: two lexing mismatches hid a top-level `COMMIT` from the static scanner, so a grant committed before the gate ran | **High** | the scanner reads whole identifiers and refuses continued escape strings; each statement is sent alone over the extended protocol, where the server refuses several commands (42601) |
+| Review 1, finding 3: a killed test could leave a policy whose grant the next run committed | Low | `remove_stale_probes` rolls back when nothing is stale. Planted objects still need `_scrub_secl4`; later tests refuse to run until then |
+| Review 1, finding 4: `1$a$` was misread | Info | fixed with finding 1 |
+| Review 2, A: U+00A0, U+0085 and U+3000 counted as whitespace | Low | the server's whitespace list is used where statements are split. Other pattern matches in the scanner still use Python's list; the final review found this only refuses more |
+| Review 2, B: a file could change how its own later statements are read | Low | `standard_conforming_strings` and `client_encoding` are pinned before every file statement |
+
+**RED.** F1/F2, live: 10 failed, 26 passed; every attack committed a `CREATE` grant to `nexus_app`. Hidden `COMMIT`: 6 of 6 cases failed. Review 2 A and B: 8 failed.
+**GREEN.** Full live suite: **642 passed**. Database-free: **369 passed, 273 deselected**.
+
+**Mutation checks** (in memory, one protection removed at a time; tests that then fail): drain 7; seal 9; seal check 2; gate moved first 6; pre-flight rollback 6; named statements 2; gate 29; extended protocol 17; continuation rule 4; token start after `$` 2; whitespace list 3; re-pinned lexing 4.
+
+**Independent review.** One Opus reviewer, given the diff and tests, reviewed twice. Round 1: one High and one Medium open. Round 2, after the fixes: no High, and no Medium except finding 2 below; it included a differential fuzz of about 1.05 million texts. Fixes A and B came after round 2. They follow its recommendations and have their own tests, but that reviewer has not seen them; the final G2 review must cover them.
+
+**Accepted risk (project owner, 2026-12-15).** Review 1, finding 2, Medium: PostgreSQL's autovacuum can run code planted by a migration, for example through an expression index, shortly after commit, as the table owner. The accepted limitation is therefore *any code planted by a migration, including code autovacuum runs by itself*. The privilege oracle is also run some time after each stage. When the question was put to the owner it said code could not practically fix this. Round 2 corrected that: the gate could refuse indexes and extended statistics that depend on user-defined functions, operators or types. That is not implemented and remains an option.
+
+**Deviations from plan §13.** The gate runs after the ledger `INSERT`, not before it, so that ledger triggers and defaults are seen. Errors from the drain, the seal and `COMMIT` carry only the SQLSTATE, not the migration ID.
+
+**Known limits.** `CREATE RULE … DO ALSO (a; b)` and a top-level `SELECT` of a type without binary output are refused (fail closed). A migration that writes during `COMMIT` fails.
+
+### 8.14 Step 11: session reconciliation (2026-12-15)
+
+The controller read `docker logs` as root, as the user approved. From the 13:39 start to about 14:16 UTC: 5,809 authorized sessions (1,335 `g2-harness`, 4,399 `g2-migrator`, 23 for each runtime role, 5 `g2-bootstrap`, 1 `psql`), each with a disconnection line, no reused PID, and all by SCRAM-SHA-256. One `FATAL` (`protocol synchronization was lost`, `nexus_migrator`) falls in the reviewer's experiments; its exact cause was not traced. A plain `docker logs` stops at 12:50 UTC, the end of the previous run, so the entries were read with `--tail`; a damaged log file after the unclean stop is the likely cause, not confirmed. `log_statement` is off, so the log shows who connected, not what ran.
+
+### 8.15 Step 12: Task 2 status
+
+SEC-L4 conditions 1 to 4 (plan §13) are met, with the accepted risk above. The Task 2 checks pass at stage M020, but **Task 2 is not fully accepted: Step 10 is open**. The independent review it waited for is now done (§12.2); ticking it is the owner's decision. ADR-005 stays **Proposed** and OQ-22 stays **Open**.
+
+## 9. Tasks 3, 4 and 5: guards, RLS, runtime grants, pool reuse (2026-12-15)
+
+### 9.1 RED and GREEN
+
+| Task | RED (before the migration or code) | GREEN |
+|---|---|---|
+| 3, M030 | 60 failed, 6 passed (`tests/test_guards.py`) | 66 passed; full suite 708 |
+| 4, M040 and M050 | 3 failed, 13 errors, 3 passed (`tests/test_rls.py`) | 19 passed |
+| 5 | collection error: no `pool_harness` | 10 passed; full suite 737. With the `after_begin` hook removed, 8 of 10 fail |
+
+Two oracle tests that gave `nexus_app` a privilege it now really has use `nexus_mailer` instead (no table privilege at any stage). Ledger tests take the expected migration list from the real files.
+
+**Task 5 result (ADR-005 §5, risk 2).** The `after_begin` hook on the sync session class fires through `AsyncSession` for every transaction: after a commit, a rollback and a `pool_pre_ping` reconnect. This covers one session at a time. It says nothing about concurrent resolvers sharing a session, so **OQ-22 stays Open**.
+
+### 9.2 Independent security review, round 1 (Opus; not involved in the implementation)
+
+No High. Two Medium and four Low:
+
+| Finding | Severity | Disposition |
+|---|---|---|
+| M-1: `nexus_app` could back-date `superseded_at`, then delete a token inside its retention period and re-insert it (ADR D3) | **Medium** | Fixed in M030: `consumed_at` and `superseded_at` cannot be set earlier than the transaction start |
+| M-2: accepted and revoked invitations could be made valid again, against §2.8.6.4 requirement 3 | **Medium** | Fixed in M030: both columns are write-once |
+| L-1: policy expressions were not tested | Low | Fixed: `test_policy_expressions_exact` |
+| L-2: `tenant_isolation` has no `TO` clause, so it also applies to function owners | Low | Kept as the ADR states it. Functions filter on the send event or the token hash and never rely on this policy |
+| L-3: a resend could keep the old hash | Low | Fixed in M030: changing the send fields requires a cleared hash |
+| L-4: a runtime role can change its own role settings and password | Low | Residual risk: PostgreSQL has no simple revoke. Proposed: check role settings at application start |
+
+RED for the fixes: 5 failed, 86 passed. GREEN after the rebuild: full suite **743 passed**.
+
+**Round 2 (same reviewer).** M-2, L-1 and L-3 closed. M-1 was not fully closed: **M-1b, Medium**. `interval '7 days'` is calendar arithmetic in the session's time zone, which any role can set; a POSIX zone that jumps back within the week made the retention period end in the past, so `nexus_app` could delete a live token. Fixed with `interval '168 hours'`, the fix the reviewer had already tested live. RED: 1 failed, 71 passed (`test_delete_guards_ignore_session_time_zone`); GREEN: 92 passed (guards and RLS). The applied fix itself was not sent back to that reviewer; the Task 6 and 7 reviewer is asked to confirm it.
+
+Accepted by that review as minor: a transaction held open for 7 days could supersede a token with its own start time and then delete it.
+
+### 9.3 Database reset record
+
+| When (UTC) | Action | Reason |
+|---|---|---|
+| 2026-12-15 14:39 | `docker restart g2-postgres` as root (approved), then bootstrap and M010 to M050 | M030 changed after it had been applied; the ledger locks its checksum |
+| 2026-12-15 14:47 | same | M030 changed again (M-1b) |
+| 2026-12-15 15:30 | same, then M010 to M080 | M060, M070 and M080 changed after their review |
+
+### 9.4 Deviations and proposed ADR-005 amendments (proposals only; ADR-005 is unchanged and **Proposed**)
+
+- §2.8.5.5 and §2.8.6.2: add the M-1, M-2 and L-3 rules to the guard tables.
+- §2.3: `member_self_read` is `TO nexus_app`; the ADR example has no `TO` clause.
+- Guards stricter than the tables: `id` is immutable on `invitations`, `sessions` and `user_credentials`; lease holder and expiry change only with a +1 claim (§2.8.5.2); `mail_send_generations` keeps its order; the three send fields change together, with a new event ID, and are all set or all NULL.
+- `invitations.current_send_event_id` is not unique. A unique index is proposed; see the Task 6 evidence.
+- `test_invitation_lookup_function` (parent plan Task 4) runs with Task 7, because the function belongs to M070.
+
+## 10. Tasks 6, 7, 8 and C1 (2026-12-15)
+
+### 10.1 RED and GREEN
+
+| Task | RED | GREEN |
+|---|---|---|
+| 6, M060 | 19 failed, 2 passed | 21 passed |
+| 7, M070 | 11 of 12 failed in `tests/test_token_consumption.py` | 12 passed |
+| 8, interleavings | 3 failed before M070 | 14 passed, three runs in a row |
+| M080 | 8 failed (no file) | 8 passed |
+| C1 | no worker signal handlers: 5 failed. Engine created in the parent: 2 failed | 5 passed, twice |
+
+Full live suite at stage M080: **799 passed**. Database-free: **369 passed, 430 deselected**.
+
+### 10.2 Defects found while building
+
+- **Lock waits (design defect in the M060 and M070 drafts, fixed before they were applied).** When an `UPDATE` waits for a row lock whose holder then changes nothing, PostgreSQL does not evaluate its conditions again. A lease or token that ran out during the wait would have passed. `mail_record_token` and `auth_consume_token` now lock the row first and read the clock afterwards. (For the record's own expiry in `mail_record_token` this was wrong until the fix in §10.4.) Weakening either one in the live database makes `test_reclaim_during_record_token` or `test_consume_expiry_is_checked_after_the_wait` fail. Proposed ADR-005 §2.8.6.4 amendment: state this rule.
+- Three test defects were corrected after they failed: a search-path-dependent comparison, a worker that asked before the lease had ended, and the mailer's own 2 s `lock_timeout` ending the wait early.
+
+### 10.3 Deviations
+
+- `test_prepare_called_once_per_call_form`: the plan expects the forbidden `(f()).*` form to raise the lease generation by more than 1. The live lease makes the later calls `busy`, so the hazard shows as a `prepared` row without its other fields. The test asserts that.
+- The superuser harness does more than observe. With the guard off for one transaction (`backdate`, `tests/mail_helpers.py`), it sets values that the guards refuse to every role: on events, `created_at`, `dispatched_at`, the lease expiry and the send generations; on tokens, `created_at`, `expires_at`, `consumed_at`, `superseded_at` and `purpose`; on invitations, the accepted, revoked and expiry times. All of this is test setup.
+- The operator cancellation (`_runbook`, `tests/test_interleavings.py`) runs its two `UPDATE` statements **as the superuser**. It is an operator path, not an application path, but these tests do not show that a less privileged role can perform it.
+- Two invitations that name the same send event: recording fails with 23505 and stores nothing (`test_two_invitations_sharing_an_event_store_nothing`). A unique index on `current_send_event_id` is proposed.
+- The invitation lookup's name, argument and result type are still placeholders (open item O-1).
+- C1 is in `prototypes/g2-celery-engine`, outside this repository, and uses this project's virtual environment. It creates a synchronous engine, which is the ADR's model for Celery.
+
+### 10.4 Independent security review of M060 to M080 (Opus; a different reviewer from §8.13 and §9.2)
+
+No High. The `168 hours` fix in M030 (M-1b) was confirmed live. Findings:
+
+| Finding | Severity | Disposition |
+|---|---|---|
+| M-1: `mail_record_token` computed the record's expiry before its lock wait. If the lock holder changed nothing, an expired token or invitation still got `send`; consuming it later was refused | **Medium** | Fixed as the reviewer proposed and tested: the row is locked by its own statement first |
+| L-1: two live reset tokens of one user, consumed at once, could deadlock (40P01) | Low | Fixed: all of the user's reset tokens are locked in id order |
+| L-2: M080 accepted a guard trigger narrowed to some columns | Low | Fixed. M080 now also checks RLS enabled and forced, and each definer function's settings and EXECUTE grantees |
+| L-3: 13 of 46 weakened versions of the functions passed the tests | Low | Fixed: tests for every invalid record state, the window condition on `busy`, and verification not superseding reset tokens |
+| L-4: `mail_prepare` reads the clock before its lock wait | Low | Kept and documented in M060: it can only shorten the lease, or accept an event at the very end of its window |
+| L-5: the lookup says `pending` although `token_expires_at` has passed | Low | Open, for the owner: the ADR grants the lookup no access to that column. Acceptance must check it (§2.8.2 f). Proposed: grant the column or keep the two times equal |
+| I-2: `nexus_app` can insert an event with a future `created_at`, whose delivery window then never ends | Info | Open. Proposed ADR amendment: a guard on insert |
+| I-1: some failures raise an error instead of the uniform result that ADR §2.8.3, control 6, asks for. None gave extra access (live) | Info | Open. Not listed here until 2026-12-15 |
+| I-5: `p_worker_id` has no length limit; 10 MB was accepted (live) | Info | Open. Not listed here until 2026-12-15 |
+| I-3, I-4: mailers share one trust domain, and a caller can roll back after seeing a result | Info | By design in the ADR |
+| I-6: both functions lock first and then update, where the ADR asks for one conditional `UPDATE` | Info | Deviation, needed for the lock-wait rule in §10.2 |
+
+RED: 8 failed, 73 passed. GREEN after the rebuild: full suite **825 passed**. These fixes were not sent back to this reviewer; the final reviewer is asked to check them.
+
+## 11. Final review and status (2026-12-15)
+
+### 11.1 Final independent SQL security review (Opus; reviewed no earlier task)
+
+**No High or Medium open.** The five fixes that no reviewer had seen were each verified. 37 hostile migration files left no `CREATE` at commit, and about 40 hostile statements per runtime role broke no boundary. Open findings:
+
+| Finding | Severity | Disposition |
+|---|---|---|
+| L-1: any runtime role can commit `ALTER DEFAULT PRIVILEGES GRANT CREATE ON SCHEMAS TO PUBLIC` for itself. It grants nothing usable, but the SEC-L4 gate then refuses every later migration, and only that role or a superuser can undo it | Low, availability | **Open.** Recovery: as that role, `ALTER DEFAULT PRIVILEGES REVOKE CREATE ON SCHEMAS FROM PUBLIC`. Not changed, because a gate change now would be unreviewed. Proposed: limit rule 4 to roles that can create a schema |
+| L-2: §8.5 and §8.6 were missing, although the plan said they were written | Low, records | Written; §8.5 was incomplete and was corrected again after §11.4 |
+| L-3: `invitations.current_send_event_id` is not unique, and the event's tenant is not compared with the invitation's. An event of tenant A linked only from an invitation of tenant B is mailed, to B's own invitee. Two links fail closed | Low | **Open.** Proposed: a partial unique index; a tenant match needs an ADR change, because the prepare owner cannot read `outbox_events.tenant_id` |
+| I-1: `mail_prepare` returns no `user_id` for invitations, even if the invitee has an account (ADR §2.8.2 b, field 6) | Info | Deviation: retries must derive the same token, and the invitee may register in between |
+| I-2: a reset token created in a transaction still open when an older one is consumed stays valid | Info | Open. Proposed: document it, or lock the user row |
+| I-4: removing only the `ORDER BY` in `auth_consume_token` fails no test | Info | Open |
+| I-5: runtime roles can create large objects (PostgreSQL default) | Info | Residual risk |
+
+### 11.2 Log reconciliation after §8.14
+
+Read as root with `docker logs --tail`, from 14:01 to 15:56 UTC. The first row overlaps §8.14. Every session has a disconnection line, no PID was reused within a run, and every login used SCRAM-SHA-256.
+
+| Run started (UTC) | Sessions | `postgres` sessions |
+|---|---|---|
+| 13:39 (from 14:01) | 12,398 | 1,021 `g2-harness` |
+| 14:39 | 5,125 | 136 `g2-harness`, 5 `g2-bootstrap`, 1 `psql` |
+| 14:48 | 16,252 | 2,799 `g2-harness`, 5 `g2-bootstrap`, 1 `psql` |
+| 15:30 | 3,697 | 640 `g2-harness`, 5 `g2-bootstrap`, 1 `psql` |
+
+Other `FATAL` lines are backends that tests ended on purpose, and one lost protocol synchronization during the final review (not traced). The first and last rows were corrected on 2026-12-15: the first count had put one `psql` session of the image's own start-up in the wrong row.
+
+**What this does and does not show.**
+
+- The log shows who connected and when, **not which SQL ran**. All superuser sessions in it use those three names.
+- The fixture gate limits which tests can open a superuser session through the project's helpers. It does not limit what a marked test then runs, and a direct `psycopg.connect` would bypass it. That no application path ran as the superuser rests on reading the tests.
+- **Superuser use outside pytest**, where the gate does not apply: scripts of the reviews in §9.2, §10.4 and §11.1, and two of the controller's own scripts, `dbg.py` and `mutfn.py`. Some of these scripts replaced function bodies for mutation checks and then restored them. The log cannot separate these sessions from pytest's, because both are named `g2-harness`.
+- **Not fully reconciled:** runs before 13:39 UTC on 2026-12-15, including the 96, 433 and 569 test runs and the lock-timing runs in §8.12.
+- The controller extracted the log as root. Nobody else has checked that the extraction is complete.
+
+**Delayed privilege check** (owner's condition, §8.13): `test_privileges.py` and `test_roles.py`, 265 passed at 15:55, more than 25 minutes after M080.
+
+### 11.3 Acceptance criteria (parent plan §6)
+
+| # | Status |
+|---|---|
+| 1 Tests on the pinned versions | Met (newer run with saved raw output: 841 passed, §12.1): 825 passed (PostgreSQL 18.7, psycopg 3.3.10, Python 3.14); C1 5 passed; database-free 369 passed. Tested on the working tree on top of `4724b8c`; M030 to M080 and their tests are not committed |
+| 2 Privileges equal the specification | Met |
+| 3 No superuser in application paths | **Met** for the final suite and C1, confirmed by the audit in §11.4. Basis: reading the tests, plus logs from 13:39 to 15:56 UTC on 2026-12-15, with the limits in §11.2 |
+| 4 Guard rules tested both ways | Met |
+| 5 Context, policies, lookup | Met, one session at a time |
+| 6 Forced interleavings | Met |
+| 7 SQL security review | Met |
+| 8 Deviations recorded | **Partly met** (§11.4) |
+
+**Not all eight criteria are met.** The final review rated 3 and 8 "partly met". The controller then marked both as met, which was premature for 8. The audit in §11.4 rated 3 met and 8 partly met. The additions made after that audit have not been independently checked.
+
+### 11.4 Evidence audit and project owner decisions (2026-12-15)
+
+A fresh Opus auditor, who had done none of the earlier work, checked criteria 3 and 8 by reading only, with no database access. It found no new exploitable defect.
+
+**Criterion 3: Met.** Its own recount gave the totals now in §11.2. It also worked out how many superuser sessions the marked tests should open: 165 for the final 825-test run and 32 for the delayed check. The log has exactly those numbers. This proves the number of sessions, not their content.
+
+**Criterion 8: Partly met.** The deviations below were missing from this record. None has been decided.
+
+| # | Deviation | Reason and effect | Disposition |
+|---|---|---|---|
+| 1 | M060 and M070 omit the bracket's `DO` assertion | §8.5 | **Open**, §8.5 |
+| 2 | `mail_prepare` takes the lease **before** it looks for the linked record. If the record is missing or invalid, the event keeps the raised lease generation, is closed as `skipped`, and the caller gets `skip` | **The ADR is ambiguous.** §2.8.4.3, condition 5, allows a lease only if the linked record exists, all in one `UPDATE`. §2.8.5.4, item 2, says conditions on other tables are not part of the atomic claim and are re-checked by `mail_record_token`. The code follows the second. Claim and closure are one transaction, so no usable lease remains. `test_prepare_closes_event_of_invalid_record` asserts this behaviour | **Open.** Proposed amendment: remove condition 5 from the claim, and state that an event without a valid record is closed as `skipped`. The alternative is to change the SQL |
+| 3 | `track_functions = 'pl'` (ADR §2.8.3, control 6) is not set in the compose file, bootstrap, migrations or scripts. The comparison of call counts with dispatched events, and its alert, do not exist either | No reason was recorded. Effect: an unusual number of mail function calls would not be noticed. The preventive checks do not depend on it | **Open.** Needs a server setting and monitoring, or an amendment that moves it to a later phase |
+| 4 | Tasks 3 to 8 and C1 had **no separate spec-compliance review and no separate code-quality review**, and one session implemented them instead of a fresh implementer per task (parent plan §8, rule 2) | No reason was recorded and the owner has not waived it. These tasks had security reviews instead (§9.2, §10.4, §11.1); C1 had only a light check in the final review | **Open.** Run the reviews, or the owner accepts their absence |
+| 5 | `mail_record_token` returns `mismatch` for a hash that is not 32 bytes, and `skip` when 8 generations have already been authorized to send | The ADR defines neither case. Both store nothing and allow no send | **Open.** Proposed amendment: define both |
+| 6 | One database serves many test sessions; parent plan §5 asks for one per session | Each rebuild needs a container restart, which the user approves. Tables are truncated between tests | Recorded; not decided |
+| 7 | The main lease-boundary test sets the lease expiry directly; the plan asks for a 2 s lease and a wait | Inferred: faster and exact at the boundary. Tests in `test_interleavings.py` do wait for a lease and a record to expire | Recorded; not decided |
+| 8 | `spec/privileges.yaml` holds no role attributes, memberships or RLS policies, which parent plan §4, item 1, lists | Other tests check them (`test_roles.py`, `test_rls.py`); SC-5 noted part of this | Recorded; not decided |
+| 9 | The operator cancellation is tested as the superuser | §10.3 | Recorded; not decided |
+
+**`OQ-30` placeholders used.** These are prototype values, **not decisions**; `OQ-30` stays **Open**.
+
+| Value | Placeholder | Where |
+|---|---|---|
+| Mail lease | 30 s | M060 |
+| Delivery window | 24 h | M030, M060, test relay |
+| Maximum send generations per event | 8 | M020 `CHECK`, M060 |
+| Maximum dispatch attempts | 8 | Test relay only |
+| Redispatch interval | 5 min | Test relay only |
+| Token retention | 7 days, written as 168 hours | M030 |
+
+Token lifetimes, resend limits and key rotation are also part of `OQ-30`. The prototype sets no value for them.
+
+**Project owner decisions, 2026-12-15**
+
+- **SR-1: not closed.** The live M020 catalog review (§8.10) is **not** fully independent, because the session that ran it had also changed the test harness. Its results stay as supplemental evidence. *(That review has since been done by an independent reviewer: §12.2.)* **Step 10 stays open** until a genuinely independent reviewer meets the D2b requirement of the Task 2 plan (§7). The later reviews in this file are not claimed to meet it.
+- **SR-4: accepted residual.** The default PUBLIC `USAGE` on the 20 automatically generated types (the row type and array type of each of the 10 tables) is accepted. It gives no access to the data in those tables. The acceptance covers only these 20 types and **does not authorize broader PUBLIC privileges on future custom types**.
+
+**Older Low findings**
+
+| ID | Disposition |
+|---|---|
+| L-3: `OWNER TO` is matched only at the end of a statement | **Fixed later, §12.4.** When this was written: the code is unchanged (`_OWNER_TO`, `scripts/apply.py`), and the SEC-L4 gate does not check table ownership. PostgreSQL's own rules and the ownership test after commit still limit it (§8.9) |
+| L-6: the provisional lookup contract has no argument count | **Retained, open.** Tied to O-1 |
+| L-7: Unicode case-folding in the scanner | **Fixed later, §12.4.** Failed safe before (§8.9) |
+| SR-3: the scanner accepts some statements that only the oracle catches, after commit | **Retained, open.** The SEC-L4 gate closes only the schema-`CREATE` part, not the statements listed in §8.9 |
+| SR-4: PUBLIC `USAGE` on row and array types | **Closed as an accepted residual** (above) |
+| R-1: a later pytest option can switch off the password protection in tracebacks | **Fixed later, §12.4.** Until then: do not use `-l`, `--full-trace`, `--tb=long` or `--tb=auto` against the database |
+| N-1: the check for such options detects but does not prevent | **Fixed later, §12.4** |
+
+**Task 2 plan file (corrected 2026-12-15).** Its Step 10 box is now unticked, and its status line now says that Task 2 is not fully accepted. SR-1 and the independent D2b review were **open** at that time (now: §12.2). The SEC-L4 gate does not replace that review.
+
+### 11.5 Open decisions
+
+- **ADR-005** stays **Proposed**. Accepting it is a separate decision by the project owner. Adopting **`auth_consume_token`** (the Proposed §2.8.8.2) is decided with it.
+- **OQ-22** (concurrent use of one `AsyncSession`): **Open**, gate G3. Nothing here may be cited as closing it.
+- **OQ-30** (timing values and limits): **Open**.
+- **OQ-33** (RLS on `users` and `tenants`): **Open**. The optional experiment E1 was not run.
+- **OQ-34** (a function for invitation consumption): **Open**. The optional experiment E2 was not run.
+- **O-1** (the invitation lookup's name, argument and result type): open.
+- **Step 10:** open, for the owner to close. SR-1: the independent review is completed (§12.2).
+- The G2 gate also needs decisions outside this prototype (§12.7).
+- The deviations in §11.4, the retained Lows, and the open findings and proposed amendments in §8.5, §9.2, §9.4, §10 and §11.1.
+
+## 12. Closure sprint (2026-12-15 to 2026-12-16)
+
+**Later decisions, reviews and status: §13.** Where an earlier section differs from this one, this one applies; where §13 differs, §13 applies.
+
+### 12.1 Evidence register
+
+All paths are under `evidence/`. `SHA256SUMS` there lists every file except itself. A scan found none of the five current `.env` passwords in any text file listed here.
+
+| Path | Content |
+|---|---|
+| `independent-d2b-initial-review/` | Package, scripts and raw output of the first independent D2b review (29 files, identical to the reviewer's originals), plus `REPORT-initial-d2b-review.md` |
+| `independent-m020-review/` | The M020 follow-up: build record, queries, raw comparison, planted-object runs, clean-up and before/after state (41 files, identical to the originals), plus `REPORT-m020-follow-up.md` |
+| `task2-acceptance/01-r1-red.txt` | Raw R1 run: 125 failed, 98 passed, 146 errors |
+| `task2-acceptance/02-unit-green.txt` | Raw phase U run: 140 passed |
+| `task2-acceptance/03-r2-stage-b0.txt` | Raw R2 run at stage B0: 27 failed, 403 passed, 3 deselected |
+| `task2-acceptance/04-…`, `05-green-stage-m020.txt` | Checksums before GREEN, and the raw GREEN run at stage M020: 433 passed |
+| `task2-acceptance/06-*` | The original `reconcile-harness.sh`, the saved server logs, the wrapper that applies the script to them, and its output |
+| `task2-acceptance/07-…`, `08-…` | RED and GREEN for the fixes in §12.4 |
+| `task2-acceptance/09-*` | Read-only catalog snapshot script, with its output before and after the full run |
+| `task2-acceptance/10-full-suite-stage-m080.txt` | Raw full live run at stage M080: **841 passed** |
+| `task2-acceptance/11-*` | Raw C1 run: **5 passed**, and the catalog snapshot after it |
+| `task2-acceptance/12-…` | Full report of the re-review of the fixes in §12.4 |
+| `independent-task-reviews/` | *Added later.* Brief and reports of the reviews of Tasks 3 to 8 and C1 (§13.2), and the C1 fix with its runs (§13.3) |
+| `l6-lock/` | *Added later.* RED, GREEN, live run, diffs, catalog snapshot and review report for L-6 (§14.2) |
+| `adr-005-wording/` | *Added later.* Diffs, final hash and report of the ADR-005 wording review (§14.6). It approves the wording, not the ADR |
+| `closure-audit/` | *Added later.* Report of the independent closure audit (§14.8), and the `uv` checks (§14.3) |
+| `final-acceptance/OWNER-DECISION.md` | *Added 2026-12-17.* The owner's final acceptance of the prototype, word for word (§15) |
+
+**Where these files come from.** The three reports are the reviewers' own text, extracted byte for byte from the stored session transcripts; nothing was reconstructed. Files 01 to 05 are the original outputs of 2026-12-12, found in the scratch folders of those sessions; their counts match §8.1, §8.1.1, §8.2 and §8.3. They were not under version control before this, so their file dates and their agreement with those sections are the only proof of origin.
+
+**Still not available:** the server log of the 2026-12-12 and 2026-12-14 clusters, and the raw output of the 569, 642, 743, 799 and 825 runs. Run 10 replaces the 825 result.
+
+### 12.2 SR-1, A-1 and the independent D2b review
+
+- **SR-1: independent M020 review completed.** A reviewer who had done none of the implementation compared a live database at stage M020 with the specification, using their own queries: **0 missing, 0 unexpected**. This is the review that the owner's decision in §11.4 asked for. The database was a temporary cluster built from the same image digest and the unchanged bootstrap, M010 and M020 files (`r-hashes.txt`, `r-m020-comparison.txt`, `r-after-m020.txt`).
+- **A-1: live detection demonstrated.** The project's own tests detected a planted view in `nexus`, a planted table in `nexus_meta`, and `SELECT` grants to `pg_monitor` and `pg_read_all_data` (`r-a1-summary.txt`). Nothing in the suite repeats this. Only `test_no_unexpected_objects` and `test_full_acl_matches_spec` catch these cases, so they must not be deselected.
+- **Temporary container removed:** `07-cleanup.txt` shows `g2-m020-tmp: gone`, port 55433 free and no volume left. The port was closed again when checked on 2026-12-15.
+- **`g2-postgres` unchanged by that review:** `02-g2-postgres-before.txt` and `08-g2-postgres-after.txt` are identical (stage M080).
+- **D2b gate:** the reviewer has no open High or Medium finding, apart from the formal closure of SR-1. The SEC-L4 Medium counts as accepted by the owner (§8.13).
+
+**Step 10 stays unticked.** The review work is done. The reviewer leaves closing it to the owner, who must also accept or schedule the remaining Lows (§12.5).
+
+### 12.3 Task 2 acceptance criteria (Task 2 plan §8)
+
+| # | Status | Evidence |
+|---|---|---|
+| 1 | **Met** | The named tests for C-1 to C-5 passed at M020 (file 05). C-6: both the round 1 reviewer and the D2b reviewer found no D8 item security-relevant. C-7: ADR-005 is Proposed |
+| 2 | **Met** | File 05: 433 passed with `-W error`, nothing deselected, including the 96 Task 1 tests |
+| 3 | **Met** | Files 01 and 03. The raw R1 reasons add up to the recorded 271: schema `nexus` missing 129, `NotImplementedError` 128, schema `nexus_meta` missing 12, `template0` 1, unscoped settings 1. R2 has exactly the 27 failures that plan §5.1 names |
+| 4 | **Met**, independently supported | Zero missing and zero unexpected at M020; all 90 role/table cases passed there (`r-m020-comparison.txt`, `r-a1-0-start.txt`) |
+| 5 | **Met** | The five mutation tests passed live at M020 (file 05) and at M080 (file 10) |
+| 6 | **Met** | Files 05 and 10; the spec reviewer approved the YAML (§8.7) and the lock (§8.8) |
+| 7 | **Met** | All named ledger, lock and scanner tests passed live at M020 (file 05) and at M080 (file 10) |
+| 8 | **Met** | The composite-return test and the owner-transfer tests passed live at M020 (file 05) and at M080 (file 10) |
+| 9 | **Ready, waiting for Step 10** | No reviewer has an open High or Medium. The box is the owner's to tick (§12.2) |
+| 10 | **Met**, with the limit below | `neither=0` and `FATAL_during_startup=0` in every server run in the saved logs (`06-reconcile-result.txt`) |
+| 11 | **Not met as written** | Deviation statement in §12.6; accepted by the owner on 2026-12-16 (§13.1) |
+
+**Criterion 10, limit.** The script's counting part ran unchanged on saved logs, not on `docker logs`, so no root access was needed. It ran once per server start, because process IDs start again with each one. At stage M020 (13:39 to 14:15 UTC on 2026-12-15) it gives `authorized=1335 with_disconnection=1335 neither=0`. The log of the cluster on which GREEN first ran (2026-12-12) no longer exists, so that run itself is not covered. Runs after 15:56 UTC are not covered either.
+
+**Why the full suite and C1 were run again.** The raw output of the earlier runs had not been saved, and `scripts/apply.py` and `tests/conftest.py` changed in §12.4. The catalog before and after is identical except for one line: the size of the empty table `users` went from 8192 to 0 bytes, because the tests truncate it. The server was not restarted (start time 2026-12-15 15:30:12 UTC).
+
+### 12.4 Findings closed
+
+| ID | Result |
+|---|---|
+| L-3 | **Fixed** in `check_owner_transfers`: `OWNER TO` is now found anywhere in a statement |
+| L-7 | **Fixed** in the same function: a non-ASCII character outside quotes and comments is refused |
+| R-1, N-1 | **Fixed** in `tests/conftest.py`: pytest stops before any test if `--tb=long`, `--tb=auto`, `-l` or `--full-trace` is in effect, from any source. Known limits: `--noconftest` or `--confcutdir`, combined with such an option, skips the check, and `--pdb` shows values when asked. Do not use them against the database |
+| A-1 | **Closed** by the demonstration in §12.2 |
+| A-2 | **Closed: cause found.** The three catalog rows were rewritten by the final reviewer's scripts (§11.1). `dos.py` (15:43 UTC) changed and restored two settings of `nexus_mailer`. `mut.py` (15:47 UTC) replaced and restored `mail_record_token` and `auth_consume_token`. That order matches the transaction IDs. The reviewer's catalog snapshots from before and after are identical, and the D2b review found all function bodies equal to the files |
+
+RED: 12 failed, 203 passed (file 07). GREEN: 385 passed database-free (file 08), 841 passed live (file 10). All eight real migration files are still accepted. The scanner now also lets through two forms that PostgreSQL itself should reject as syntax errors (`OWNER TO nexus_migrator,<word>` and `OWNER TO ,…`; not run on a server). No grant, role, migration or ADR changed.
+
+**Independent re-review.** A fresh Opus reviewer who wrote none of it confirmed **L-3 and L-7 closed, and R-1 and N-1 closed for the options named** (`task2-acceptance/12-REPORT-fix-re-review.md`). It compared the old and new checks on 400,000 random inputs and found no bypass in valid top-level `OWNER TO` statements. Its one new Low, the limits above, was handled as it proposed: the test's description was narrowed and the limits are recorded here. It used no database.
+
+It also noted that the scanner accepts `CREATE SCHEMA … AUTHORIZATION nexus_app`, and `SET ROLE` outside a bracket, both before and after this change. These belong to SR-3 (§12.5). `nexus_migrator` has no `CREATE` on the database (`test_migrator_has_no_database_create`), so it cannot create a schema.
+
+### 12.5 Findings and questions that stay open
+
+"Recommended" is the controller's proposal. **When this table was written, none of these had been decided. The owner has since decided the items in §13.1;** the others are still open.
+
+| Item | Recommended disposition | Owner and condition |
+|---|---|---|
+| L-6: the lock does not cover the lookup's arguments | Defer with O-1. The fix changes the spec lock | Project owner, when O-1 is decided |
+| SR-3 and A-4: a migration can commit a bad grant or a planted function; the oracle finds it only afterwards | Accept for the prototype. For Phase 2, require the full privilege comparison inside the migration transaction. This is the same class as the accepted SEC-L4 limitation | Project owner; before the first Phase 2 migration |
+| A-3: the SEC-L4 tests commit hostile objects and clean up afterwards; a hard kill could leave them | Accept for this disposable database. Later tests refuse to run until it is cleaned. Never run this suite against a shared database | Project owner |
+| M060 and M070 have no bracket assertion (§8.5) | Amend the plan: the SEC-L4 gate replaces it here, and Phase 2 needs an equivalent gate. Adding the assertion needs a database rebuild | Project owner |
+| `mail_prepare` takes the lease before it looks for the record (§11.4, 2) | Amend ADR-005: remove condition 5 from the claim; an event without a valid record is closed as `skipped`. The code and its test already do this | Project owner, with ADR-005 |
+| `track_functions` is not set (§11.4, 3) | Defer to Phase 2 together with the monitoring it feeds; alone it changes nothing | Project owner; before the mailer is deployed |
+| No separate spec and code-quality reviews for Tasks 3 to 8 and C1 (§11.4, 4) | Owner's choice: run them, or accept their absence. Until then parent criterion 8 stays **partly met** | Project owner |
+| `mail_record_token` results that the ADR does not define (§11.4, 5) | Amend ADR-005 as proposed there | Project owner, with ADR-005 |
+| Deviations 6 to 9 in §11.4 | Accept for the prototype | Project owner |
+| §11.1 L-1: a runtime role can block later migrations | Accept for the prototype; the recovery is documented. Decide on rule 4 before Phase 2 | Project owner |
+| §11.1 L-3: `current_send_event_id` is not unique and the tenant is not compared | Add a partial unique index in the real schema | Project owner, with ADR-005 |
+| §10.4 L-5 and SC-4: the lookup ignores `token_expires_at` | Grant the column, with O-1 | Project owner, with O-1 |
+| §9.2 L-4: a runtime role can change its own settings | Accept; check the role settings at application start | Project owner; Phase 2 |
+| SR-5: `nexus_app` has no timeouts, although ADR-005 asks for 5 s | Defer to Phase 2 | Project owner, with OQ-30 |
+| SR-6: the inviter need not be a member of the tenant | Design decision | Project owner, with ADR-005 |
+| SC-2: the YAML header does not state its limit | Correct it at the next approved `spec/` change | Project owner |
+| Infos: §10.4 I-1, I-2 and I-5; §11.1 I-1, I-2, I-4 and I-5; I-4 in §8.5; R-3, N-2 and N-3 in §8.11; CQ-6; the notes in §8.9 and §8.12; D8 items 1 to 5 | Accept for the prototype; carry §10.4 I-2 and §11.1 I-2 into the ADR-005 review | Project owner |
+| ADR-005, including `auth_consume_token` | Stays **Proposed**. By the roadmap, accepting it is a separate decision after G2 | Project owner; before Phase 2 |
+| OQ-22 | Stays **Open** | Gate G3 |
+| OQ-30 | Stays **Open**; the prototype values are placeholders | Project owner; before Phase 2 exit |
+| OQ-33, OQ-34 | Stay **Open**; experiments E1 and E2 were not run and are optional | Project owner, with ADR-005 |
+| O-1: the lookup's name, argument and result type | Approve the form already built, `nexus.invitation_lookup(bytea)`, or name another | Project owner |
+
+### 12.6 Criterion 11: deviation statement (accepted by the owner on 2026-12-16, §13.1)
+
+> **Deviation from Task 2 plan §8, criterion 11.**
+>
+> 1. **Identity.** 11 of the 26 commits in `e48e079..4724b8c` (all from 2026-12-14, `b6223ae` to `4724b8c`) carry a personal Git identity instead of `G2 prototype <g2-prototype@localhost>`. The other 15 use the neutral identity.
+> 2. **Later-task files.** Files of Tasks 3 to 8 exist in the working tree, uncommitted. They were written on 2026-12-15 under the owner's instruction to complete all remaining G2 tasks, while Step 10 was still open.
+>
+> The rest of the criterion holds: ADR-005 is Proposed and its file was last changed on 2026-12-12 at 15:04, before Task 2; the Task 2 commits are on `g2-task2` only; no remote is configured, so nothing was pushed.
+>
+> **Effect:** none on the database, the privileges or the test results. The personal identity would become visible if the repository were ever shared.
+>
+> **Proposed ruling:** accept both. Rewriting the 11 commits would change the hashes that this file cites.
+
+### 12.7 Parent plan criteria and the G2 gate
+
+**Parent plan §6:** criteria 1 to 7 are met; criterion 1 now rests on files 10 and 11. Criterion 8 stays **partly met**, because deviation 4 in §11.4 has neither a reason nor an owner ruling.
+
+**The G2 gate is wider than this prototype.** [DEVELOPMENT_ROADMAP](../../docs/DEVELOPMENT_ROADMAP.md) also requires the following, and none of it was done as of 2026-12-16:
+
+- ADR-003 accepted for its established decisions (its status is **Proposed**);
+- ADR-004 accepted if its review criteria are met (its status is **Proposed**);
+- `OQ-13`, `OQ-19` (initial), `OQ-23` and `OQ-25` answered (PROJECT_REQUIREMENTS shows no answer for any of them).
+
+## 13. Owner decisions, independent task reviews and G2 status (2026-12-16)
+
+**Later decisions and the current status: §14.** Where an earlier section differs from this one, this one applies; where §14 differs, §14 applies.
+
+### 13.1 Owner decisions recorded
+
+The project owner gave these decisions on 2026-12-16. "Check" says what was compared before the decision was recorded.
+
+| Item | Decision | Check, and what stays open |
+|---|---|---|
+| Criterion 11 | Deviation in §12.6 accepted: the 11 commits with a personal identity, and the later-task files. Commit history and hashes are preserved | Nothing was committed or pushed |
+| SR-3 and A-4 | Accepted for this prototype. **Condition:** Phase 2 must check privileges before commit | Condition recorded in the Task 2 plan (§13) and the roadmap (Phase 2) |
+| A-3 | Accepted, because the prototype database is disposable | The limit in §12.5 stays: never run this suite against a shared database |
+| L-6 | Deferred until O-1 is resolved | O-1 was resolved by the same set of decisions, so **L-6 is now due**. It is still open: the fix removes the `name_provisional` markers and changes the approved final-spec lock, so it needs a go-ahead and a spec review (§13.6) |
+| M060 and M070 bracket assertion (§8.5; §11.4, 1) | The SEC-L4 gate replaces it. No rebuild | The gate does check schema `CREATE` before every commit (§8.13). Plan §3.5.2 and `migrations/000_constants.md` amended. Another migration tool needs an equivalent gate (roadmap, Phase 2) |
+| `track_functions` (§11.4, 3) | Deferred to Phase 2, with its monitoring | Roadmap, Phase 2: before the mailer is deployed |
+| `mail_prepare` lease order (§11.4, 2) | ADR-005 amended to the implemented order | §2.8.4.3 and §2.8.6.4, requirement 2. The Task 6 reviewer checked the first text against the SQL: correct, with two additions, which were made (A-1, A-2) |
+| O-1 | `nexus.invitation_lookup(bytea)` approved as implemented | Compared with ADR-005 §2.4 by the controller, then independently by the Task 7 reviewer: it meets every control that a database function can meet. The rate limit, the uniform client response and the acceptance steps belong to the service and do not exist yet. The comment in M070 still says "placeholders", because the ledger locks that file's checksum. §10.4 L-5 stays open |
+
+### 13.2 Independent reviews of Tasks 3 to 8 and C1
+
+One fresh reviewer per item, none of whom had done any earlier work. Brief and reports: `evidence/independent-task-reviews/`. The reviewers worked from the files and the saved raw runs, without database access. The controller ran the checks in §13.3.
+
+| Item | Specification | Code quality | High / Medium / Low |
+|---|---|---|---|
+| Task 3, guards | Approved with Lows | Approved with Lows | 0 / 0 / 3 |
+| Task 4, RLS and grants | Approved with Lows | Approved with Lows | 0 / 0 / 5 |
+| Task 5, pool reuse | Approved with Lows | Approved with Lows | 0 / 0 / 5 |
+| Task 6, mail functions | Approved with Lows | Approved with Lows | 0 / 0 / 11 |
+| Task 7, token consumption and lookup | Approved with Lows | Approved with Lows | 0 / 0 / 5 |
+| Task 8, interleavings | Approved with Lows | Approved with Lows | 0 / 0 / 6 |
+| C1, Celery, first review | **Not approved** | **Not approved** | 0 / 2 / 4 |
+| C1, after the fix | Approved with Lows | Approved with Lows | 0 / 0 / 3 |
+
+**Limit.** Parent plan §8, rule 2, asks for a specification reviewer *and* a separate code-quality reviewer per task. Here one reviewer gave both verdicts for each item, as the owner's instruction of 2026-12-16 arranged it.
+
+### 13.3 C1: defects found, fixed and reviewed again
+
+| Finding | Severity | Fix |
+|---|---|---|
+| M-1: the shutdown test also passed when the engine was never disposed, because a backend ends when its client exits. "Disposes its engine at shutdown" is a G2 criterion | **Medium** | The child records each connection that its pool closes. The test requires exactly one record per child, for the right backend |
+| M-2: the context test also passed with session-level context, because each task overwrites the setting before reading it | **Medium** | The probe reads the setting before it sets it. The test requires it to be empty every time |
+| L-1: the password guard of §12.4 was not active in C1 | Low | `pytest_configure` is now shared |
+| L-2: a worker that started too slowly was left running | Low | It is stopped on failure, and the start limit is 120 s |
+
+**Proof** (`c1-fix/`). Each rule was broken in a temporary copy, since deleted:
+
+| Variant | Old tests (file 1) | New tests (file 2) |
+|---|---|---|
+| As written | 5 passed | 5 passed |
+| Dispose handler removed | **5 passed** | 1 failed: `test_shutdown_disposes_engine` |
+| Session-level context | **5 passed** | 1 failed: `test_tenant_context_per_task` |
+
+Final suite on the final files: **5 passed** (file 3, with file hashes). The lifecycle code was correct before the fix; only the proof was missing. §10.1 and §12.1 cite the older C1 run, which did not prove disposal.
+
+**Re-review.** A second fresh reviewer, who had done none of the earlier work, found **M-1, M-2, L-1 and L-2 closed** (`REPORT-C1-fix-re-review.md`). **Limit:** M-2 is closed for `app.tenant_id` only. `app.user_id` is always set to `''` and never read back, so a session-level setting of that one alone would still pass (new Low, A-1). The same reviewer approved the ADR-005 text of 2026-12-16 with three Lows. B-1 and B-3 were corrected as proposed, after that review; nobody has reviewed those last wording changes. B-2 is in §13.4.
+
+**Other checks run**
+
+- Database-free suite before any change: 385 passed. No file in `g2-db-security` that this suite tests has changed since, so the full live suite was **not** run again; file 10 (841 passed) still applies.
+- Live catalog, read-only, before and after all C1 runs: identical to `11-catalog-after-c1.txt`. The server was not restarted.
+- `pg_parameter_acl`: no rows (asked for by the Task 4 reviewer, T4-4).
+- T7-3 confirmed: `auth_tokens` has no index on `user_id`. With sequential scans switched off, the planner still has to walk the whole primary key.
+
+The other live checks that the reviewers listed are optional. They did not affect a verdict and were not run.
+
+### 13.4 Open Lows from these reviews
+
+No finding below shows a broken boundary. "Recommended" is the controller's proposal; none had been decided when this table was written. **Dispositions: §14.4.**
+
+| Group | Findings | Recommended |
+|---|---|---|
+| Tests that would miss a future mistake; the code is correct by reading | Task 3 L-1; T4-1, T4-2, T4-4; T5-1 to T5-4; Task 6 T-1 to T-4; T7-4, T7-5; T8-1 to T8-5; C1 re-review A-1 | Accept for the prototype. Carry them into the Phase 2 test suite, which is written new |
+| Phase 2 design | T7-3: a reset request with an unknown hash reads all of `auth_tokens`, without signing in. T7-2: invitation acceptance was never run end to end | Phase 2: return early when the hash is unknown, or index `user_id`; test acceptance with two callers at once |
+| Purpose mismatch raises no alert (Task 6 S-1) | ADR §2.8.5.3 asks for `skip` **and** an alert. The functions return a plain `skip` | Amend the ADR, or add a distinct outcome in Phase 2 |
+| ADR-005 §2.8.6.4 (re-review B-1, B-2) | Requirement 2 and the transition table do not describe the lock, read and update pattern of `mail_record_token`. Requirement 3 says that validity only moves to invalid, but no guard stops `nexus_app` from extending `invitations.expires_at` | Amend the ADR with the lock-wait rule of §10.2; name the exception in requirement 3, or add a guard in Phase 2 |
+| ADR and TESTING disagree with each other (T8-6, Task 6 S-2) | After completion, `mail_record_token` returns `stale`, as §2.8.4.4 says. §2.8.5.2 and TESTING say `skip` | Change both to `stale` |
+| Already recorded | T4-5 (§9.2 L-2), T7-1 (§10.4 L-5), Task 6 S-4 (§11.1 L-3); Task 6 S-3 is decided in §13.1 | As in §12.5 |
+| Celery approval (C1 L-4) | The parent plan still says that `celery` is not approved for use. The records show approval to lock the version, and a request to build C1 | The owner confirms it |
+
+### 13.5 Deviations added to the record
+
+These come from the reviews and were not listed before. Each has a proposed amendment or a reason.
+
+| Deviation | Reason or proposed amendment |
+|---|---|
+| `sessions:insert_initial_state` is in no ADR guard table (Task 3 L-3) | Proposed: add it to the guard table in ADR-005 |
+| `current_send_event_id` may change alone, although §2.8.5.5 says that the three send fields change only together (Task 3 L-2) | The SQL comment gives the reason. Proposed: correct the ADR wording |
+| M050 gives no stated reason for `DELETE` on `tasks`, as §2.8.8.4 requires (T4-3) | `tasks` is a provisional stand-in (T-8, §8.5). The applied file's checksum is locked |
+| No test reads `pg_parameter_acl` (parent plan §4; T4-4) | Checked by hand: no rows (§13.3) |
+| Initial dispatch in the test helper is a plain `UPDATE`, not `FOR UPDATE SKIP LOCKED` (T8-4) | The relay process is outside the prototype (parent plan §7). Phase 2 |
+| Two interleavings named in TESTING §10 are missing (T8-3) | The parent plan's Task 8 table does not list them. Phase 2 |
+| The C1 probe uses an engine connection and a direct `set_config`, not a `Session` with the `after_begin` hook (C1 L-3) | Parent plan, C1 step 3, allows it. The hook on a synchronous worker `Session` is **not shown** by this prototype. Phase 2 |
+| Purpose mismatch without an alert; `stale` after completion | §13.4 |
+
+**Correction to §9.1.** "For every transaction" means the paths tested there: commit, rollback and pre-ping reconnect. Savepoints were not tested on PostgreSQL.
+
+### 13.6 Open questions
+
+| Item | State | What a decision needs |
+|---|---|---|
+| OQ-22 | **Open**, gate G3 | Not covered by this prototype |
+| OQ-30 | **Open**, before Phase 2 exit | The prototype values are placeholders |
+| OQ-33: RLS on `users` and `tenants` | **Open** | Whether the added protection against accidental disclosure across tenants is worth another `SECURITY DEFINER` function for sign-in. It needs: (1) evidence for sign-in, registration uniqueness, member lists, `myTenants` and invitations to existing users under such policies. ADR §2.8.8.3 says that it needs the G2 prototype, and experiment E1 was not run; (2) the name and result of the sign-in function; (3) a timing choice, because adding it after Phase 2 changes sign-in and tenant resolution |
+| OQ-34: a function to consume invitations | **Open** | Whether invitations should follow the `auth_consume_token` pattern. It needs: (1) the decision on `auth_consume_token` itself, taken with ADR-005; (2) whether the function also sets the tenant context and creates the membership, or only marks the invitation; (3) whether the lookup then still needs the hash. Experiment E2 was not run. T7-2 and §10.4 L-5 belong to the same decision |
+| L-6 | **Due** | A go-ahead to change `spec/privileges.yaml`, its lock and the related tests, followed by a spec review. No database change |
+| Items in §12.5 that §13.1 does not name | **Open**; recommendations unchanged | The owner accepts them or chooses otherwise |
+
+### 13.7 Acceptance status
+
+**Task 2 (plan §8).** Criteria 1 to 8 and 10: **Met** (§12.3; no new evidence against them). Criterion 11: **closed by an accepted deviation**, not met as written. ADR-005 is still Proposed. Its text was unchanged throughout Task 2 and was amended on 2026-12-16 by the owner's decision. Criterion 9: no reviewer has an open High or Medium, but **Step 10 is still for the owner to close**. The remaining Task 2 items are L-6, SR-5, SR-6, SC-2 and the Infos in §12.5.
+
+**Prototype (parent plan §6).**
+
+| # | Status |
+|---|---|
+| 1 | **Met**: file 10 for Tasks 1 to 8; `c1-fix/3-final-suite.txt` for C1 |
+| 2, 3, 5, 7 | **Met**, as in §11.3 and §12.7 |
+| 4 | **Met** at rule level: the Task 3 reviewer found a rejecting and a permitting test for all 37 guard rules. One branch of one rule is not isolated (Task 3 L-1) |
+| 6 | **Met** for the plan's Task 8 table. Two tests could pass without testing anything if the host stalled for more than 2 s (T8-5) |
+| 8 | **Partly met.** The missing reviews are done, and the deviations in §11.4 and §13.5 have a decision, a proposed amendment or a reason, with one exception: one session implemented Tasks 3 to 8 and C1 instead of a fresh implementer per task (parent plan §8, rule 2). No reason was recorded, and the owner has not ruled on it |
+
+**Overall G2 gate: separate from the prototype, and not passed.** Accepting the prototype does not pass G2. The roadmap also requires:
+
+| Blocker | State on 2026-12-16 |
+|---|---|
+| ADR-003, established decisions without §2.9 | **Proposed**; not approved here |
+| ADR-004, "if its review criteria are met" | **Proposed**; not approved here. ADR-004 states no review criteria, so the owner must first say what they are |
+| `OQ-13`: operator access to tenant data | **Open** |
+| `OQ-19` (initial): audit log content, retention and visibility | **Open** |
+| `OQ-23`: password hashing library and breached-password check | **Open** |
+| `OQ-25`: development mail sink | **Open** |
+
+ADR-005 acceptance, including `auth_consume_token`, is a further decision after G2. ADR-005 stays **Proposed**.
+
+## 14. Closure decisions, dispositions and remaining blockers (2026-12-16)
+
+**Final acceptance and the current status: §15.** Where an earlier section differs from this one, this one applies; where §15 differs, §15 applies.
+
+### 14.1 Owner decisions
+
+| Decision | Result |
+|---|---|
+| Task 2, Step 10: closure approved, provided every remaining Low in §12.5 and §13.4 has a disposition, a rationale and any Phase 2 condition | Register in §14.4. The owner set this condition; the controller wrote the individual dispositions, following the recommendations in §12.5 and §13.4 |
+| L-6: fix now, with the smallest change and an independent review | Done, §14.2 |
+| One implementation session for Tasks 3 to 8 and C1 | **Accepted process deviation.** One session implemented all seven items. They did **not** have separate implementers, as parent plan §8, rule 2, requires. Reviewers who had done none of that work reviewed each item (§13.2), and the privileged SQL also had security reviews (§9.2, §10.4, §11.1) |
+| Celery 5.7.0: approved for the prototype, subject to confirmation of version, compatibility and C1 evidence | Confirmed, §14.3 |
+
+**Review deviation: one reviewer per item instead of two.** Parent plan §8, rule 2, requires a fresh specification reviewer and a fresh code-quality reviewer for each task. Tasks 3 to 8 each had **one** reviewer, who gave two separate verdicts. This does **not** comply with the rule as written. It is recorded as a deviation, which the owner's instruction of 2026-12-16 allows, for these reasons:
+
+- Both kinds of check were done and reported separately, against a brief that asked for both.
+- Every reviewer was independent of the implementation and of the other reviewers.
+- Tasks 3, 4, 6 and 7 also had a separate security review, and the final SQL review (§11.1) covered all the SQL.
+- C1, the only item with Medium findings, had one full review and a second independent reviewer for the fixes, who gave both verdicts on them. This is not the two-reviewer arrangement of rule 2 either.
+
+**What is lost:** a separate second reading for specification and code quality on every item. The gap is widest for Tasks 5 and 8, which had no separate security review; they contain test code only, and their findings were Low or Info. **Condition P2-12:** Phase 2 follows rule 2 as written, or changes it in advance.
+
+### 14.2 L-6: the lookup's signature is now locked
+
+| Item | Result |
+|---|---|
+| Change | The two `name_provisional: O-1` markers were removed from `spec/privileges.yaml`. `tests/privspec.py` and all migrations are unchanged |
+| Lock | `b3905696…e7dd` is now `ff563717f4044faf58633c9b23cd6d53e9b28ab079e428107b03f3b30c8123ba`. Two name-free contract lines were replaced by three normal lines: the function with `bytea`, its `EXECUTE` entry, and the result type |
+| Privileges | Unchanged: the expected entries of all nine stages, 943 in total, are identical before and after |
+| SC-2 | The YAML header now states the scope of "complete". It is a comment and does not affect the lock |
+| Tests | Seven new cases: the approved signature, and a rename, another argument type, an extra argument, no argument or a new marker each change the lock. The nine cases for the marker mechanism were kept; they now set the markers themselves |
+| RED | 16 failed, 88 passed (`evidence/l6-lock/1-red.txt`) |
+| GREEN | 392 passed, database-free (file 3); 241 passed live, `test_privileges.py` only, because it tests the changed entries (file 4). The catalog is unchanged except for the size of the empty table `users` (file 9, compared with `11-catalog-after-c1.txt`) |
+| Review | A fresh reviewer, who had done none of the earlier work, ran 38 mutations of the lookup, all of which change the new lock; on the old spec, 11 did not. First verdict: approved with one Low (F-1: the stage in a provisional contract line was no longer tested, a gap that this change had caused). F-1 and three Infos were fixed: 394 passed, database-free (file 7). Final verdicts: specification **Approved**, code quality **Approved**; L-6 and SC-2 **closed** (`REPORT-l6-review.md`). The changes after the live run (file 4) are two database-free test cases, a docstring, a duplicate assertion and a comment |
+
+The rest of the live suite was not run again. `test_rls.py` and `test_mail_functions.py` also read `privileges.yaml`, but only its `tables` section, which is unchanged.
+
+### 14.3 Celery 5.7.0
+
+| Condition | Evidence |
+|---|---|
+| Exact version | `celery==5.7.0` in `prototypes/g2-celery-engine/pyproject.toml`; the same version with hashes in `g2-db-security/uv.lock`; the same version installed. With it: kombu 5.7.0, billiard 4.3.2, vine 5.1.0 |
+| Lock consistent | `uv lock --check`: nothing to change. `g2-db-security/pyproject.toml` names `celery` without a version, so the lock file is what fixes it there. Its outdated comment was corrected |
+| Compatibility | The package declares Python >= 3.10 and lists 3.14. `uv pip check`: all 26 installed packages are compatible. The tests ran on Python 3.14.10 with SQLAlchemy 2.1.10 and psycopg 3.3.10 |
+| Saved output | `evidence/closure-audit/uv-checks.txt` |
+| C1 evidence | 5 passed on the final files (`independent-task-reviews/c1-fix/3-final-suite.txt`); both Mediums closed by re-review (§13.3) |
+
+**Order.** C1 was built on 2026-12-15 at the owner's request, before this explicit approval. The plan makes C1 depend on the approval, so this is a deviation; the approval of 2026-12-16 covers it.
+
+**Limits.** The approval covers this prototype. Not tested: the Redis transport, Celery with Redis 8.2 (gate G1), and the production Python version 3.14.11 (OQ-21).
+
+### 14.4 Disposition register
+
+**Fixed:** changed and reviewed. **Accepted:** stays as it is in this prototype. **Phase 2:** must be done there; the condition is in §14.5. **ADR-005:** must be settled before ADR-005 is accepted; the condition is in §14.5. Nothing here is closed without a reason.
+
+**Items from §12.5**
+
+| Item | Disposition | Rationale | Condition |
+|---|---|---|---|
+| L-6 | **Fixed** | §14.2 | None |
+| SC-2 | **Fixed** | §14.2; the other half is in §8.5 | None |
+| SR-3, A-4 | **Accepted** (owner) | Only a trusted migration author can do this, and the oracle finds it after the commit | P2-1 |
+| A-3 | **Accepted** (owner) | Disposable database; later tests refuse to run until it is cleaned | P2-2 |
+| M060 and M070 assertion | **Accepted** (owner) | The SEC-L4 gate replaces it | P2-1 |
+| `mail_prepare` lease order | **Fixed** (owner): ADR-005 amended | §14.6 | None |
+| `track_functions` | **Phase 2** (owner) | The setting does nothing without its monitoring | P2-3 |
+| Missing task reviews | **Done**, with the deviation in §14.1 | §13.2 | P2-12 |
+| `mail_record_token` results that the ADR does not define (§11.4, 5) | **ADR-005** | Both cases store nothing and allow no send | A5-1 |
+| §11.4, 6: one database for many sessions | **Accepted** | A rebuild needs a restart that the owner approves; tables are truncated between tests | None |
+| §11.4, 7: lease boundary set directly | **Accepted** | Exact at the boundary; other tests wait for a real expiry | None |
+| §11.4, 8: roles and policies are not in the YAML | **Accepted** | `test_roles.py` and `test_rls.py` check them exactly | P2-1 covers roles and policies too |
+| §11.4, 9: operator cancellation tested as superuser | **Accepted** | It is a runbook path, not an application path | P2-4 |
+| §11.1 L-1: a runtime role can block later migrations | **Accepted** | Availability only; it grants nothing; the recovery is documented | P2-1: decide on rule 4 |
+| §11.1 L-3 and Task 6 S-4: send event not unique, tenant not compared | **ADR-005** | Two links fail closed. An event linked across tenants reaches only that invitation's own invitee | A5-2 |
+| §10.4 L-5, SC-4 and T7-1: the lookup ignores `token_expires_at` | **Accepted**, as part of the O-1 approval "as implemented" | The lookup only informs. ADR §2.8.2 f makes acceptance check that column | P2-5, A5-3 |
+| §9.2 L-4: a role can change its own settings and password | **Accepted** | PostgreSQL has no simple revoke | P2-6 |
+| SR-5: no timeouts for `nexus_app` | **Phase 2** | Availability only; the values belong to OQ-30 | P2-6 |
+| SR-6: the inviter need not be a member | **ADR-005** | A design choice. It gives no access to data | A5-2 |
+
+**Items from §13.4 and the task reviews**
+
+| Item | Disposition | Rationale | Condition |
+|---|---|---|---|
+| Task 3 L-1: absolute session expiry not isolated | **Accepted** | Correct by reading; a fault would only block clean-up | P2-7 |
+| Task 3 L-2: the send event may change alone | **ADR-005** | The trigger cannot require all three values to differ, because a resend may use the same key. Effect: a resend that forgets to renew `token_expires_at` is accepted, and no test pins this | A5-4, P2-7 |
+| Task 3 L-3: `sessions:insert_initial_state` is not in the ADR | **ADR-005** | Stricter than the ADR; recorded in §13.5 | A5-4 |
+| T4-1, T4-2: two RLS assertions prove nothing | **Accepted** | Exact catalog tests cover both rules | P2-7 |
+| T4-3: no stated reason for `DELETE` on `tasks` | **Accepted** | Provisional table; the file's checksum is locked | P2-8 |
+| T4-4: no test of `pg_parameter_acl` | **Accepted** | Checked by hand: no rows (§13.3) | P2-7 |
+| T4-5 (§9.2 L-2): `tenant_isolation` also applies to function owners | **Accepted** | Not reachable: every M060 query on `invitations` filters on the send event | A5-4 |
+| T5-1 and C1 re-review A-1: carry-over of `app.user_id` not tested | **Accepted** | Correct by reading; the same rule is tested for `app.tenant_id` | P2-7 |
+| T5-2, T5-3: absent values, and a failed transaction followed by no tenant | **Accepted** | Correct by reading | P2-7 |
+| T5-4: connection arguments can override the role check | **Accepted** | Test helper; no caller does it, and it would still need the other role's password | P2-7 |
+| T5-5: "every transaction" was too wide | **Fixed** in the record | Corrected in §13.5; savepoints were not tested | P2-7 |
+| Task 6 S-1: no alert on a purpose mismatch | **ADR-005** | Fails closed: no mail is sent | A5-1, P2-3 |
+| Task 6 S-2 and T8-6: `stale` or `skip` after completion | **ADR-005** | Nothing is sent either way; the documents disagree | A5-1 |
+| Task 6 S-3: call monitoring | As `track_functions` above | | P2-3 |
+| Task 6 T-1 to T-4: claim after completion, other purposes, record check, limits | **Accepted** | Correct by reading. A fault in T-1 would raise an error, and one in T-3 or T-4 would stop mail. A fault in T-2 (completion of reset and invitation mail) would leave the event open, so the same mail, with the same token, could be sent again up to the limits | P2-7 |
+| Task 6 A-1 and re-review B-1: requirement 2 does not describe `mail_record_token` | **ADR-005** | The SQL is right; changing it to match would bring back the lock-wait defect (§10.4 M-1) | A5-5 |
+| Task 6 A-2, re-review B-3 | **Fixed**: ADR-005 text | §14.6 | None |
+| Re-review B-2: `invitations.expires_at` can be extended | **ADR-005** | Acceptance must check `token_expires_at`, which is fixed for each send | A5-3 |
+| Task 6 R-1: outdated records | **Fixed** | §12 to §14 and the plan were updated | None |
+| T7-2: invitation acceptance never run end to end | **Phase 2** | Deviation from parent plan §7, which includes the conditional update by `nexus_app`. It was not built or tested; no reason was recorded at the time. The columns, grants and guards it needs exist and are tested one by one, but a fault that blocks acceptance as a whole would not be noticed before Phase 2 | P2-5 |
+| T7-3: an unknown reset hash reads all of `auth_tokens` | **Accepted**; **Phase 2** | Availability only; the prototype table is nearly empty and has no public caller. Deviation from ADR §2.8.8.2 ("one indexed lookup either way") | P2-9, A5-5 |
+| T7-4, T7-5: supersession during consumption, and the lock order | **Accepted** | Correct by reading; a deadlock is retried (ADR §2.8.6.4, 5) | P2-7 |
+| T8-1 to T8-3: four orders not forced (lock order of `mail_mark_sent`; resend during `mail_record_token`; supersession between claim and record check; contended claim under REPEATABLE READ) | **Accepted** | Correct by reading. A later fault in T8-1 could cause a deadlock, a lost report and a second email; in T8-2, a wrong hash on the new send, so that mail is refused. T8-3 is a deviation from TESTING §10 (§13.5); the plan's Task 8 table does not list it | P2-7 |
+| T8-4: simplified initial dispatch | **Phase 2** | The relay process is outside the prototype | P2-10 |
+| T8-5: two expiry tests depend on the host's speed | **Accepted** | They fail to test only if the host stalls for more than 2 s. `test_reclaim_during_record_token` does check its start state | P2-7 |
+| C1 L-3: no `Session` with `after_begin` in the worker | **Phase 2** | The plan allows the simpler form | P2-11 |
+| C1 L-4: Celery approval | **Fixed** | §14.3 | None |
+| L-6 review F-1 | **Fixed** | §14.2 | None |
+| §10.4 L-4, Task 6 I-1, Task 8 I-1: the claim's clock can be as old as its lock wait | **Accepted** | Safe: `mail_record_token` then returns `stale`. The comment in M060 says "at most lock_timeout", but the mailer can change that setting; the file's checksum is locked | A5-5 |
+| C1 re-review A-2, B-5: records of the fix | **Fixed** | §13.3, §14.6 | None |
+| C1 re-review B-4: the same-transaction rule is not enforced by the database | **Accepted** | Stated in ADR §2.8.4.3 as an obligation of the application | P2-7 |
+| T7-11, Task 6 I-5 and I-6 | As the M060 and M070 assertion, and the undefined `mail_record_token` results, above | | P2-1, A5-1 |
+| §8.7 CQ-5, CQ-7, SC-5, SC-6, SR-7, SR-8; open Infos of §8.8; §9.2: a transaction open for 7 days | **Accepted** | By design, covered by other tests, or limited to the disposable test tooling; reasons in those sections | None |
+
+**Infos: accepted for this prototype.** None breaks a boundary.
+
+| Group | Rationale | Condition |
+|---|---|---|
+| §10.4 I-2, Task 3 I-1, T4-6: the inserter chooses `created_at`, `attempts` and `last_error` | Affects only the caller's own events | A5-4 |
+| §11.1 I-1, Task 6 I-3: no `user_id` for invitations | Needed so that retries derive the same token | A5-1 |
+| §11.1 I-2, T7-8: a reset token from a transaction still open | The same as a request made just after the reset | A5-5 |
+| §10.4 I-1 and I-6, T7-7: errors instead of a uniform result; lock before update | I-1: no extra access. I-6 and T7-7: needed for the lock-wait rule | A5-5 |
+| §10.4 I-5, Task 6 I-4: no length limit on `p_worker_id` | The mailer is trusted with its own rows | P2-3 |
+| §11.1 I-5: large objects | PostgreSQL default | P2-6 |
+| §11.1 I-4: untested `ORDER BY` | The same as T7-5 | P2-7 |
+| §8.5 I-4: a provider message ID with a space is refused | Depends on the provider (OQ-08) | P2-3 |
+| Task 3 I-2 (an expired invitation can be extended) | Same as B-2 | A5-3 |
+| Task 3 I-4 (database clock needed), I-3 (write-once only after completion) | No current path to misuse | A5-4 |
+| Task 3 I-5, I-6; T4-7; T5-6 to T5-8; T7-6, T7-10; Task 6 I-2; Task 8 I-3, I-5; C1 I-3; C1 re-review A-3 | Fail closed, retryable, or not in the plan's tables. T4-7 and T5-6 are in TESTING §5 and were not built | P2-7, P2-11 |
+| T5-9, T7-9, Task 8 I-2, I-4, I-6; C1 I-1, I-2, I-4, I-5 | Test style, merged tests, or raw RED output that was not saved; no effect on a result | None |
+| L-6 review F-5: the YAML names an open item O-2 (guard function names) that is recorded nowhere else | The names follow the parent plan and are locked. The comment can go at the next `spec/` change | None |
+| R-3, N-2, N-3, CQ-6; the notes in §8.9 and §8.12; D8 items 1 to 5 | Test tooling that is discarded with the prototype | None |
+
+### 14.5 Conditions carried forward
+
+The P2 conditions are also in [DEVELOPMENT_ROADMAP](../../docs/DEVELOPMENT_ROADMAP.md), Phase 2. The roadmap only points to the A5 conditions here, so this file must be kept until ADR-005 is decided.
+
+| ID | Phase 2 must |
+|---|---|
+| P2-1 | Compare the list of objects, privileges, owners, `SECURITY DEFINER` flags, role attributes, RLS flags, policies and triggers with the specification inside the migration transaction, before commit, and roll back on any difference. Any tool that transfers ownership has an equivalent of the SEC-L4 gate. Decide whether rule 4 applies to roles that cannot create a schema, and whether to refuse indexes and statistics that depend on user-defined functions (§8.13) |
+| P2-2 | Never run tests that plant hostile objects against a shared database |
+| P2-3 | Before the mailer is deployed: `track_functions = 'pl'` with its monitoring and alert; an alert on a purpose mismatch; a length limit on the worker ID; the message ID rule checked against the chosen provider |
+| P2-4 | Run the operator cancellation as a role that is not a superuser |
+| P2-5 | Test invitation acceptance end to end, with two callers at once. Acceptance checks `token_expires_at` and repeats every check; the client gets one uniform response |
+| P2-6 | Set timeouts for `nexus_app`; check role settings at application start; review default rights such as large objects; enforce the reserved-slug list, which the database does not enforce |
+| P2-7 | Cover the test gaps listed in §14.4 in the new test suite; a check that every new column of a guarded table has a guard decision |
+| P2-8 | State the reason for every `DELETE` grant on a tenant table in its migration |
+| P2-9 | Before password reset is public: an unknown reset hash must not read the whole table (return early, or index `user_id`), with a query plan as proof |
+| P2-10 | Test the relay's initial dispatch with `FOR UPDATE SKIP LOCKED` and two relays |
+| P2-11 | Test the `after_begin` hook on a synchronous worker `Session` |
+| P2-12 | Use a fresh implementer and two reviewers per task, or change that rule in advance |
+
+| ID | Before ADR-005 is accepted |
+|---|---|
+| A5-1 | Define the results of `mail_record_token` for a wrong hash length, the attempt limit, a purpose mismatch (with or without an alert) and a completed event. Align §2.8.5.2, §2.8.4.4 and TESTING. Correct `user_id` for invitations in §2.8.2 b and §2.8.3 |
+| A5-2 | Decide on a unique send event, a tenant comparison, and whether an inviter must be a member |
+| A5-3 | Decide on `token_expires_at` in the lookup, and on a guard for `invitations.expires_at` (requirement 3). Also define what the Task 7 review found undefined: clearing the hash on acceptance, comparison of emails, a suspended tenant, a disabled user |
+| A5-4 | Update the guard and policy tables with the rules as built (§9.4, §13.5), including a guard on event inserts. Add the ledger schema `nexus_meta` (D-X1, §8.5) and, in DATABASE_DESIGN, `users` without `updated_at` (D7). State that guarded timestamps must use the database clock |
+| A5-5 | State the lock-wait rule, and describe the lock, read and update pattern in §2.8.6.4 and §2.8.8.2. Correct "one indexed lookup either way" (T7-3). State which failures raise an error instead of the uniform result (§10.4 I-1), and that a reset token from a transaction still open stays valid (T7-8). Decide whether risk 2 (§5) is closed: savepoints were not tested |
+
+### 14.6 ADR-005 wording re-review
+
+The wording of 2026-12-16 had been changed after its approval (§13.3). A fresh reviewer compared every changed sentence with the SQL and the rest of the ADR: approved with Lows, with exact replacement text (W-1 to W-8). All eight were applied word for word. The same reviewer confirmed them, corrected one of its own texts (W-9, W-10) and confirmed the final file: **wording Approved, nothing open on the text** (`evidence/adr-005-wording/`, with diffs and the final hash `beaf1bf1…c2b6`). This approves the wording, not the ADR. The reviewer also confirmed that the text stays within the owner's decision. B-2 is marked in the ADR as open (A5-3).
+
+ADR-005 stays **Proposed**. Its approval needs the G2 gate, conditions A5-1 to A5-5, and a separate decision by the owner.
+
+### 14.7 Status
+
+**Task 2 (plan §8): Step 10 is closed**, by the owner's decision and on the condition in §14.1.
+
+| Criteria | Status |
+|---|---|
+| 1 to 8 and 10 | **Met** (§12.3). For 6, the lock changed on 2026-12-16, and a specification reviewer approved it (§14.2) |
+| 9 | **Met**: the specification, code-quality and security reviewers have no open High or Medium after the fix rounds (§8.8, §8.9, §12.2). SR-1 (Medium) is closed with Step 10: the independent M020 review it required is done. The SEC-L4 Medium is the owner's accepted risk (§8.13) |
+| 11 | **Not met as written; deviation accepted** by the owner (§13.1). ADR-005 was unchanged during Task 2; its text was amended on 2026-12-16 by the owner's decision and it is still Proposed |
+
+**Prototype (parent plan §6).** Criteria 1 to 7: **Met** (§13.7). For criterion 1, the database-free suite is now 394 passed, and the live count of 841 is from before the L-6 tests. Criterion 8: **Met** after the corrections of the independent closure audit (§14.8).
+
+**Remaining blockers**
+
+| Scope | Blocker |
+|---|---|
+| Prototype | The owner's final acceptance. *Given on 2026-12-17: §15* |
+| Overall G2 gate | ADR-003 (Proposed); ADR-004 (Proposed, and it states no review criteria); `OQ-13`, `OQ-19` (initial), `OQ-23` and `OQ-25` (Open) |
+| ADR-005 (after G2) | The G2 gate; A5-1 to A5-5; `auth_consume_token`; the owner's decision |
+
+OQ-22 (gate G3), OQ-30 (Phase 2 exit), OQ-33 and OQ-34 stay **Open** (§13.6).
+
+### 14.8 Independent closure audit
+
+A fresh auditor, who had done no implementation, review or record keeping, checked §14 against the source findings, the raw files, the plans, the roadmap and the ADR (`evidence/closure-audit/REPORT-closure-audit.md`). First result: no High, 2 Medium, 11 Low and 5 Info, all in the records and none in the SQL. Every Low in §12.5 and §13.4 had a disposition, but two rationales understated their risk (M-1), and some deviations had no valid reason (M-2), so criterion 8 was **not met yet**.
+
+All the corrections were applied with the auditor's text, with small additions. The same auditor then confirmed them: M-1, M-2, L-1 to L-11 and I-1 to I-5 are **closed**, criterion 8 is **met**, and the owner's condition for Step 10 is **fully satisfied**. It raised one new Info (N-1: four small test gaps were not named in the roadmap's P2-7), which was added there. The audit judges the records only. It is not the owner's final acceptance.
+
+## 15. Final acceptance record (2026-12-17)
+
+**The G2 prototype is ACCEPTED by the project owner.** This section is the current status. Where an earlier section differs, this one applies. The decision is saved word for word in `evidence/final-acceptance/OWNER-DECISION.md`.
+
+### 15.1 Decision
+
+| # | Item | Result |
+|---|---|---|
+| 1 | G2 prototype | **ACCEPTED**, based on the completed closure audit (§14.8) and the eight prototype criteria (parent plan §6), all **Met** (§14.7) |
+| 2 | Task 2, Step 10 | **CLOSED** (closed 2026-12-16, §14.7; confirmed here) |
+| 3 | Task 2, criterion 11 | **Accepted documented deviation. Not met as originally written** (§12.6, §13.1) |
+| 4 | Process deviations: one implementation session for Tasks 3 to 8 and C1, and one reviewer per item instead of two | **Accepted as documented** (§14.1). Parent plan §8, rule 2, was not followed as written. What was lost stays on record, and P2-12 still applies |
+| 5 | Remaining Low findings and Phase 2 conditions | **Unchanged.** Every disposition in §14.4 and every condition in §14.5 (P2-1 to P2-12, A5-1 to A5-5) stays in force. Acceptance closes none of them |
+
+**What was accepted:** the working tree on top of `4724b8c` (branch `g2-task2`) and the companion item C1 in `prototypes/g2-celery-engine`. M030 to M080, their tests and the later fixes are still uncommitted. The note on criterion 1 in §14.7 still applies: the full live run (841 passed) is from before the L-6 tests.
+
+### 15.2 What this acceptance does not cover
+
+It applies **only** to the G2 prototype.
+
+| Item | State after this decision |
+|---|---|
+| Overall G2 roadmap gate | **OPEN, not passed** |
+| ADR-003, ADR-004 | **Proposed**, not approved. Both block G2; ADR-004 still states no review criteria |
+| ADR-005, including `auth_consume_token` | **Proposed**, not approved. A separate decision after G2, with A5-1 to A5-5 settled first |
+| `OQ-13`, `OQ-19` (initial), `OQ-23`, `OQ-25` | **Open**, gate G2 |
+| `OQ-22` | **Open**, gate G3 |
+| `OQ-30` | **Open**, before Phase 2 exit |
+| `OQ-33`, `OQ-34` | **Open** (§13.6) |
+| All other open questions | Unchanged, at the gates in PROJECT_REQUIREMENTS |
+| Celery and Redis | Celery 5.7.0 is approved for this prototype only. **Not tested:** the Redis transport, and Celery with Redis 8.2 (gate G1) (§14.3) |
+| Production Python | **Not tested:** 3.14.11 (`OQ-21`). All runs used 3.14.10 (§1, §14.3) |
+
+**Keep this file and `evidence/`.** Parent plan §8, rule 5, lets the prototype be archived or deleted after acceptance, but the roadmap points to the A5 conditions here, so they are needed until ADR-005 is decided (§14.5).
+
+### 15.3 State when recorded
+
+Only records changed: this file, `evidence/final-acceptance/OWNER-DECISION.md` and `evidence/SHA256SUMS`. No implementation, specification, test, plan, roadmap or ADR file was changed, and nothing was committed or pushed. The tests were not run again.
+
+The database was only read: the catalog snapshot (`09-snapshot.py`, a read-only session as `nexus_migrator`), taken before and after this edit, is identical to `evidence/l6-lock/9-catalog-after-live-oracle.txt`. It covers the catalog, the migration ledger and table sizes, not row contents.

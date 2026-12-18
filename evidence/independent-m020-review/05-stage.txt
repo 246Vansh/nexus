@@ -1,0 +1,4 @@
+PostgreSQL 18.7 (Debian 18.7-1.pgdg13+5) on x86_64-pc-linux-gnu, compiled by gcc (Debian 14.2.0-19) 14.2.0, 64-bit
+server start 2026-12-15 17:04:12.854064+00 client port 55433
+010_schema a3e5c1b9e0bd8d7ea7040867bbd4cb85fa6fd251344764281cfb61e4e35a304e 2026-12-15 17:04:22.528893+00 nexus_migrator matches file: True
+020_tables 0bced9e5bc93204ee96faa67ce7518230b8e61d292dc81c92e3e790c802af57a 2026-12-15 17:04:22.58882+00 nexus_migrator matches file: True

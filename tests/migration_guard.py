@@ -64,7 +64,10 @@ def remove_stale_probes(conn, files: dict[str, bytes], take_lock, probes: dict[s
             cur = conn.execute(_DELETE_SQL, (m, probe_checksum(probes[m])))
             if cur.rowcount != 1:
                 raise RuntimeError(f"probe cleanup: expected to delete 1 row for {m}, deleted {cur.rowcount}")
-        conn.commit()
+        if stale:
+            conn.commit()
+        else:
+            conn.rollback()  # only read: never commit what a killed test's planted ledger policy did
     except BaseException:
         conn.rollback()
         raise

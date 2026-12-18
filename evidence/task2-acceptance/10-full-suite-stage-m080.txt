@@ -1,0 +1,896 @@
+start 2026-12-15T17:31:17Z
+$ .venv/bin/python -m pytest -q -W error -rA -p no:cacheprovider
+........................................................................ [  8%]
+........................................................................ [ 17%]
+........................................................................ [ 25%]
+........................................................................ [ 34%]
+........................................................................ [ 42%]
+........................................................................ [ 51%]
+........................................................................ [ 59%]
+........................................................................ [ 68%]
+........................................................................ [ 77%]
+........................................................................ [ 85%]
+........................................................................ [ 94%]
+.................................................                        [100%]
+==================================== PASSES ====================================
+______________________ test_migrate_sets_own_lock_timeout ______________________
+----------------------------- Captured stdout call -----------------------------
+applied 010_a
+applied 020_b
+__________ test_session_state_pinned_and_checked_in_every_transaction __________
+----------------------------- Captured stdout call -----------------------------
+applied 010_a
+applied 020_b
+___________________ test_catalog_calls_are_schema_qualified ____________________
+----------------------------- Captured stdout call -----------------------------
+applied 010_a
+applied 020_b
+___________ test_owner_transfer_bracket_runs_as_one_file_transaction ___________
+----------------------------- Captured stdout call -----------------------------
+applied 060_x
+__________ test_fake_fixture_refuses_real_connections_until_installed __________
+----------------------------- Captured stdout call -----------------------------
+applied 010_a
+applied 020_b
+_______________________ test_create_check_order_per_file _______________________
+----------------------------- Captured stdout call -----------------------------
+applied 010_a
+applied 020_b
+_____________________ test_create_check_runs_after_bracket _____________________
+----------------------------- Captured stdout call -----------------------------
+applied 060_x
+___________ test_named_prepared_statements_disabled_before_any_query ___________
+----------------------------- Captured stdout call -----------------------------
+applied 010_a
+applied 020_b
+___________ test_carried_over_session_state_cannot_split_a_migration ___________
+----------------------------- Captured stdout call -----------------------------
+applied 900_scs_off
+________________ test_secl4_admin_only_member_self_grant_probe _________________
+----------------------------- Captured stdout call -----------------------------
+SEC-L4 probe: self-grant succeeded
+=========================== short test summary info ============================
+PASSED tests/test_apply_unit.py::test_create_database_with_other_statement_refused[CREATE/**/DATABASE x; SELECT 1]
+PASSED tests/test_apply_unit.py::test_create_database_with_other_statement_refused[create  -- c\n database x; select 1;]
+PASSED tests/test_apply_unit.py::test_create_database_with_other_statement_refused[CREATE DATABASE x; CREATE ROLE y;]
+PASSED tests/test_apply_unit.py::test_lone_create_database_accepted[CREATE DATABASE x]
+PASSED tests/test_apply_unit.py::test_lone_create_database_accepted[-- a; b\nCREATE DATABASE x;\n]
+PASSED tests/test_apply_unit.py::test_lone_create_database_accepted[/* ; */ CREATE DATABASE x;]
+PASSED tests/test_apply_unit.py::test_other_multistatement_segments_allowed
+PASSED tests/test_apply_unit.py::test_valid_passwords_accepted
+PASSED tests/test_apply_unit.py::test_empty_or_short_password_refused_naming_only_key[]
+PASSED tests/test_apply_unit.py::test_empty_or_short_password_refused_naming_only_key[abc123XYZ]
+PASSED tests/test_apply_unit.py::test_empty_or_short_password_refused_naming_only_key[xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx]
+PASSED tests/test_apply_unit.py::test_missing_password_key_refused
+PASSED tests/test_apply_unit.py::test_checksum_normalises_line_endings
+PASSED tests/test_apply_unit.py::test_discover_orders_and_rejects_duplicates
+PASSED tests/test_apply_unit.py::test_plan_pending_after_applied
+PASSED tests/test_apply_unit.py::test_plan_rejects_changed_missing_out_of_order
+PASSED tests/test_apply_unit.py::test_transaction_control_in_migration_rejected[BEGIN;]
+PASSED tests/test_apply_unit.py::test_transaction_control_in_migration_rejected[SELECT 1;\nBEGIN;]
+PASSED tests/test_apply_unit.py::test_transaction_control_in_migration_rejected[/* x */ BEGIN;]
+PASSED tests/test_apply_unit.py::test_transaction_control_in_migration_rejected[-- x\nBEGIN;]
+PASSED tests/test_apply_unit.py::test_transaction_control_in_migration_rejected[BEGIN]
+PASSED tests/test_apply_unit.py::test_transaction_control_in_migration_rejected[SELECT 1;\nBEGIN]
+PASSED tests/test_apply_unit.py::test_transaction_control_in_migration_rejected[begin work;]
+PASSED tests/test_apply_unit.py::test_transaction_control_in_migration_rejected[SELECT 1;\nbegin work;]
+PASSED tests/test_apply_unit.py::test_transaction_control_in_migration_rejected[/* x */ begin work;]
+PASSED tests/test_apply_unit.py::test_transaction_control_in_migration_rejected[-- x\nbegin work;]
+PASSED tests/test_apply_unit.py::test_transaction_control_in_migration_rejected[begin work]
+PASSED tests/test_apply_unit.py::test_transaction_control_in_migration_rejected[SELECT 1;\nbegin work]
+PASSED tests/test_apply_unit.py::test_transaction_control_in_migration_rejected[START TRANSACTION;]
+PASSED tests/test_apply_unit.py::test_transaction_control_in_migration_rejected[SELECT 1;\nSTART TRANSACTION;]
+PASSED tests/test_apply_unit.py::test_transaction_control_in_migration_rejected[/* x */ START TRANSACTION;]
+PASSED tests/test_apply_unit.py::test_transaction_control_in_migration_rejected[-- x\nSTART TRANSACTION;]
+PASSED tests/test_apply_unit.py::test_transaction_control_in_migration_rejected[START TRANSACTION]
+PASSED tests/test_apply_unit.py::test_transaction_control_in_migration_rejected[SELECT 1;\nSTART TRANSACTION]
+PASSED tests/test_apply_unit.py::test_transaction_control_in_migration_rejected[COMMIT;]
+PASSED tests/test_apply_unit.py::test_transaction_control_in_migration_rejected[SELECT 1;\nCOMMIT;]
+PASSED tests/test_apply_unit.py::test_transaction_control_in_migration_rejected[/* x */ COMMIT;]
+PASSED tests/test_apply_unit.py::test_transaction_control_in_migration_rejected[-- x\nCOMMIT;]
+PASSED tests/test_apply_unit.py::test_transaction_control_in_migration_rejected[COMMIT]
+PASSED tests/test_apply_unit.py::test_transaction_control_in_migration_rejected[SELECT 1;\nCOMMIT]
+PASSED tests/test_apply_unit.py::test_transaction_control_in_migration_rejected[commit prepared 'x';]
+PASSED tests/test_apply_unit.py::test_transaction_control_in_migration_rejected[SELECT 1;\ncommit prepared 'x';]
+PASSED tests/test_apply_unit.py::test_transaction_control_in_migration_rejected[/* x */ commit prepared 'x';]
+PASSED tests/test_apply_unit.py::test_transaction_control_in_migration_rejected[-- x\ncommit prepared 'x';]
+PASSED tests/test_apply_unit.py::test_transaction_control_in_migration_rejected[commit prepared 'x']
+PASSED tests/test_apply_unit.py::test_transaction_control_in_migration_rejected[SELECT 1;\ncommit prepared 'x']
+PASSED tests/test_apply_unit.py::test_transaction_control_in_migration_rejected[END;]
+PASSED tests/test_apply_unit.py::test_transaction_control_in_migration_rejected[SELECT 1;\nEND;]
+PASSED tests/test_apply_unit.py::test_transaction_control_in_migration_rejected[/* x */ END;]
+PASSED tests/test_apply_unit.py::test_transaction_control_in_migration_rejected[-- x\nEND;]
+PASSED tests/test_apply_unit.py::test_transaction_control_in_migration_rejected[END]
+PASSED tests/test_apply_unit.py::test_transaction_control_in_migration_rejected[SELECT 1;\nEND]
+PASSED tests/test_apply_unit.py::test_transaction_control_in_migration_rejected[ROLLBACK;]
+PASSED tests/test_apply_unit.py::test_transaction_control_in_migration_rejected[SELECT 1;\nROLLBACK;]
+PASSED tests/test_apply_unit.py::test_transaction_control_in_migration_rejected[/* x */ ROLLBACK;]
+PASSED tests/test_apply_unit.py::test_transaction_control_in_migration_rejected[-- x\nROLLBACK;]
+PASSED tests/test_apply_unit.py::test_transaction_control_in_migration_rejected[ROLLBACK]
+PASSED tests/test_apply_unit.py::test_transaction_control_in_migration_rejected[SELECT 1;\nROLLBACK]
+PASSED tests/test_apply_unit.py::test_transaction_control_in_migration_rejected[rollback to savepoint s;]
+PASSED tests/test_apply_unit.py::test_transaction_control_in_migration_rejected[SELECT 1;\nrollback to savepoint s;]
+PASSED tests/test_apply_unit.py::test_transaction_control_in_migration_rejected[/* x */ rollback to savepoint s;]
+PASSED tests/test_apply_unit.py::test_transaction_control_in_migration_rejected[-- x\nrollback to savepoint s;]
+PASSED tests/test_apply_unit.py::test_transaction_control_in_migration_rejected[rollback to savepoint s]
+PASSED tests/test_apply_unit.py::test_transaction_control_in_migration_rejected[SELECT 1;\nrollback to savepoint s]
+PASSED tests/test_apply_unit.py::test_transaction_control_in_migration_rejected[ABORT;]
+PASSED tests/test_apply_unit.py::test_transaction_control_in_migration_rejected[SELECT 1;\nABORT;]
+PASSED tests/test_apply_unit.py::test_transaction_control_in_migration_rejected[/* x */ ABORT;]
+PASSED tests/test_apply_unit.py::test_transaction_control_in_migration_rejected[-- x\nABORT;]
+PASSED tests/test_apply_unit.py::test_transaction_control_in_migration_rejected[ABORT]
+PASSED tests/test_apply_unit.py::test_transaction_control_in_migration_rejected[SELECT 1;\nABORT]
+PASSED tests/test_apply_unit.py::test_transaction_control_in_migration_rejected[SAVEPOINT s;]
+PASSED tests/test_apply_unit.py::test_transaction_control_in_migration_rejected[SELECT 1;\nSAVEPOINT s;]
+PASSED tests/test_apply_unit.py::test_transaction_control_in_migration_rejected[/* x */ SAVEPOINT s;]
+PASSED tests/test_apply_unit.py::test_transaction_control_in_migration_rejected[-- x\nSAVEPOINT s;]
+PASSED tests/test_apply_unit.py::test_transaction_control_in_migration_rejected[SAVEPOINT s]
+PASSED tests/test_apply_unit.py::test_transaction_control_in_migration_rejected[SELECT 1;\nSAVEPOINT s]
+PASSED tests/test_apply_unit.py::test_transaction_control_in_migration_rejected[RELEASE s;]
+PASSED tests/test_apply_unit.py::test_transaction_control_in_migration_rejected[SELECT 1;\nRELEASE s;]
+PASSED tests/test_apply_unit.py::test_transaction_control_in_migration_rejected[/* x */ RELEASE s;]
+PASSED tests/test_apply_unit.py::test_transaction_control_in_migration_rejected[-- x\nRELEASE s;]
+PASSED tests/test_apply_unit.py::test_transaction_control_in_migration_rejected[RELEASE s]
+PASSED tests/test_apply_unit.py::test_transaction_control_in_migration_rejected[SELECT 1;\nRELEASE s]
+PASSED tests/test_apply_unit.py::test_transaction_control_in_migration_rejected[PREPARE TRANSACTION 'x';]
+PASSED tests/test_apply_unit.py::test_transaction_control_in_migration_rejected[SELECT 1;\nPREPARE TRANSACTION 'x';]
+PASSED tests/test_apply_unit.py::test_transaction_control_in_migration_rejected[/* x */ PREPARE TRANSACTION 'x';]
+PASSED tests/test_apply_unit.py::test_transaction_control_in_migration_rejected[-- x\nPREPARE TRANSACTION 'x';]
+PASSED tests/test_apply_unit.py::test_transaction_control_in_migration_rejected[PREPARE TRANSACTION 'x']
+PASSED tests/test_apply_unit.py::test_transaction_control_in_migration_rejected[SELECT 1;\nPREPARE TRANSACTION 'x']
+PASSED tests/test_apply_unit.py::test_scanner_accepts_quoted_and_commented_keywords[SELECT 'COMMIT';]
+PASSED tests/test_apply_unit.py::test_scanner_accepts_quoted_and_commented_keywords[SELECT 'it''s; COMMIT';]
+PASSED tests/test_apply_unit.py::test_scanner_accepts_quoted_and_commented_keywords[SELECT E'\\'; COMMIT; ';]
+PASSED tests/test_apply_unit.py::test_scanner_accepts_quoted_and_commented_keywords[SELECT 1 AS "COMMIT";]
+PASSED tests/test_apply_unit.py::test_scanner_accepts_quoted_and_commented_keywords[CREATE TABLE t ("COMMIT" int);]
+PASSED tests/test_apply_unit.py::test_scanner_accepts_quoted_and_commented_keywords[SELECT $$ BEGIN COMMIT; END; $$;]
+PASSED tests/test_apply_unit.py::test_scanner_accepts_quoted_and_commented_keywords[SELECT $fn$ a; $$ COMMIT; $$ b; COMMIT; $fn$;]
+PASSED tests/test_apply_unit.py::test_scanner_accepts_quoted_and_commented_keywords[SELECT 1; -- COMMIT;\nSELECT 2;]
+PASSED tests/test_apply_unit.py::test_scanner_accepts_quoted_and_commented_keywords[SELECT 1 /* COMMIT; */;]
+PASSED tests/test_apply_unit.py::test_scanner_accepts_quoted_and_commented_keywords[SELECT 1 /* /* COMMIT; */ ; ROLLBACK; */;]
+PASSED tests/test_apply_unit.py::test_scanner_accepts_quoted_and_commented_keywords[PREPARE q AS SELECT 1;]
+PASSED tests/test_apply_unit.py::test_scanner_accepts_quoted_and_commented_keywords[DO $$ BEGIN PERFORM 1; END $$;]
+PASSED tests/test_apply_unit.py::test_scanner_accepts_quoted_and_commented_keywords[SELECT U&'COMMIT; \\0041', B'01', X'1F', N'COMMIT;';]
+PASSED tests/test_apply_unit.py::test_scanner_accepts_quoted_and_commented_keywords[SELECT U&"COMMIT;" FROM t;]
+PASSED tests/test_apply_unit.py::test_scanner_splits_correctly
+PASSED tests/test_apply_unit.py::test_scanner_fails_closed[quote]
+PASSED tests/test_apply_unit.py::test_scanner_fails_closed[escape-quote]
+PASSED tests/test_apply_unit.py::test_scanner_fails_closed[ident]
+PASSED tests/test_apply_unit.py::test_scanner_fails_closed[dollar]
+PASSED tests/test_apply_unit.py::test_scanner_fails_closed[tagged-dollar]
+PASSED tests/test_apply_unit.py::test_scanner_fails_closed[comment]
+PASSED tests/test_apply_unit.py::test_scanner_fails_closed[nested-comment]
+PASSED tests/test_apply_unit.py::test_scanner_fails_closed[begin-atomic]
+PASSED tests/test_apply_unit.py::test_scanner_fails_closed[nul]
+PASSED tests/test_apply_unit.py::test_scanner_fails_closed[psql-meta]
+PASSED tests/test_apply_unit.py::test_static_check_runs_before_any_db_access
+PASSED tests/test_apply_unit.py::test_advisory_lock_is_first_in_every_transaction
+PASSED tests/test_apply_unit.py::test_migrate_sets_own_lock_timeout
+PASSED tests/test_apply_unit.py::test_missing_ledger_rejected_after_lock
+PASSED tests/test_apply_unit.py::test_concurrent_ledger_change_detected[same]
+PASSED tests/test_apply_unit.py::test_concurrent_ledger_change_detected[higher]
+PASSED tests/test_apply_unit.py::test_failure_rolls_back_file_and_ledger
+PASSED tests/test_apply_unit.py::test_xact_id_change_detected
+PASSED tests/test_apply_unit.py::test_migrate_refuses_wrong_identity[postgres-False]
+PASSED tests/test_apply_unit.py::test_migrate_refuses_wrong_identity[nexus_migrator-True]
+PASSED tests/test_apply_unit.py::test_session_state_pinned_and_checked_in_every_transaction
+PASSED tests/test_apply_unit.py::test_wrong_session_state_rejected_before_execution[pre-flight]
+PASSED tests/test_apply_unit.py::test_wrong_session_state_rejected_before_execution[per-file]
+PASSED tests/test_apply_unit.py::test_catalog_calls_are_schema_qualified
+PASSED tests/test_apply_unit.py::test_error_output_is_sqlstate_and_fixed_reason_only
+PASSED tests/test_apply_unit.py::test_owner_transfer_bracket_accepted[canonical]
+PASSED tests/test_apply_unit.py::test_owner_transfer_bracket_accepted[two-brackets]
+PASSED tests/test_apply_unit.py::test_owner_transfer_bracket_accepted[case-and-whitespace]
+PASSED tests/test_apply_unit.py::test_owner_transfer_bracket_accepted[owner-to-migrator]
+PASSED tests/test_apply_unit.py::test_owner_transfer_bracket_accepted[column-created_at]
+PASSED tests/test_apply_unit.py::test_owner_transfer_bracket_accepted[quoted-and-commented]
+PASSED tests/test_apply_unit.py::test_owner_transfer_bracket_accepted[quoted-column-list]
+PASSED tests/test_apply_unit.py::test_owner_transfer_bracket_accepted[owner-to-migrator-then-add-column]
+PASSED tests/test_apply_unit.py::test_owner_transfer_bracket_accepted[non-ascii-quoted]
+PASSED tests/test_apply_unit.py::test_owner_transfer_bracket_rejected[no-revoke]
+PASSED tests/test_apply_unit.py::test_owner_transfer_bracket_rejected[alter-without-grant]
+PASSED tests/test_apply_unit.py::test_owner_transfer_bracket_rejected[alter-after-revoke]
+PASSED tests/test_apply_unit.py::test_owner_transfer_bracket_rejected[revoke-without-grant]
+PASSED tests/test_apply_unit.py::test_owner_transfer_bracket_rejected[revoke-other-role]
+PASSED tests/test_apply_unit.py::test_owner_transfer_bracket_rejected[nested-grant]
+PASSED tests/test_apply_unit.py::test_owner_transfer_bracket_rejected[other-statement-inside]
+PASSED tests/test_apply_unit.py::test_owner_transfer_bracket_rejected[table-owner-inside]
+PASSED tests/test_apply_unit.py::test_owner_transfer_bracket_rejected[other-owner-inside]
+PASSED tests/test_apply_unit.py::test_owner_transfer_bracket_rejected[other-schema-inside]
+PASSED tests/test_apply_unit.py::test_owner_transfer_bracket_rejected[set-role-inside]
+PASSED tests/test_apply_unit.py::test_owner_transfer_bracket_rejected[grant-to-runtime-role]
+PASSED tests/test_apply_unit.py::test_owner_transfer_bracket_rejected[grant-to-migrator]
+PASSED tests/test_apply_unit.py::test_owner_transfer_bracket_rejected[grant-on-nexus-meta]
+PASSED tests/test_apply_unit.py::test_owner_transfer_bracket_rejected[quoted-schema]
+PASSED tests/test_apply_unit.py::test_owner_transfer_bracket_rejected[grant-list-with-create]
+PASSED tests/test_apply_unit.py::test_owner_transfer_bracket_rejected[grant-all-schema]
+PASSED tests/test_apply_unit.py::test_owner_transfer_bracket_rejected[grant-all-table]
+PASSED tests/test_apply_unit.py::test_owner_transfer_bracket_rejected[grant-create-database]
+PASSED tests/test_apply_unit.py::test_owner_transfer_bracket_rejected[default-privileges-create]
+PASSED tests/test_apply_unit.py::test_owner_transfer_bracket_rejected[quoted-create]
+PASSED tests/test_apply_unit.py::test_owner_transfer_bracket_rejected[quoted-create-in-list]
+PASSED tests/test_apply_unit.py::test_owner_transfer_bracket_rejected[default-privileges-quoted]
+PASSED tests/test_apply_unit.py::test_owner_transfer_bracket_rejected[temporary]
+PASSED tests/test_apply_unit.py::test_owner_transfer_bracket_rejected[role-membership-grant]
+PASSED tests/test_apply_unit.py::test_owner_transfer_bracket_rejected[quoted-create-odd-spacing]
+PASSED tests/test_apply_unit.py::test_owner_transfer_bracket_rejected[owner-to-runtime-role]
+PASSED tests/test_apply_unit.py::test_owner_transfer_bracket_rejected[owner-to-quoted-role]
+PASSED tests/test_apply_unit.py::test_owner_transfer_bracket_rejected[reassign-owned]
+PASSED tests/test_apply_unit.py::test_owner_transfer_bracket_rejected[owner-to-then-add-column]
+PASSED tests/test_apply_unit.py::test_owner_transfer_bracket_rejected[owner-to-then-set-not-null]
+PASSED tests/test_apply_unit.py::test_owner_transfer_bracket_rejected[two-owner-to]
+PASSED tests/test_apply_unit.py::test_owner_transfer_bracket_rejected[long-s-privilege]
+PASSED tests/test_apply_unit.py::test_owner_transfer_bracket_rejected[long-s-set-role]
+PASSED tests/test_apply_unit.py::test_owner_transfer_bracket_rejected[kelvin-role]
+PASSED tests/test_apply_unit.py::test_owner_transfer_check_runs_before_any_db_access
+PASSED tests/test_apply_unit.py::test_owner_transfer_bracket_runs_as_one_file_transaction
+PASSED tests/test_apply_unit.py::test_owner_transfer_failure_rolls_back_whole_file
+PASSED tests/test_apply_unit.py::test_rule8_rejects_role_membership_grant_with_comment_and_newline
+PASSED tests/test_apply_unit.py::test_rule8_is_the_only_rule_that_rejects_it
+PASSED tests/test_apply_unit.py::test_fake_fixture_refuses_real_connections_until_installed
+PASSED tests/test_apply_unit.py::test_create_check_order_per_file
+PASSED tests/test_apply_unit.py::test_create_check_positive_rolls_back[violation]
+PASSED tests/test_apply_unit.py::test_create_check_positive_rolls_back[null-fails-closed]
+PASSED tests/test_apply_unit.py::test_create_check_message_fixed[nexus]
+PASSED tests/test_apply_unit.py::test_create_check_message_fixed[nexus_meta]
+PASSED tests/test_apply_unit.py::test_create_check_runs_without_bracket
+PASSED tests/test_apply_unit.py::test_create_check_runs_after_bracket
+PASSED tests/test_apply_unit.py::test_create_check_query_covers_both_schemas_and_all_rules
+PASSED tests/test_apply_unit.py::test_create_check_membership_terms_are_guarded_like_effective_create
+PASSED tests/test_apply_unit.py::test_create_check_superuser_reach_term
+PASSED tests/test_apply_unit.py::test_preflight_is_rolled_back
+PASSED tests/test_apply_unit.py::test_named_prepared_statements_disabled_before_any_query
+PASSED tests/test_apply_unit.py::test_unsealed_transaction_rolls_back[read-write]
+PASSED tests/test_apply_unit.py::test_unsealed_transaction_rolls_back[null-fails-closed]
+PASSED tests/test_apply_unit.py::test_failing_drain_or_seal_rolls_back[SET CONSTRAINTS ALL IMMEDIATE]
+PASSED tests/test_apply_unit.py::test_failing_drain_or_seal_rolls_back[SET TRANSACTION READ ONLY]
+PASSED tests/test_apply_unit.py::test_scanner_sees_commit_hidden_by_lexing[SELECT E'a'\n'b\\' '; COMMIT; --'\n;-line 2: continued escape string]
+PASSED tests/test_apply_unit.py::test_scanner_sees_commit_hidden_by_lexing[SELECT e'a' -- c\n /* d */ 'b\\' '; COMMIT; --'\n;-line 2: continued escape string]
+PASSED tests/test_apply_unit.py::test_scanner_sees_commit_hidden_by_lexing[DO LANGUAGE $a$plpgsql$a$E'x --\\' '; COMMIT; --'\n;-transaction control]
+PASSED tests/test_apply_unit.py::test_scanner_sees_commit_hidden_by_lexing[SELECT "a"E'x\\' '; COMMIT; --'\n;-transaction control]
+PASSED tests/test_apply_unit.py::test_scanner_sees_commit_hidden_by_lexing[SELECT 1$a$'$a$; COMMIT; --'-transaction control]
+PASSED tests/test_apply_unit.py::test_scanner_sees_commit_hidden_by_lexing[SELECT 1 AS \xa0$a$; COMMIT; --$a$;-transaction control]
+PASSED tests/test_apply_unit.py::test_scanner_sees_commit_hidden_by_lexing[SELECT 1 AS \x85E'\\'; COMMIT; --';-transaction control]
+PASSED tests/test_apply_unit.py::test_scanner_sees_commit_hidden_by_lexing[SELECT 1 AS \u3000$a$; COMMIT; --$a$;-transaction control]
+PASSED tests/test_apply_unit.py::test_scanner_still_accepts_ordinary_adjacent_strings
+PASSED tests/test_apply_unit.py::test_statement_sources_are_exact
+PASSED tests/test_gen_env.py::test_acl_accepts_exact_principals
+PASSED tests/test_gen_env.py::test_acl_rejects_lookalikes[DESKTOP-X/Administrator]
+PASSED tests/test_gen_env.py::test_acl_rejects_lookalikes[DESKTOP-X/AdminHelper]
+PASSED tests/test_gen_env.py::test_acl_rejects_lookalikes[OTHERDOM/Admin]
+PASSED tests/test_gen_env.py::test_force_never_writes_unverified_and_keeps_target
+PASSED tests/test_gen_env.py::test_secure_write_replaces_and_leaves_no_temp
+PASSED tests/test_guards.py::test_trigger_catalog
+PASSED tests/test_guards.py::test_guard_functions_touch_no_table
+PASSED tests/test_guards.py::test_outbox_insert_initial_state[dispatched_at-now()]
+PASSED tests/test_guards.py::test_outbox_insert_initial_state[dispatch_generation-1]
+PASSED tests/test_guards.py::test_outbox_insert_initial_state[mail_lease_generation-1]
+PASSED tests/test_guards.py::test_outbox_insert_initial_state[mail_lease_until-now()]
+PASSED tests/test_guards.py::test_outbox_insert_initial_state[mail_lease_holder-w]
+PASSED tests/test_guards.py::test_outbox_insert_initial_state[mail_send_generations-value5]
+PASSED tests/test_guards.py::test_outbox_insert_initial_state[mail_completed_at-now()]
+PASSED tests/test_guards.py::test_outbox_insert_initial_state[mail_outcome-sent]
+PASSED tests/test_guards.py::test_outbox_insert_initial_state[mail_provider_message_id-m]
+PASSED tests/test_guards.py::test_outbox_insert_initial_state[mail_completed_generation-1]
+PASSED tests/test_guards.py::test_outbox_transitions[new-id-identity_immutable-0]
+PASSED tests/test_guards.py::test_outbox_transitions[new-tenant_id-identity_immutable-1]
+PASSED tests/test_guards.py::test_outbox_transitions[new-event_type-identity_immutable-2]
+PASSED tests/test_guards.py::test_outbox_transitions[new-payload-identity_immutable-3]
+PASSED tests/test_guards.py::test_outbox_transitions[new-created_at-identity_immutable-4]
+PASSED tests/test_guards.py::test_outbox_transitions[new-dispatched_at+dispatch_generation+attempts-ok-5]
+PASSED tests/test_guards.py::test_outbox_transitions[new-dispatch_generation-dispatch_generation_step-6]
+PASSED tests/test_guards.py::test_outbox_transitions[new-dispatch_generation-dispatch_generation_step-7]
+PASSED tests/test_guards.py::test_outbox_transitions[new-mail_lease_generation+mail_lease_until+mail_lease_holder-ok-8]
+PASSED tests/test_guards.py::test_outbox_transitions[new-mail_lease_generation-lease_generation_step-9]
+PASSED tests/test_guards.py::test_outbox_transitions[claimed-mail_lease_generation-lease_generation_step-10]
+PASSED tests/test_guards.py::test_outbox_transitions[claimed-mail_lease_until-lease_generation_step-11]
+PASSED tests/test_guards.py::test_outbox_transitions[claimed-mail_lease_holder-lease_generation_step-12]
+PASSED tests/test_guards.py::test_outbox_transitions[claimed-mail_lease_generation+mail_lease_until-ok-13]
+PASSED tests/test_guards.py::test_outbox_transitions[claimed-mail_send_generations-ok-14]
+PASSED tests/test_guards.py::test_outbox_transitions[claimed-mail_send_generations-send_generations_append_only-15]
+PASSED tests/test_guards.py::test_outbox_transitions[claimed-mail_send_generations-send_generations_append_only-16]
+PASSED tests/test_guards.py::test_outbox_transitions[claimed-mail_send_generations-send_generations_append_only-17]
+PASSED tests/test_guards.py::test_outbox_transitions[claimed-mail_send_generations-send_generations_append_only-18]
+PASSED tests/test_guards.py::test_outbox_transitions[claimed-mail_completed_at+mail_outcome+mail_provider_message_id+mail_completed_generation-ok-19]
+PASSED tests/test_guards.py::test_outbox_transitions[completed-mail_completed_at-completion_write_once-20]
+PASSED tests/test_guards.py::test_outbox_transitions[completed-mail_completed_at-completion_write_once-21]
+PASSED tests/test_guards.py::test_outbox_transitions[completed-mail_outcome-completion_write_once-22]
+PASSED tests/test_guards.py::test_outbox_transitions[completed-mail_provider_message_id-completion_write_once-23]
+PASSED tests/test_guards.py::test_outbox_transitions[completed-mail_completed_generation-completion_write_once-24]
+PASSED tests/test_guards.py::test_outbox_transitions[completed-mail_lease_generation-lease_frozen-25]
+PASSED tests/test_guards.py::test_outbox_transitions[completed-mail_lease_until-lease_frozen-26]
+PASSED tests/test_guards.py::test_outbox_transitions[completed-mail_lease_holder-lease_frozen-27]
+PASSED tests/test_guards.py::test_outbox_transitions[completed-last_error-ok-28]
+PASSED tests/test_guards.py::test_outbox_delete_window
+PASSED tests/test_guards.py::test_auth_tokens_insert_rules
+PASSED tests/test_guards.py::test_auth_tokens_identity_immutable[id-value0]
+PASSED tests/test_guards.py::test_auth_tokens_identity_immutable[user_id-value1]
+PASSED tests/test_guards.py::test_auth_tokens_identity_immutable[purpose-password_reset]
+PASSED tests/test_guards.py::test_auth_tokens_identity_immutable[outbox_event_id-value3]
+PASSED tests/test_guards.py::test_auth_tokens_identity_immutable[key_id-k2]
+PASSED tests/test_guards.py::test_auth_tokens_identity_immutable[created_at-clock_timestamp() - interval '1 day']
+PASSED tests/test_guards.py::test_auth_tokens_identity_immutable[expires_at-clock_timestamp() + interval '2 days']
+PASSED tests/test_guards.py::test_auth_tokens_write_once[token_hash-\xca\x97\x81\x12\xca\x1b\xbd\xca\xfa\xc21\xb3\x9a#\xdcM\xa7\x86\xef\xf8\x14|Nr\xb9\x80w\x85\xaf\xeeH\xbb->#\xe8\x16\x009YJ3\x89Oed\xe1\xb14\x8b\xbdz\x00\x88\xd4,J\xcbs\xee\xae\xd5\x9c\x00\x9d]
+PASSED tests/test_guards.py::test_auth_tokens_write_once[sent_at-now()-clock_timestamp() + interval '1 s']
+PASSED tests/test_guards.py::test_auth_tokens_write_once[consumed_at-now()-clock_timestamp() + interval '1 s']
+PASSED tests/test_guards.py::test_auth_tokens_write_once[superseded_at-now()-clock_timestamp() + interval '1 s']
+PASSED tests/test_guards.py::test_auth_tokens_delete_retention
+PASSED tests/test_guards.py::test_delete_guards_ignore_session_time_zone
+PASSED tests/test_guards.py::test_auth_tokens_no_backdating[consumed_at]
+PASSED tests/test_guards.py::test_auth_tokens_no_backdating[superseded_at]
+PASSED tests/test_guards.py::test_invitations_hash_rules
+PASSED tests/test_guards.py::test_invitations_send_fields
+PASSED tests/test_guards.py::test_invitations_resend_clears_hash
+PASSED tests/test_guards.py::test_invitations_end_is_final[accepted_at]
+PASSED tests/test_guards.py::test_invitations_end_is_final[revoked_at]
+PASSED tests/test_guards.py::test_invitations_identity_and_other_columns
+PASSED tests/test_guards.py::test_users_rules
+PASSED tests/test_guards.py::test_tenants_rules
+PASSED tests/test_guards.py::test_user_credentials_rules
+PASSED tests/test_guards.py::test_sessions_rules
+PASSED tests/test_guards.py::test_guard_fires_in_replica_mode
+PASSED tests/test_guards.py::test_runtime_cannot_alter_guards[nexus_app]
+PASSED tests/test_guards.py::test_runtime_cannot_alter_guards[nexus_outbox_relay]
+PASSED tests/test_guards.py::test_runtime_cannot_alter_guards[nexus_mailer]
+PASSED tests/test_interleavings.py::test_two_prepares_same_row
+PASSED tests/test_interleavings.py::test_redispatch_before_prepare
+PASSED tests/test_interleavings.py::test_prepare_before_redispatch
+PASSED tests/test_interleavings.py::test_redispatch_resets_dispatched_at
+PASSED tests/test_interleavings.py::test_late_old_message
+PASSED tests/test_interleavings.py::test_supersede_during_record_token
+PASSED tests/test_interleavings.py::test_reclaim_during_record_token[False]
+PASSED tests/test_interleavings.py::test_reclaim_during_record_token[True]
+PASSED tests/test_interleavings.py::test_record_expiry_is_checked_after_the_wait[auth_tokens]
+PASSED tests/test_interleavings.py::test_record_expiry_is_checked_after_the_wait[invitations]
+PASSED tests/test_interleavings.py::test_runbook_before_record_token
+PASSED tests/test_interleavings.py::test_record_token_before_runbook
+PASSED tests/test_interleavings.py::test_crash_after_record_before_send
+PASSED tests/test_interleavings.py::test_crash_inside_prepare_leaves_nothing
+PASSED tests/test_interleavings.py::test_consume_expiry_is_checked_after_the_wait
+PASSED tests/test_interleavings.py::test_rollback_of_app_transaction_with_outbox
+PASSED tests/test_mail_functions.py::test_function_ownership_and_execute
+PASSED tests/test_mail_functions.py::test_owner_privileges_exact
+PASSED tests/test_mail_functions.py::test_cross_function_isolation
+PASSED tests/test_mail_functions.py::test_mailer_has_no_table_access
+PASSED tests/test_mail_functions.py::test_prepare_requires_relay_dispatch
+PASSED tests/test_mail_functions.py::test_prepare_ignores_business_event
+PASSED tests/test_mail_functions.py::test_prepare_outside_delivery_window
+PASSED tests/test_mail_functions.py::test_prepare_closes_event_of_invalid_record
+PASSED tests/test_mail_functions.py::test_prepare_called_once_per_call_form
+PASSED tests/test_mail_functions.py::test_busy_and_lease_boundary_is_expired
+PASSED tests/test_mail_functions.py::test_record_token_flow
+PASSED tests/test_mail_functions.py::test_record_token_invalid_record_or_lease
+PASSED tests/test_mail_functions.py::test_invalid_record_is_never_mailed[before prepare-invitations-change0]
+PASSED tests/test_mail_functions.py::test_invalid_record_is_never_mailed[before prepare-invitations-change1]
+PASSED tests/test_mail_functions.py::test_invalid_record_is_never_mailed[before prepare-invitations-change2]
+PASSED tests/test_mail_functions.py::test_invalid_record_is_never_mailed[before prepare-invitations-change3]
+PASSED tests/test_mail_functions.py::test_invalid_record_is_never_mailed[before prepare-auth_tokens-change4]
+PASSED tests/test_mail_functions.py::test_invalid_record_is_never_mailed[before prepare-auth_tokens-change5]
+PASSED tests/test_mail_functions.py::test_invalid_record_is_never_mailed[before prepare-auth_tokens-change6]
+PASSED tests/test_mail_functions.py::test_invalid_record_is_never_mailed[before prepare-auth_tokens-change7]
+PASSED tests/test_mail_functions.py::test_invalid_record_is_never_mailed[before record-invitations-change0]
+PASSED tests/test_mail_functions.py::test_invalid_record_is_never_mailed[before record-invitations-change1]
+PASSED tests/test_mail_functions.py::test_invalid_record_is_never_mailed[before record-invitations-change2]
+PASSED tests/test_mail_functions.py::test_invalid_record_is_never_mailed[before record-invitations-change3]
+PASSED tests/test_mail_functions.py::test_invalid_record_is_never_mailed[before record-auth_tokens-change4]
+PASSED tests/test_mail_functions.py::test_invalid_record_is_never_mailed[before record-auth_tokens-change5]
+PASSED tests/test_mail_functions.py::test_invalid_record_is_never_mailed[before record-auth_tokens-change6]
+PASSED tests/test_mail_functions.py::test_invalid_record_is_never_mailed[before record-auth_tokens-change7]
+PASSED tests/test_mail_functions.py::test_not_busy_outside_delivery_window
+PASSED tests/test_mail_functions.py::test_record_token_attempt_limit
+PASSED tests/test_mail_functions.py::test_record_token_invitation_path
+PASSED tests/test_mail_functions.py::test_mark_sent_rules
+PASSED tests/test_mail_functions.py::test_mark_sent_after_token_ended[superseded_at]
+PASSED tests/test_mail_functions.py::test_mark_sent_after_token_ended[consumed_at]
+PASSED tests/test_mail_functions.py::test_two_invitations_sharing_an_event_store_nothing
+PASSED tests/test_mail_functions.py::test_null_arguments_uniform
+PASSED tests/test_mail_functions.py::test_mailer_connection_is_autocommit
+PASSED tests/test_mail_functions.py::test_relay_sweep_helper
+PASSED tests/test_migration_guard_unit.py::test_guard_accepts_fully_applied_real_files
+PASSED tests/test_migration_guard_unit.py::test_guard_rejects_any_other_stage[b0-empty]
+PASSED tests/test_migration_guard_unit.py::test_guard_rejects_any_other_stage[pending-020]
+PASSED tests/test_migration_guard_unit.py::test_guard_rejects_any_other_stage[pending-010]
+PASSED tests/test_migration_guard_unit.py::test_guard_rejects_any_other_stage[changed-checksum]
+PASSED tests/test_migration_guard_unit.py::test_guard_rejects_any_other_stage[unknown-ledger-row]
+PASSED tests/test_migration_guard_unit.py::test_guard_requires_the_baseline_migrations
+PASSED tests/test_migration_guard_unit.py::test_guard_after_accepts_unchanged_state
+PASSED tests/test_migration_guard_unit.py::test_guard_after_rejects_any_change[probe-committed]
+PASSED tests/test_migration_guard_unit.py::test_guard_after_rejects_any_change[row-removed]
+PASSED tests/test_migration_guard_unit.py::test_guard_after_rejects_any_change[row-changed]
+PASSED tests/test_migration_guard_unit.py::test_guard_after_rejects_any_change[file-changed]
+PASSED tests/test_migration_guard_unit.py::test_guard_after_rejects_any_change[file-added]
+PASSED tests/test_migration_guard_unit.py::test_every_migrate_test_is_guarded
+PASSED tests/test_migration_guard_unit.py::test_guard_check_negative_control[usefixtures]
+PASSED tests/test_migration_guard_unit.py::test_guard_check_negative_control[argument]
+PASSED tests/test_migration_guard_unit.py::test_guard_check_negative_control[unguarded-callable]
+PASSED tests/test_migration_guard_unit.py::test_guard_check_negative_control[helper]
+PASSED tests/test_migration_guard_unit.py::test_guard_check_negative_control[class-method]
+PASSED tests/test_migration_guard_unit.py::test_guard_check_negative_control[from-import]
+PASSED tests/test_migration_guard_unit.py::test_guard_check_negative_control[alias]
+PASSED tests/test_migration_guard_unit.py::test_guard_check_negative_control[getattr]
+PASSED tests/test_migration_guard_unit.py::test_guard_check_negative_control[module-level]
+PASSED tests/test_migration_guard_unit.py::test_guard_check_negative_control[rebind]
+PASSED tests/test_migration_guard_unit.py::test_guard_check_negative_control[vars]
+PASSED tests/test_migration_guard_unit.py::test_guard_check_negative_control[dunder-dict]
+PASSED tests/test_migration_guard_unit.py::test_guard_check_negative_control[import-module]
+PASSED tests/test_migration_guard_unit.py::test_guard_check_negative_control[dunder-import-dynamic]
+PASSED tests/test_migration_guard_unit.py::test_guard_check_negative_control[runpy]
+PASSED tests/test_migration_guard_unit.py::test_guard_check_negative_control[subprocess]
+PASSED tests/test_migration_guard_unit.py::test_guard_check_negative_control[path-to-script]
+PASSED tests/test_migration_guard_unit.py::test_guard_check_negative_control[module-rebind]
+PASSED tests/test_migration_guard_unit.py::test_guard_check_negative_control[vars-in-helper]
+PASSED tests/test_migration_guard_unit.py::test_guard_check_negative_control[sys-modules]
+PASSED tests/test_migration_guard_unit.py::test_guard_check_negative_control[globals]
+PASSED tests/test_migration_guard_unit.py::test_guard_check_negative_control[exec]
+PASSED tests/test_migration_guard_unit.py::test_guard_check_negative_control[dash-m]
+PASSED tests/test_migration_guard_unit.py::test_guard_check_negative_control[concat-path]
+PASSED tests/test_migration_guard_unit.py::test_guard_check_negative_control[clean-docstring-and-import]
+PASSED tests/test_migration_guard_unit.py::test_guard_check_negative_control[clean-message-text]
+PASSED tests/test_migration_guard_unit.py::test_every_migrate_call_in_any_test_module_is_guarded
+PASSED tests/test_migration_guard_unit.py::test_checker_module_never_migrates
+PASSED tests/test_migration_guard_unit.py::test_allowed_escapes_are_pinned_to_statements
+PASSED tests/test_migration_guard_unit.py::test_apply_unit_migrate_tests_request_fake
+PASSED tests/test_migration_guard_unit.py::test_apply_unit_rule_rejects_a_migrate_test_without_fake
+PASSED tests/test_migration_guard_unit.py::test_probe_checksum_matches_apply
+PASSED tests/test_migration_guard_unit.py::test_probes_have_no_persistent_effect
+PASSED tests/test_migration_guard_unit.py::test_stale_probe_ids[residue]
+PASSED tests/test_migration_guard_unit.py::test_stale_probe_ids[clean]
+PASSED tests/test_migration_guard_unit.py::test_stale_probe_ids[checksum-differs]
+PASSED tests/test_migration_guard_unit.py::test_stale_probe_ids[real-file]
+PASSED tests/test_migration_guard_unit.py::test_stale_probe_ids[unregistered-id]
+PASSED tests/test_migration_guard_unit.py::test_stale_probe_ids[unknown-row]
+PASSED tests/test_migration_guard_unit.py::test_stale_probe_ids[no-files]
+PASSED tests/test_migration_guard_unit.py::test_residue_cleanup_restores_the_guard_but_nothing_else
+PASSED tests/test_migration_guard_unit.py::test_remove_stale_probes_deletes_only_the_residue_under_the_lock
+PASSED tests/test_migration_guard_unit.py::test_remove_stale_probes_without_residue_deletes_nothing
+PASSED tests/test_migration_guard_unit.py::test_remove_stale_probes_fails_closed_on_unexpected_rowcount
+PASSED tests/test_migration_guard_unit.py::test_remove_stale_probes_keeps_a_row_from_another_applier
+PASSED tests/test_migration_guard_unit.py::test_remove_stale_probes_rolls_back_when_the_lock_fails
+PASSED tests/test_migration_guard_unit.py::test_remove_stale_probes_uses_the_migrate_lock
+PASSED tests/test_migration_guard_unit.py::test_migration_tests_use_the_safe_probe_cleanup
+PASSED tests/test_migration_guard_unit.py::test_guard_check_detects_unguarded_test
+PASSED tests/test_migrations.py::test_ledger_rows_match_files
+PASSED tests/test_migrations.py::test_migrate_rerun_is_noop
+PASSED tests/test_migrations.py::test_changed_checksum_rejected
+PASSED tests/test_migrations.py::test_applied_migration_missing_rejected
+PASSED tests/test_migrations.py::test_out_of_order_rejected
+PASSED tests/test_migrations.py::test_failed_migration_leaves_no_trace[999_fail.sql-CREATE TABLE nexus.zz_fail (id uuid);\nSELECT 1/0;\n-SQLSTATE 22012]
+PASSED tests/test_migrations.py::test_failed_migration_leaves_no_trace[999_do_commit.sql-CREATE TABLE nexus.zz_fail (id uuid);\nDO $$ BEGIN COMMIT; END $$;\n-SQLSTATE 2D000]
+PASSED tests/test_migrations.py::test_failed_owner_transfer_leaves_no_trace[fails-inside-bracket]
+PASSED tests/test_migrations.py::test_failed_owner_transfer_leaves_no_trace[fails-after-bracket]
+PASSED tests/test_migrations.py::test_ledger_lock_serialises_runs
+PASSED tests/test_migrations.py::test_advisory_lock_serialises_runs
+PASSED tests/test_migrations.py::test_runtime_roles_cannot_reach_ledger[nexus_app]
+PASSED tests/test_migrations.py::test_runtime_roles_cannot_reach_ledger[nexus_outbox_relay]
+PASSED tests/test_migrations.py::test_runtime_roles_cannot_reach_ledger[nexus_mailer]
+PASSED tests/test_migrations.py::test_carried_over_session_state_cannot_split_a_migration
+PASSED tests/test_migrations.py::test_pgoptions_session_state_cannot_split_a_migration
+PASSED tests/test_migrations.py::test_secl4_migrate_rejects_persistent_create[nexus]
+PASSED tests/test_migrations.py::test_secl4_migrate_rejects_persistent_create[nexus_meta]
+PASSED tests/test_migrations.py::test_secl4_migrate_rejects_persistent_create[public]
+PASSED tests/test_migrations.py::test_secl4_migrate_rejects_persistent_create[default-acl]
+PASSED tests/test_migrations.py::test_secl4_gate_rejects_admin_only_state[membership]
+PASSED tests/test_migrations.py::test_secl4_gate_rejects_admin_only_state[set-membership]
+PASSED tests/test_migrations.py::test_secl4_gate_rejects_admin_only_state[indirect-set-membership]
+PASSED tests/test_migrations.py::test_secl4_gate_rejects_admin_only_state[admin-membership]
+PASSED tests/test_migrations.py::test_secl4_gate_rejects_admin_only_state[indirect-set-then-inherit]
+PASSED tests/test_migrations.py::test_secl4_gate_rejects_admin_only_state[indirect-admin]
+PASSED tests/test_migrations.py::test_secl4_gate_rejects_admin_only_state[superuser-set]
+PASSED tests/test_migrations.py::test_secl4_gate_rejects_admin_only_state[superuser-usage]
+PASSED tests/test_migrations.py::test_secl4_gate_rejects_admin_only_state[renamed-nexus]
+PASSED tests/test_migrations.py::test_secl4_gate_rejects_admin_only_state[renamed-nexus_meta]
+PASSED tests/test_migrations.py::test_secl4_gate_rejects_admin_only_state[owner-nexus]
+PASSED tests/test_migrations.py::test_secl4_gate_rejects_admin_only_state[owner-nexus_meta]
+PASSED tests/test_migrations.py::test_secl4_gate_passes_harmless_membership[direct-no-options]
+PASSED tests/test_migrations.py::test_secl4_gate_passes_harmless_membership[indirect-all-then-none]
+PASSED tests/test_migrations.py::test_secl4_gate_passes_harmless_membership[superuser-no-options]
+PASSED tests/test_migrations.py::test_secl4_admin_only_member_self_grant_probe
+PASSED tests/test_migrations.py::test_secl4_gate_passes_at_m020
+PASSED tests/test_migrations.py::test_secl4_gate_passes_owner_transfer_bracket
+PASSED tests/test_migrations.py::test_secl4_gate_ignores_hostile_session_state[expose]
+PASSED tests/test_migrations.py::test_secl4_gate_ignores_hostile_session_state[hide]
+PASSED tests/test_migrations.py::test_secl4_late_code_cannot_grant_create[deferred-trigger]
+PASSED tests/test_migrations.py::test_secl4_late_code_cannot_grant_create[redeferring-trigger]
+PASSED tests/test_migrations.py::test_secl4_late_code_cannot_grant_create[ledger-trigger]
+PASSED tests/test_migrations.py::test_secl4_late_code_cannot_grant_create[ledger-trigger-deferred]
+PASSED tests/test_migrations.py::test_secl4_late_code_cannot_grant_create[ledger-default]
+PASSED tests/test_migrations.py::test_secl4_late_code_cannot_grant_create[holdable-cursor]
+PASSED tests/test_migrations.py::test_secl4_late_code_cannot_grant_create[holdable-cursor-definer]
+PASSED tests/test_migrations.py::test_secl4_late_code_cannot_grant_create[holdable-cursor-unseal]
+PASSED tests/test_migrations.py::test_secl4_gate_statement_cannot_be_replaced
+PASSED tests/test_migrations.py::test_secl4_preflight_commits_nothing
+PASSED tests/test_migrations.py::test_secl4_deferred_foreign_key_still_works
+PASSED tests/test_migrations.py::test_secl4_violated_deferred_foreign_key_rolls_back
+PASSED tests/test_migrations.py::test_hidden_commit_cannot_persist[escape-continuation-scanner]
+PASSED tests/test_migrations.py::test_hidden_commit_cannot_persist[escape-continuation-protocol]
+PASSED tests/test_migrations.py::test_hidden_commit_cannot_persist[escape-continuation-comment-scanner]
+PASSED tests/test_migrations.py::test_hidden_commit_cannot_persist[escape-continuation-comment-protocol]
+PASSED tests/test_migrations.py::test_hidden_commit_cannot_persist[escape-after-dollar-scanner]
+PASSED tests/test_migrations.py::test_hidden_commit_cannot_persist[escape-after-dollar-protocol]
+PASSED tests/test_migrations.py::test_file_cannot_change_lexing_of_later_statements[plain-set]
+PASSED tests/test_migrations.py::test_file_cannot_change_lexing_of_later_statements[do-block]
+PASSED tests/test_pool_reuse.py::test_after_begin_applies_every_transaction
+PASSED tests/test_pool_reuse.py::test_sequential_sessions_different_tenants
+PASSED tests/test_pool_reuse.py::test_rollback_clears_context[commit]
+PASSED tests/test_pool_reuse.py::test_rollback_clears_context[rollback]
+PASSED tests/test_pool_reuse.py::test_rollback_clears_context[close]
+PASSED tests/test_pool_reuse.py::test_pre_ping_reconnect
+PASSED tests/test_pool_reuse.py::test_prepared_statement_across_tenants
+PASSED tests/test_pool_reuse.py::test_no_context_session
+PASSED tests/test_pool_reuse.py::test_failed_transaction_does_not_leak_context
+PASSED tests/test_pool_reuse.py::test_engine_uses_runtime_role_only
+PASSED tests/test_privileges.py::test_spec_loads_and_validates
+PASSED tests/test_privileges.py::test_spec_rejects_bad_entries[unknown-stage]
+PASSED tests/test_privileges.py::test_spec_rejects_bad_entries[grant-before-object]
+PASSED tests/test_privileges.py::test_spec_rejects_bad_entries[until]
+PASSED tests/test_privileges.py::test_spec_rejects_bad_entries[revoke]
+PASSED tests/test_privileges.py::test_spec_rejects_bad_entries[maintain]
+PASSED tests/test_privileges.py::test_spec_rejects_bad_entries[truncate]
+PASSED tests/test_privileges.py::test_spec_rejects_bad_entries[grant-option]
+PASSED tests/test_privileges.py::test_spec_rejects_bad_entries[undeclared-column]
+PASSED tests/test_privileges.py::test_spec_rejects_bad_entries[unknown-role]
+PASSED tests/test_privileges.py::test_spec_rejects_bad_entries[unknown-privilege]
+PASSED tests/test_privileges.py::test_final_spec_lock
+PASSED tests/test_privileges.py::test_final_lock_excludes_provisional_names[rename]
+PASSED tests/test_privileges.py::test_final_lock_excludes_provisional_names[change-args]
+PASSED tests/test_privileges.py::test_final_lock_excludes_provisional_names[add-grantee]
+PASSED tests/test_privileges.py::test_final_lock_excludes_provisional_names[not-definer]
+PASSED tests/test_privileges.py::test_final_lock_excludes_provisional_names[other-owner]
+PASSED tests/test_privileges.py::test_final_lock_excludes_provisional_names[unmark]
+PASSED tests/test_privileges.py::test_final_lock_excludes_provisional_names[type-grant]
+PASSED tests/test_privileges.py::test_final_lock_excludes_provisional_names[type-owner]
+PASSED tests/test_privileges.py::test_final_lock_excludes_provisional_names[type-unmark]
+PASSED tests/test_privileges.py::test_final_lock_covers_objects_and_stages[definer-mail_prepare]
+PASSED tests/test_privileges.py::test_final_lock_covers_objects_and_stages[definer-auth_consume_token]
+PASSED tests/test_privileges.py::test_final_lock_covers_objects_and_stages[guard-becomes-definer]
+PASSED tests/test_privileges.py::test_final_lock_covers_objects_and_stages[guard-owner]
+PASSED tests/test_privileges.py::test_final_lock_covers_objects_and_stages[function-args]
+PASSED tests/test_privileges.py::test_final_lock_covers_objects_and_stages[function-since]
+PASSED tests/test_privileges.py::test_final_lock_covers_objects_and_stages[all-guards-deleted]
+PASSED tests/test_privileges.py::test_final_lock_covers_objects_and_stages[one-guard-deleted]
+PASSED tests/test_privileges.py::test_final_lock_covers_objects_and_stages[ungranted-function-added]
+PASSED tests/test_privileges.py::test_final_lock_covers_objects_and_stages[type-deleted]
+PASSED tests/test_privileges.py::test_final_lock_covers_objects_and_stages[type-owner]
+PASSED tests/test_privileges.py::test_final_lock_covers_objects_and_stages[type-since]
+PASSED tests/test_privileges.py::test_final_lock_covers_objects_and_stages[database-deleted]
+PASSED tests/test_privileges.py::test_final_lock_covers_objects_and_stages[database-owner]
+PASSED tests/test_privileges.py::test_final_lock_covers_objects_and_stages[schema-deleted]
+PASSED tests/test_privileges.py::test_final_lock_covers_objects_and_stages[schema-owner]
+PASSED tests/test_privileges.py::test_final_lock_covers_objects_and_stages[schema-grant-since]
+PASSED tests/test_privileges.py::test_final_lock_covers_objects_and_stages[app-grants-before-guards]
+PASSED tests/test_privileges.py::test_final_lock_covers_objects_and_stages[app-grants-later]
+PASSED tests/test_privileges.py::test_final_lock_covers_objects_and_stages[owner-grant-since]
+PASSED tests/test_privileges.py::test_final_lock_covers_objects_and_stages[default-acl-since]
+PASSED tests/test_privileges.py::test_final_lock_covers_objects_and_stages[database-since]
+PASSED tests/test_privileges.py::test_final_lock_covers_objects_and_stages[table-scope]
+PASSED tests/test_privileges.py::test_final_lock_covers_objects_and_stages[column-dropped]
+PASSED tests/test_privileges.py::test_final_lock_covers_objects_and_stages[column-order]
+PASSED tests/test_privileges.py::test_final_lock_covers_objects_and_stages[ungranted-table-deleted]
+PASSED tests/test_privileges.py::test_final_lock_covers_objects_and_stages[table-since]
+PASSED tests/test_privileges.py::test_final_lock_covers_objects_and_stages[provisional-function-since]
+PASSED tests/test_privileges.py::test_final_lock_covers_objects_and_stages[provisional-type-since]
+PASSED tests/test_privileges.py::test_final_lock_has_one_object_line_per_approved_object
+PASSED tests/test_privileges.py::test_table_grants_follow_guards
+PASSED tests/test_privileges.py::test_grants_before_guards_detected[at-table-stage]
+PASSED tests/test_privileges.py::test_grants_before_guards_detected[same-stage-as-guards]
+PASSED tests/test_privileges.py::test_grants_before_guards_detected[one-guard-late]
+PASSED tests/test_privileges.py::test_spec_rejects_bad_provisional_marker
+PASSED tests/test_privileges.py::test_stages_monotonic
+PASSED tests/test_privileges.py::test_final_stage_is_complete_matrix
+PASSED tests/test_privileges.py::test_expected_acl_stage_filtering
+PASSED tests/test_privileges.py::test_oracle_parametrisation_nonempty
+PASSED tests/test_privileges.py::test_owner_exclusion_rules
+PASSED tests/test_privileges.py::test_inventory_clean_has_no_mismatch
+PASSED tests/test_privileges.py::test_inventory_flags_unexpected_object[view:nexus.zz_v]
+PASSED tests/test_privileges.py::test_inventory_flags_unexpected_object[materialized_view:nexus.zz_mv]
+PASSED tests/test_privileges.py::test_inventory_flags_unexpected_object[foreign_table:nexus.zz_ft]
+PASSED tests/test_privileges.py::test_inventory_flags_unexpected_object[sequence:nexus.zz_seq]
+PASSED tests/test_privileges.py::test_inventory_flags_unexpected_object[table:nexus_meta.zz_extra]
+PASSED tests/test_privileges.py::test_inventory_flags_unexpected_object[table:nexus.zz_extra]
+PASSED tests/test_privileges.py::test_inventory_flags_unexpected_object[view:nexus_meta.zz_v]
+PASSED tests/test_privileges.py::test_inventory_flags_unexpected_object[index:nexus.zz_idx]
+PASSED tests/test_privileges.py::test_inventory_flags_unexpected_object[function:nexus.zz_fn()]
+PASSED tests/test_privileges.py::test_inventory_flags_unexpected_object[function:nexus_meta.zz_fn()]
+PASSED tests/test_privileges.py::test_inventory_flags_unexpected_object[type:nexus.zz_t]
+PASSED tests/test_privileges.py::test_inventory_flags_unexpected_object[operator:nexus.===(int4,int4)]
+PASSED tests/test_privileges.py::test_inventory_flags_unexpected_object[collation:nexus.zz_coll]
+PASSED tests/test_privileges.py::test_inventory_flags_unexpected_object[text_search_configuration:nexus_meta.zz_ts]
+PASSED tests/test_privileges.py::test_inventory_flags_unexpected_object[statistics:nexus.zz_stats]
+PASSED tests/test_privileges.py::test_inventory_flags_unexpected_object[extension:zz_ext]
+PASSED tests/test_privileges.py::test_inventory_flags_wrong_kind_and_missing
+PASSED tests/test_privileges.py::test_inventory_stage_filtering
+PASSED tests/test_privileges.py::test_full_acl_diff_flags_grant_to_any_role[pg_read_all_data]
+PASSED tests/test_privileges.py::test_full_acl_diff_flags_grant_to_any_role[pg_write_all_data]
+PASSED tests/test_privileges.py::test_full_acl_diff_flags_grant_to_any_role[pg_maintain]
+PASSED tests/test_privileges.py::test_full_acl_diff_flags_grant_to_any_role[pg_monitor]
+PASSED tests/test_privileges.py::test_full_acl_diff_flags_grant_to_any_role[pg_database_owner]
+PASSED tests/test_privileges.py::test_full_acl_diff_flags_grant_to_any_role[postgres]
+PASSED tests/test_privileges.py::test_full_acl_diff_flags_grant_to_any_role[zz_unlisted_role]
+PASSED tests/test_privileges.py::test_full_acl_diff_flags_missing_and_any_object
+PASSED tests/test_privileges.py::test_no_discarded_effective_results
+PASSED tests/test_privileges.py::test_effective_result_detector_negative_control[ok]
+PASSED tests/test_privileges.py::test_effective_result_detector_negative_control[underscore]
+PASSED tests/test_privileges.py::test_effective_result_detector_negative_control[single-name]
+PASSED tests/test_privileges.py::test_effective_result_detector_negative_control[bare-call]
+PASSED tests/test_privileges.py::test_effective_result_detector_negative_control[message-only]
+PASSED tests/test_privileges.py::test_effective_result_detector_negative_control[assert-before]
+PASSED tests/test_privileges.py::test_effective_result_detector_negative_control[from-import]
+PASSED tests/test_privileges.py::test_effective_result_detector_negative_control[unqualified]
+PASSED tests/test_privileges.py::test_no_unexpected_objects
+PASSED tests/test_privileges.py::test_full_acl_matches_spec
+PASSED tests/test_privileges.py::test_every_table_classified
+PASSED tests/test_privileges.py::test_spec_columns_match_catalog
+PASSED tests/test_privileges.py::test_tenant_tables_have_tenant_id_and_composite_unique
+PASSED tests/test_privileges.py::test_no_sequences_or_identity
+PASSED tests/test_privileges.py::test_no_unexpected_schemas
+PASSED tests/test_privileges.py::test_users_created_at_column
+PASSED tests/test_privileges.py::test_users_created_at_defaults_on_insert
+PASSED tests/test_privileges.py::test_grant_matches_spec[nexus_app-tenants]
+PASSED tests/test_privileges.py::test_grant_matches_spec[nexus_app-users]
+PASSED tests/test_privileges.py::test_grant_matches_spec[nexus_app-user_credentials]
+PASSED tests/test_privileges.py::test_grant_matches_spec[nexus_app-sessions]
+PASSED tests/test_privileges.py::test_grant_matches_spec[nexus_app-auth_tokens]
+PASSED tests/test_privileges.py::test_grant_matches_spec[nexus_app-outbox_events]
+PASSED tests/test_privileges.py::test_grant_matches_spec[nexus_app-tenant_memberships]
+PASSED tests/test_privileges.py::test_grant_matches_spec[nexus_app-invitations]
+PASSED tests/test_privileges.py::test_grant_matches_spec[nexus_app-tasks]
+PASSED tests/test_privileges.py::test_grant_matches_spec[nexus_outbox_relay-tenants]
+PASSED tests/test_privileges.py::test_grant_matches_spec[nexus_outbox_relay-users]
+PASSED tests/test_privileges.py::test_grant_matches_spec[nexus_outbox_relay-user_credentials]
+PASSED tests/test_privileges.py::test_grant_matches_spec[nexus_outbox_relay-sessions]
+PASSED tests/test_privileges.py::test_grant_matches_spec[nexus_outbox_relay-auth_tokens]
+PASSED tests/test_privileges.py::test_grant_matches_spec[nexus_outbox_relay-outbox_events]
+PASSED tests/test_privileges.py::test_grant_matches_spec[nexus_outbox_relay-tenant_memberships]
+PASSED tests/test_privileges.py::test_grant_matches_spec[nexus_outbox_relay-invitations]
+PASSED tests/test_privileges.py::test_grant_matches_spec[nexus_outbox_relay-tasks]
+PASSED tests/test_privileges.py::test_grant_matches_spec[nexus_mailer-tenants]
+PASSED tests/test_privileges.py::test_grant_matches_spec[nexus_mailer-users]
+PASSED tests/test_privileges.py::test_grant_matches_spec[nexus_mailer-user_credentials]
+PASSED tests/test_privileges.py::test_grant_matches_spec[nexus_mailer-sessions]
+PASSED tests/test_privileges.py::test_grant_matches_spec[nexus_mailer-auth_tokens]
+PASSED tests/test_privileges.py::test_grant_matches_spec[nexus_mailer-outbox_events]
+PASSED tests/test_privileges.py::test_grant_matches_spec[nexus_mailer-tenant_memberships]
+PASSED tests/test_privileges.py::test_grant_matches_spec[nexus_mailer-invitations]
+PASSED tests/test_privileges.py::test_grant_matches_spec[nexus_mailer-tasks]
+PASSED tests/test_privileges.py::test_grant_matches_spec[nexus_migrator-tenants]
+PASSED tests/test_privileges.py::test_grant_matches_spec[nexus_migrator-users]
+PASSED tests/test_privileges.py::test_grant_matches_spec[nexus_migrator-user_credentials]
+PASSED tests/test_privileges.py::test_grant_matches_spec[nexus_migrator-sessions]
+PASSED tests/test_privileges.py::test_grant_matches_spec[nexus_migrator-auth_tokens]
+PASSED tests/test_privileges.py::test_grant_matches_spec[nexus_migrator-outbox_events]
+PASSED tests/test_privileges.py::test_grant_matches_spec[nexus_migrator-tenant_memberships]
+PASSED tests/test_privileges.py::test_grant_matches_spec[nexus_migrator-invitations]
+PASSED tests/test_privileges.py::test_grant_matches_spec[nexus_migrator-tasks]
+PASSED tests/test_privileges.py::test_grant_matches_spec[nexus_invitation_lookup-tenants]
+PASSED tests/test_privileges.py::test_grant_matches_spec[nexus_invitation_lookup-users]
+PASSED tests/test_privileges.py::test_grant_matches_spec[nexus_invitation_lookup-user_credentials]
+PASSED tests/test_privileges.py::test_grant_matches_spec[nexus_invitation_lookup-sessions]
+PASSED tests/test_privileges.py::test_grant_matches_spec[nexus_invitation_lookup-auth_tokens]
+PASSED tests/test_privileges.py::test_grant_matches_spec[nexus_invitation_lookup-outbox_events]
+PASSED tests/test_privileges.py::test_grant_matches_spec[nexus_invitation_lookup-tenant_memberships]
+PASSED tests/test_privileges.py::test_grant_matches_spec[nexus_invitation_lookup-invitations]
+PASSED tests/test_privileges.py::test_grant_matches_spec[nexus_invitation_lookup-tasks]
+PASSED tests/test_privileges.py::test_grant_matches_spec[nexus_mail_prepare_owner-tenants]
+PASSED tests/test_privileges.py::test_grant_matches_spec[nexus_mail_prepare_owner-users]
+PASSED tests/test_privileges.py::test_grant_matches_spec[nexus_mail_prepare_owner-user_credentials]
+PASSED tests/test_privileges.py::test_grant_matches_spec[nexus_mail_prepare_owner-sessions]
+PASSED tests/test_privileges.py::test_grant_matches_spec[nexus_mail_prepare_owner-auth_tokens]
+PASSED tests/test_privileges.py::test_grant_matches_spec[nexus_mail_prepare_owner-outbox_events]
+PASSED tests/test_privileges.py::test_grant_matches_spec[nexus_mail_prepare_owner-tenant_memberships]
+PASSED tests/test_privileges.py::test_grant_matches_spec[nexus_mail_prepare_owner-invitations]
+PASSED tests/test_privileges.py::test_grant_matches_spec[nexus_mail_prepare_owner-tasks]
+PASSED tests/test_privileges.py::test_grant_matches_spec[nexus_mail_token_owner-tenants]
+PASSED tests/test_privileges.py::test_grant_matches_spec[nexus_mail_token_owner-users]
+PASSED tests/test_privileges.py::test_grant_matches_spec[nexus_mail_token_owner-user_credentials]
+PASSED tests/test_privileges.py::test_grant_matches_spec[nexus_mail_token_owner-sessions]
+PASSED tests/test_privileges.py::test_grant_matches_spec[nexus_mail_token_owner-auth_tokens]
+PASSED tests/test_privileges.py::test_grant_matches_spec[nexus_mail_token_owner-outbox_events]
+PASSED tests/test_privileges.py::test_grant_matches_spec[nexus_mail_token_owner-tenant_memberships]
+PASSED tests/test_privileges.py::test_grant_matches_spec[nexus_mail_token_owner-invitations]
+PASSED tests/test_privileges.py::test_grant_matches_spec[nexus_mail_token_owner-tasks]
+PASSED tests/test_privileges.py::test_grant_matches_spec[nexus_mail_complete_owner-tenants]
+PASSED tests/test_privileges.py::test_grant_matches_spec[nexus_mail_complete_owner-users]
+PASSED tests/test_privileges.py::test_grant_matches_spec[nexus_mail_complete_owner-user_credentials]
+PASSED tests/test_privileges.py::test_grant_matches_spec[nexus_mail_complete_owner-sessions]
+PASSED tests/test_privileges.py::test_grant_matches_spec[nexus_mail_complete_owner-auth_tokens]
+PASSED tests/test_privileges.py::test_grant_matches_spec[nexus_mail_complete_owner-outbox_events]
+PASSED tests/test_privileges.py::test_grant_matches_spec[nexus_mail_complete_owner-tenant_memberships]
+PASSED tests/test_privileges.py::test_grant_matches_spec[nexus_mail_complete_owner-invitations]
+PASSED tests/test_privileges.py::test_grant_matches_spec[nexus_mail_complete_owner-tasks]
+PASSED tests/test_privileges.py::test_grant_matches_spec[nexus_token_consume_owner-tenants]
+PASSED tests/test_privileges.py::test_grant_matches_spec[nexus_token_consume_owner-users]
+PASSED tests/test_privileges.py::test_grant_matches_spec[nexus_token_consume_owner-user_credentials]
+PASSED tests/test_privileges.py::test_grant_matches_spec[nexus_token_consume_owner-sessions]
+PASSED tests/test_privileges.py::test_grant_matches_spec[nexus_token_consume_owner-auth_tokens]
+PASSED tests/test_privileges.py::test_grant_matches_spec[nexus_token_consume_owner-outbox_events]
+PASSED tests/test_privileges.py::test_grant_matches_spec[nexus_token_consume_owner-tenant_memberships]
+PASSED tests/test_privileges.py::test_grant_matches_spec[nexus_token_consume_owner-invitations]
+PASSED tests/test_privileges.py::test_grant_matches_spec[nexus_token_consume_owner-tasks]
+PASSED tests/test_privileges.py::test_grant_matches_spec[PUBLIC-tenants]
+PASSED tests/test_privileges.py::test_grant_matches_spec[PUBLIC-users]
+PASSED tests/test_privileges.py::test_grant_matches_spec[PUBLIC-user_credentials]
+PASSED tests/test_privileges.py::test_grant_matches_spec[PUBLIC-sessions]
+PASSED tests/test_privileges.py::test_grant_matches_spec[PUBLIC-auth_tokens]
+PASSED tests/test_privileges.py::test_grant_matches_spec[PUBLIC-outbox_events]
+PASSED tests/test_privileges.py::test_grant_matches_spec[PUBLIC-tenant_memberships]
+PASSED tests/test_privileges.py::test_grant_matches_spec[PUBLIC-invitations]
+PASSED tests/test_privileges.py::test_grant_matches_spec[PUBLIC-tasks]
+PASSED tests/test_privileges.py::test_ledger_acl_matches_spec
+PASSED tests/test_privileges.py::test_schema_acl_matches_spec[nexus]
+PASSED tests/test_privileges.py::test_schema_acl_matches_spec[nexus_meta]
+PASSED tests/test_privileges.py::test_database_acl_matches_spec
+PASSED tests/test_privileges.py::test_function_acl_matches_spec
+PASSED tests/test_privileges.py::test_type_acl_matches_spec
+PASSED tests/test_privileges.py::test_effective_check_excludes_only_owners
+PASSED tests/test_privileges.py::test_type_exclusions_are_only_row_and_array_types
+PASSED tests/test_privileges.py::test_no_public_acl
+PASSED tests/test_privileges.py::test_default_acl_revokes_public[nexus_migrator-function]
+PASSED tests/test_privileges.py::test_default_acl_revokes_public[nexus_migrator-type]
+PASSED tests/test_privileges.py::test_default_acl_revokes_public[nexus_invitation_lookup-function]
+PASSED tests/test_privileges.py::test_default_acl_revokes_public[nexus_invitation_lookup-type]
+PASSED tests/test_privileges.py::test_default_acl_revokes_public[nexus_mail_prepare_owner-function]
+PASSED tests/test_privileges.py::test_default_acl_revokes_public[nexus_mail_prepare_owner-type]
+PASSED tests/test_privileges.py::test_default_acl_revokes_public[nexus_mail_token_owner-function]
+PASSED tests/test_privileges.py::test_default_acl_revokes_public[nexus_mail_token_owner-type]
+PASSED tests/test_privileges.py::test_default_acl_revokes_public[nexus_mail_complete_owner-function]
+PASSED tests/test_privileges.py::test_default_acl_revokes_public[nexus_mail_complete_owner-type]
+PASSED tests/test_privileges.py::test_default_acl_revokes_public[nexus_token_consume_owner-function]
+PASSED tests/test_privileges.py::test_default_acl_revokes_public[nexus_token_consume_owner-type]
+PASSED tests/test_privileges.py::test_default_acl_representation_matches
+PASSED tests/test_privileges.py::test_no_temp_privilege
+PASSED tests/test_privileges.py::test_migrator_has_no_database_create
+PASSED tests/test_privileges.py::test_ownership_matches_spec
+PASSED tests/test_privileges.py::test_owner_exclusion_does_not_hide_wrong_owner
+PASSED tests/test_privileges.py::test_new_function_gets_no_public_execute
+PASSED tests/test_privileges.py::test_new_type_gets_no_public_usage
+PASSED tests/test_privileges.py::test_definer_composite_return_callable_without_type_usage
+PASSED tests/test_privileges.py::test_owner_transfer_requires_temporary_create
+PASSED tests/test_privileges.py::test_owner_transfer_bracket_transfers_ownership
+PASSED tests/test_privileges.py::test_owner_transfer_grant_invisible_to_other_sessions
+PASSED tests/test_privileges.py::test_no_persistent_create_on_schemas
+PASSED tests/test_privileges.py::test_oracle_distinguishes_table_and_column_grants
+PASSED tests/test_privileges.py::test_oracle_detects_unexpected_grant
+PASSED tests/test_privileges.py::test_oracle_detects_missing_grant
+PASSED tests/test_privileges.py::test_oracle_detects_grant_option
+PASSED tests/test_privileges.py::test_oracle_detects_membership_privilege
+PASSED tests/test_rls.py::test_rls_enabled_and_forced
+PASSED tests/test_rls.py::test_policy_expressions_exact
+PASSED tests/test_rls.py::test_policies_exact
+PASSED tests/test_rls.py::test_no_context_returns_zero_rows
+PASSED tests/test_rls.py::test_reused_connection_empty_string_context
+PASSED tests/test_rls.py::test_context_is_transaction_local
+PASSED tests/test_rls.py::test_switch_tenant_same_connection
+PASSED tests/test_rls.py::test_cross_tenant_write_rejected
+PASSED tests/test_rls.py::test_member_self_read
+PASSED tests/test_rls.py::test_multi_org_membership_still_works
+PASSED tests/test_rls.py::test_malformed_context_fails_closed
+PASSED tests/test_rls.py::test_outbox_app_insert_only
+PASSED tests/test_rls.py::test_outbox_insert_requires_initial_state
+PASSED tests/test_rls.py::test_relay_cannot_read_payload
+PASSED tests/test_rls.py::test_ungranted_operations_denied[nexus_app]
+PASSED tests/test_rls.py::test_ungranted_operations_denied[nexus_outbox_relay]
+PASSED tests/test_rls.py::test_ungranted_operations_denied[nexus_mailer]
+PASSED tests/test_rls.py::test_identity_grants_behaviour
+PASSED tests/test_rls.py::test_guards_stop_granted_runtime_operations
+PASSED tests/test_rls.py::test_migrator_is_subject_to_rls
+PASSED tests/test_roles.py::test_server_version
+PASSED tests/test_roles.py::test_login_roles_not_privileged
+PASSED tests/test_roles.py::test_owner_roles_nologin_noinherit
+PASSED tests/test_roles.py::test_memberships_exact
+PASSED tests/test_roles.py::test_no_runtime_role_reaches_owner[nexus_invitation_lookup-nexus_app]
+PASSED tests/test_roles.py::test_no_runtime_role_reaches_owner[nexus_invitation_lookup-nexus_outbox_relay]
+PASSED tests/test_roles.py::test_no_runtime_role_reaches_owner[nexus_invitation_lookup-nexus_mailer]
+PASSED tests/test_roles.py::test_no_runtime_role_reaches_owner[nexus_mail_prepare_owner-nexus_app]
+PASSED tests/test_roles.py::test_no_runtime_role_reaches_owner[nexus_mail_prepare_owner-nexus_outbox_relay]
+PASSED tests/test_roles.py::test_no_runtime_role_reaches_owner[nexus_mail_prepare_owner-nexus_mailer]
+PASSED tests/test_roles.py::test_no_runtime_role_reaches_owner[nexus_mail_token_owner-nexus_app]
+PASSED tests/test_roles.py::test_no_runtime_role_reaches_owner[nexus_mail_token_owner-nexus_outbox_relay]
+PASSED tests/test_roles.py::test_no_runtime_role_reaches_owner[nexus_mail_token_owner-nexus_mailer]
+PASSED tests/test_roles.py::test_no_runtime_role_reaches_owner[nexus_mail_complete_owner-nexus_app]
+PASSED tests/test_roles.py::test_no_runtime_role_reaches_owner[nexus_mail_complete_owner-nexus_outbox_relay]
+PASSED tests/test_roles.py::test_no_runtime_role_reaches_owner[nexus_mail_complete_owner-nexus_mailer]
+PASSED tests/test_roles.py::test_no_runtime_role_reaches_owner[nexus_token_consume_owner-nexus_app]
+PASSED tests/test_roles.py::test_no_runtime_role_reaches_owner[nexus_token_consume_owner-nexus_outbox_relay]
+PASSED tests/test_roles.py::test_no_runtime_role_reaches_owner[nexus_token_consume_owner-nexus_mailer]
+PASSED tests/test_roles.py::test_runtime_settings[nexus_app]
+PASSED tests/test_roles.py::test_runtime_settings[nexus_outbox_relay]
+PASSED tests/test_roles.py::test_runtime_settings[nexus_mailer]
+PASSED tests/test_roles.py::test_runtime_settings[nexus_migrator]
+PASSED tests/test_roles.py::test_runtime_fixture_refuses_superuser
+PASSED tests/test_roles.py::test_harness_conn_requires_marker
+PASSED tests/test_roles.py::test_harness_conn_with_marker_is_allowed
+PASSED tests/test_roles.py::test_no_predefined_role_membership[nexus_app]
+PASSED tests/test_roles.py::test_no_predefined_role_membership[nexus_outbox_relay]
+PASSED tests/test_roles.py::test_no_predefined_role_membership[nexus_mailer]
+PASSED tests/test_roles.py::test_admin_conn_gated_without_marker
+PASSED tests/test_roles.py::test_wide_scope_fixture_cannot_open_admin_conn
+PASSED tests/test_server_config.py::test_server_settings[password_encryption-scram-sha-256]
+PASSED tests/test_server_config.py::test_server_settings[log_connections-receipt,authentication,authorization]
+PASSED tests/test_server_config.py::test_server_settings[log_disconnections-on]
+PASSED tests/test_server_config.py::test_server_settings[log_line_prefix-%m [%p] %q%u@%d/%a ]
+PASSED tests/test_server_config.py::test_hba_only_scram
+PASSED tests/test_server_config.py::test_login_role_password_is_scram[nexus_app]
+PASSED tests/test_server_config.py::test_login_role_password_is_scram[nexus_outbox_relay]
+PASSED tests/test_server_config.py::test_login_role_password_is_scram[nexus_mailer]
+PASSED tests/test_server_config.py::test_login_role_password_is_scram[nexus_migrator]
+PASSED tests/test_server_config.py::test_no_role_connects_to_other_databases[postgres-nexus_app]
+PASSED tests/test_server_config.py::test_no_role_connects_to_other_databases[postgres-nexus_outbox_relay]
+PASSED tests/test_server_config.py::test_no_role_connects_to_other_databases[postgres-nexus_mailer]
+PASSED tests/test_server_config.py::test_no_role_connects_to_other_databases[postgres-nexus_migrator]
+PASSED tests/test_server_config.py::test_no_role_connects_to_other_databases[postgres-nexus_invitation_lookup]
+PASSED tests/test_server_config.py::test_no_role_connects_to_other_databases[postgres-nexus_mail_prepare_owner]
+PASSED tests/test_server_config.py::test_no_role_connects_to_other_databases[postgres-nexus_mail_token_owner]
+PASSED tests/test_server_config.py::test_no_role_connects_to_other_databases[postgres-nexus_mail_complete_owner]
+PASSED tests/test_server_config.py::test_no_role_connects_to_other_databases[postgres-nexus_token_consume_owner]
+PASSED tests/test_server_config.py::test_no_role_connects_to_other_databases[template1-nexus_app]
+PASSED tests/test_server_config.py::test_no_role_connects_to_other_databases[template1-nexus_outbox_relay]
+PASSED tests/test_server_config.py::test_no_role_connects_to_other_databases[template1-nexus_mailer]
+PASSED tests/test_server_config.py::test_no_role_connects_to_other_databases[template1-nexus_migrator]
+PASSED tests/test_server_config.py::test_no_role_connects_to_other_databases[template1-nexus_invitation_lookup]
+PASSED tests/test_server_config.py::test_no_role_connects_to_other_databases[template1-nexus_mail_prepare_owner]
+PASSED tests/test_server_config.py::test_no_role_connects_to_other_databases[template1-nexus_mail_token_owner]
+PASSED tests/test_server_config.py::test_no_role_connects_to_other_databases[template1-nexus_mail_complete_owner]
+PASSED tests/test_server_config.py::test_no_role_connects_to_other_databases[template1-nexus_token_consume_owner]
+PASSED tests/test_server_config.py::test_nexus_g2_database_privileges[nexus_app]
+PASSED tests/test_server_config.py::test_nexus_g2_database_privileges[nexus_outbox_relay]
+PASSED tests/test_server_config.py::test_nexus_g2_database_privileges[nexus_mailer]
+PASSED tests/test_server_config.py::test_nexus_g2_database_privileges[nexus_migrator]
+PASSED tests/test_server_config.py::test_nexus_g2_database_privileges[nexus_invitation_lookup]
+PASSED tests/test_server_config.py::test_nexus_g2_database_privileges[nexus_mail_prepare_owner]
+PASSED tests/test_server_config.py::test_nexus_g2_database_privileges[nexus_mail_token_owner]
+PASSED tests/test_server_config.py::test_nexus_g2_database_privileges[nexus_mail_complete_owner]
+PASSED tests/test_server_config.py::test_nexus_g2_database_privileges[nexus_token_consume_owner]
+PASSED tests/test_server_config.py::test_public_has_nothing_on_database_or_public_schema
+PASSED tests/test_server_config.py::test_no_role_has_create_or_usage_on_public_schema[nexus_app]
+PASSED tests/test_server_config.py::test_no_role_has_create_or_usage_on_public_schema[nexus_outbox_relay]
+PASSED tests/test_server_config.py::test_no_role_has_create_or_usage_on_public_schema[nexus_mailer]
+PASSED tests/test_server_config.py::test_no_role_has_create_or_usage_on_public_schema[nexus_migrator]
+PASSED tests/test_server_config.py::test_no_role_has_create_or_usage_on_public_schema[nexus_invitation_lookup]
+PASSED tests/test_server_config.py::test_no_role_has_create_or_usage_on_public_schema[nexus_mail_prepare_owner]
+PASSED tests/test_server_config.py::test_no_role_has_create_or_usage_on_public_schema[nexus_mail_token_owner]
+PASSED tests/test_server_config.py::test_no_role_has_create_or_usage_on_public_schema[nexus_mail_complete_owner]
+PASSED tests/test_server_config.py::test_no_role_has_create_or_usage_on_public_schema[nexus_token_consume_owner]
+PASSED tests/test_server_config.py::test_application_names
+PASSED tests/test_server_config.py::test_template0_public_connect_revoked
+PASSED tests/test_server_config.py::test_role_settings_scoped_to_nexus_g2
+PASSED tests/test_tb_password_leak.py::test_project_sets_short_tracebacks
+PASSED tests/test_tb_password_leak.py::test_effective_traceback_options
+PASSED tests/test_tb_password_leak.py::test_unsafe_traceback_options_stop_the_run[long]
+PASSED tests/test_tb_password_leak.py::test_unsafe_traceback_options_stop_the_run[auto]
+PASSED tests/test_tb_password_leak.py::test_unsafe_traceback_options_stop_the_run[showlocals]
+PASSED tests/test_tb_password_leak.py::test_unsafe_traceback_options_stop_the_run[full-trace]
+PASSED tests/test_tb_password_leak.py::test_unsafe_traceback_options_stop_the_run[addopts-removed]
+PASSED tests/test_tb_password_leak.py::test_unsafe_traceback_options_stop_the_run[env-long]
+PASSED tests/test_tb_password_leak.py::test_unsafe_traceback_options_stop_the_run[default]
+PASSED tests/test_tb_password_leak.py::test_unsafe_traceback_options_stop_the_run[line]
+PASSED tests/test_tb_password_leak.py::test_failed_connection_report_hides_password
+PASSED tests/test_token_consumption.py::test_function_ownership_and_execute
+PASSED tests/test_token_consumption.py::test_secdef_allow_list
+PASSED tests/test_token_consumption.py::test_app_cannot_read_hash_or_consume_directly
+PASSED tests/test_token_consumption.py::test_consume_success_once
+PASSED tests/test_token_consumption.py::test_wrong_purpose
+PASSED tests/test_token_consumption.py::test_expired_superseded_unknown
+PASSED tests/test_token_consumption.py::test_invalid_input_uniform
+PASSED tests/test_token_consumption.py::test_reset_supersedes_others
+PASSED tests/test_token_consumption.py::test_verification_supersedes_nothing
+PASSED tests/test_token_consumption.py::test_concurrent_consumption_of_two_reset_tokens
+PASSED tests/test_token_consumption.py::test_rollback_leaves_token_unconsumed
+PASSED tests/test_token_consumption.py::test_concurrent_consumption[email_verification]
+PASSED tests/test_token_consumption.py::test_concurrent_consumption[password_reset]
+PASSED tests/test_token_consumption.py::test_invitation_lookup_function
+PASSED tests/test_verify_migration.py::test_passes_unchanged
+PASSED tests/test_verify_migration.py::test_rejects_changed_catalog[changes0-guard trigger is missing]
+PASSED tests/test_verify_migration.py::test_rejects_changed_catalog[changes1-guard trigger is missing]
+PASSED tests/test_verify_migration.py::test_rejects_changed_catalog[changes2-guard trigger is missing]
+PASSED tests/test_verify_migration.py::test_rejects_changed_catalog[changes3-guard trigger is missing]
+PASSED tests/test_verify_migration.py::test_rejects_changed_catalog[changes4-sorts after a guard]
+PASSED tests/test_verify_migration.py::test_rejects_changed_catalog[changes5-allow-list]
+PASSED tests/test_verify_migration.py::test_rejects_changed_catalog[changes6-allow-list]
+PASSED tests/test_verify_migration.py::test_rejects_changed_catalog[changes7-guard trigger is missing]
+PASSED tests/test_verify_migration.py::test_rejects_changed_catalog[changes8-row-level security]
+PASSED tests/test_verify_migration.py::test_rejects_changed_catalog[changes9-row-level security]
+PASSED tests/test_verify_migration.py::test_rejects_changed_catalog[changes10-allow-list]
+PASSED tests/test_verify_migration.py::test_rejects_changed_catalog[changes11-allow-list]
+841 passed in 113.90s (0:01:53)
+exit 0
+end 2026-12-15T17:33:15Z

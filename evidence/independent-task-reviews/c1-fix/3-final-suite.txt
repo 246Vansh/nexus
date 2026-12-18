@@ -1,0 +1,30 @@
+start 2026-12-16T04:27:31Z
+a5a67148a082200a966d4224102235def705aa2a21126eb25cfd31bcc645e821  probe_app.py
+f10b69500cbb39ac02f1ed6ac8b719cfc10146f664869b8e7d3d8570ff67eb3d  tests/conftest.py
+05bcab951e62501a8b19fee7ec09942f58d690436748da2728ae718c7b497196  tests/test_worker_engine.py
+bf502acf596c9a5c4b1f0710325284b966f8cadff21ff868d5e2ff65e3df5f71  tests/worker_main.py
+.....                                                                    [100%]
+==================================== PASSES ====================================
+_____________________ test_no_engine_inherited_from_parent _____________________
+------------------------------ Captured log call -------------------------------
+WARNING  kombu.connection:connection.py:760 No hostname was supplied. Reverting to default 'localhost'
+________________ test_each_child_has_own_engine_and_connections ________________
+------------------------------ Captured log call -------------------------------
+WARNING  kombu.connection:connection.py:760 No hostname was supplied. Reverting to default 'localhost'
+________________________ test_shutdown_disposes_engine _________________________
+------------------------------ Captured log call -------------------------------
+WARNING  kombu.connection:connection.py:760 No hostname was supplied. Reverting to default 'localhost'
+_________________________ test_tenant_context_per_task _________________________
+------------------------------ Captured log call -------------------------------
+WARNING  kombu.connection:connection.py:760 No hostname was supplied. Reverting to default 'localhost'
+____________________________ test_runtime_role_only ____________________________
+------------------------------ Captured log call -------------------------------
+WARNING  kombu.connection:connection.py:760 No hostname was supplied. Reverting to default 'localhost'
+=========================== short test summary info ============================
+PASSED tests/test_worker_engine.py::test_no_engine_inherited_from_parent
+PASSED tests/test_worker_engine.py::test_each_child_has_own_engine_and_connections
+PASSED tests/test_worker_engine.py::test_shutdown_disposes_engine
+PASSED tests/test_worker_engine.py::test_tenant_context_per_task
+PASSED tests/test_worker_engine.py::test_runtime_role_only
+5 passed in 78.20s (0:01:18)
+end 2026-12-16T04:28:47Z

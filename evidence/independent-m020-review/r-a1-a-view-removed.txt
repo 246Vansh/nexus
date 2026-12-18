@@ -1,0 +1,13 @@
+============================= test session starts ==============================
+platform linux -- Python 3.14.10, pytest-9.2.0, pluggy-1.7.0
+r_port_plugin: g2db=/mnt/c/Users/Admin/AppData/Local/Temp/claude/s/018871932025/scratchpad/m020/tests/g2db.py port=55433; server start and ledger verified
+rootdir: /mnt/c/Users/Admin/AppData/Local/Temp/claude/s/018871932025/scratchpad/m020
+configfile: pyproject.toml
+plugins: asyncio-1.5.0
+asyncio: mode=Mode.STRICT, debug=False, asyncio_default_fixture_loop_scope=function, asyncio_default_test_loop_scope=function
+collected 96 items
+
+tests/test_privileges.py ............................................... [ 48%]
+.................................................                        [100%]
+
+============================== 96 passed in 8.11s ==============================

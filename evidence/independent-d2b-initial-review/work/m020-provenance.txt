@@ -1,0 +1,108 @@
+ledger xids: [(761, 'M010'), (762, 'M020'), (763, 'M030'), (764, 'M040'), (765, 'M050'), (766, 'M060'), (767, 'M070'), (768, 'M080')]
+
+-- last writer of each catalog row, by stage
+  pg_auth_members (5 nexus rows): {'B0 or earlier': 5}
+  pg_database ACL and owner (4): {'B0 or earlier': 4}
+  pg_db_role_setting (5): {'B0 or earlier': 4, 'after M080': 1}
+  pg_namespace nexus_meta: {'M010': 1}
+  pg_namespace public: {'B0 or earlier': 1}
+  pg_namespace nexus: {'after M080': 1}
+  pg_default_acl (12): {'M010': 12}
+  pg_type row and array types, nexus: {'M020': 18}
+  pg_type nexus_meta: {'B0 or earlier': 2}
+  pg_class tables nexus (owner, relacl): {'after M080': 9}
+  pg_class ledger: {'after M080': 1}
+  pg_attribute user columns, nexus tables: {'M070': 15, 'M060': 25, 'M050': 33, 'M020': 13}
+  pg_attribute user columns, ledger: {'B0 or earlier': 3, 'after M080': 1}
+  pg_constraint nexus: {'M020': 98}
+  pg_index nexus: {'M020': 24}
+  pg_attrdef nexus: {'M020': 12}
+  pg_proc: {'M030': 7, 'M070': 1, 'M060': 2, 'after M080': 2}
+
+-- pg_shdepend owner rows (deptype o), by stage of creation
+   B0 or earlier ('pg_class', 'nexus_meta.schema_migrations', 'nexus_migrator')
+   B0 or earlier ('pg_namespace', 'nexus', 'nexus_migrator')
+   B0 or earlier ('pg_namespace', 'nexus_meta', 'nexus_migrator')
+   M010 ('pg_default_acl', 'for role nexus_invitation_lookup on functions', 'nexus_invitation_lookup')
+   M010 ('pg_default_acl', 'for role nexus_invitation_lookup on types', 'nexus_invitation_lookup')
+   M010 ('pg_default_acl', 'for role nexus_mail_complete_owner on functions', 'nexus_mail_complete_owner')
+   M010 ('pg_default_acl', 'for role nexus_mail_complete_owner on types', 'nexus_mail_complete_owner')
+   M010 ('pg_default_acl', 'for role nexus_mail_prepare_owner on functions', 'nexus_mail_prepare_owner')
+   M010 ('pg_default_acl', 'for role nexus_mail_prepare_owner on types', 'nexus_mail_prepare_owner')
+   M010 ('pg_default_acl', 'for role nexus_mail_token_owner on functions', 'nexus_mail_token_owner')
+   M010 ('pg_default_acl', 'for role nexus_mail_token_owner on types', 'nexus_mail_token_owner')
+   M010 ('pg_default_acl', 'for role nexus_migrator on functions', 'nexus_migrator')
+   M010 ('pg_default_acl', 'for role nexus_migrator on types', 'nexus_migrator')
+   M010 ('pg_default_acl', 'for role nexus_token_consume_owner on functions', 'nexus_token_consume_owner')
+   M010 ('pg_default_acl', 'for role nexus_token_consume_owner on types', 'nexus_token_consume_owner')
+   M020 ('pg_class', 'nexus.auth_tokens', 'nexus_migrator')
+   M020 ('pg_class', 'nexus.invitations', 'nexus_migrator')
+   M020 ('pg_class', 'nexus.outbox_events', 'nexus_migrator')
+   M020 ('pg_class', 'nexus.sessions', 'nexus_migrator')
+   M020 ('pg_class', 'nexus.tasks', 'nexus_migrator')
+   M020 ('pg_class', 'nexus.tenant_memberships', 'nexus_migrator')
+   M020 ('pg_class', 'nexus.tenants', 'nexus_migrator')
+   M020 ('pg_class', 'nexus.user_credentials', 'nexus_migrator')
+   M020 ('pg_class', 'nexus.users', 'nexus_migrator')
+   M030 ('pg_proc', 'nexus.guard_auth_tokens()', 'nexus_migrator')
+   M030 ('pg_proc', 'nexus.guard_invitations()', 'nexus_migrator')
+   M030 ('pg_proc', 'nexus.guard_outbox_events()', 'nexus_migrator')
+   M030 ('pg_proc', 'nexus.guard_sessions()', 'nexus_migrator')
+   M030 ('pg_proc', 'nexus.guard_tenants()', 'nexus_migrator')
+   M030 ('pg_proc', 'nexus.guard_user_credentials()', 'nexus_migrator')
+   M030 ('pg_proc', 'nexus.guard_users()', 'nexus_migrator')
+   M060 ('pg_proc', 'nexus.mail_mark_sent(pg_catalog.uuid,bigint,pg_catalog.text)', 'nexus_mail_complete_owner')
+   M060 ('pg_proc', 'nexus.mail_prepare(pg_catalog.uuid,bigint,pg_catalog.text)', 'nexus_mail_prepare_owner')
+   M060 ('pg_proc', 'nexus.mail_record_token(pg_catalog.uuid,bigint,pg_catalog.bytea,pg_catalog.text)', 'nexus_mail_token_owner')
+   M060 ('pg_type', 'nexus.mail_prepare_result', 'nexus_mail_prepare_owner')
+   M070 ('pg_proc', 'nexus.auth_consume_token(pg_catalog.text,pg_catalog.bytea)', 'nexus_token_consume_owner')
+   M070 ('pg_proc', 'nexus.invitation_lookup(pg_catalog.bytea)', 'nexus_invitation_lookup')
+   M070 ('pg_type', 'nexus.invitation_lookup_result', 'nexus_invitation_lookup')
+
+-- pg_shdepend ACL rows (deptype a): first transaction that gave the role any privilege on the object (kept since)
+   live rows: 160 {('pg_namespace', 'M010'): 8, ('pg_class', 'M050'): 66, ('pg_proc', 'M060'): 3, ('pg_class', 'M060'): 66, ('pg_proc', 'M070'): 2, ('pg_class', 'M070'): 15}
+   YAML rows: 160
+   (object, column, role) -> stage identical to the YAML `since`: True | differing: []
+   rows at or before M020 on tables, columns or functions: []
+
+-- M020 table definitions (rows last written by M020) as the catalog shows them
+nexus.auth_tokens
+   cols: id uuid NN; user_id uuid NN; purpose text NN; outbox_event_id uuid NN; token_hash bytea; key_id text NN; created_at timestamp with time zone NN DEFAULT now(); expires_at timestamp with time zone NN; sent_at timestamp with time zone; consumed_at timestamp with time zone; superseded_at timestamp with time zone
+   cons: CHECK ((octet_length(token_hash) = 32)); CHECK ((purpose = ANY (ARRAY['email_verification'::text, 'password_reset'::text]))); FOREIGN KEY (user_id) REFERENCES nexus.users(id); PRIMARY KEY (id); UNIQUE (outbox_event_id); UNIQUE (token_hash)
+   other idx: 
+nexus.invitations
+   cols: id uuid NN; tenant_id uuid NN; email text NN; role text NN; token_hash bytea; current_send_event_id uuid; token_key_id text; token_expires_at timestamp with time zone; invited_by_user_id uuid NN; expires_at timestamp with time zone NN; accepted_at timestamp with time zone; revoked_at timestamp with time zone
+   cons: CHECK ((octet_length(token_hash) = 32)); CHECK ((role = ANY (ARRAY['owner'::text, 'admin'::text, 'member'::text, 'guest'::text]))); FOREIGN KEY (invited_by_user_id) REFERENCES nexus.users(id); FOREIGN KEY (tenant_id) REFERENCES nexus.tenants(id); PRIMARY KEY (id); UNIQUE (tenant_id, id); UNIQUE (token_hash)
+   other idx: CREATE UNIQUE INDEX invitations_pending_email_key ON nexus.invitations USING btree (tenant_id, lower(email)) WHERE ((accepted_at IS NULL) AND (revoked_at IS NULL))
+nexus.outbox_events
+   cols: id uuid NN; tenant_id uuid; event_type text NN; payload jsonb NN; created_at timestamp with time zone NN DEFAULT now(); dispatched_at timestamp with time zone; attempts integer NN DEFAULT 0; last_error text; dispatch_generation bigint NN DEFAULT 0; mail_lease_generation bigint NN DEFAULT 0; mail_lease_until timestamp with time zone; mail_lease_holder text; mail_send_generations bigint[] NN DEFAULT '{}'::bigint[]; mail_completed_at timestamp with time zone; mail_outcome text; mail_provider_message_id text; mail_completed_generation bigint
+   cons: CHECK ((attempts >= 0)); CHECK ((cardinality(mail_send_generations) <= 8)); CHECK ((mail_outcome = ANY (ARRAY['sent'::text, 'skipped'::text, 'cancelled'::text]))); CHECK ((mail_provider_message_id ~ '^[\x21-\x7E]{1,255}$'::text)); PRIMARY KEY (id)
+   other idx: CREATE INDEX outbox_events_undispatched_idx ON nexus.outbox_events USING btree (created_at) WHERE (dispatched_at IS NULL)
+nexus.sessions
+   cols: id uuid NN; user_id uuid NN; token_hash bytea NN; created_at timestamp with time zone NN DEFAULT now(); last_seen_at timestamp with time zone NN; idle_expires_at timestamp with time zone NN; absolute_expires_at timestamp with time zone NN; auth_methods text[] NN; auth_tenant_id uuid; user_agent text; ip inet; revoked_at timestamp with time zone
+   cons: FOREIGN KEY (user_id) REFERENCES nexus.users(id); PRIMARY KEY (id); UNIQUE (token_hash)
+   other idx: CREATE INDEX sessions_user_id_idx ON nexus.sessions USING btree (user_id)
+nexus.tasks
+   cols: id uuid NN; tenant_id uuid NN; title text NN; created_at timestamp with time zone NN DEFAULT now()
+   cons: FOREIGN KEY (tenant_id) REFERENCES nexus.tenants(id); PRIMARY KEY (id); UNIQUE (tenant_id, id)
+   other idx: 
+nexus.tenant_memberships
+   cols: id uuid NN; tenant_id uuid NN; user_id uuid NN; role text NN; status text NN; joined_at timestamp with time zone NN
+   cons: CHECK ((role = ANY (ARRAY['owner'::text, 'admin'::text, 'member'::text, 'guest'::text]))); CHECK ((status = ANY (ARRAY['active'::text, 'deactivated'::text]))); FOREIGN KEY (tenant_id) REFERENCES nexus.tenants(id); FOREIGN KEY (user_id) REFERENCES nexus.users(id); PRIMARY KEY (id); UNIQUE (tenant_id, id); UNIQUE (tenant_id, user_id)
+   other idx: 
+nexus.tenants
+   cols: id uuid NN; slug text NN; name text NN; status text NN; plan text; settings jsonb NN DEFAULT '{}'::jsonb; created_at timestamp with time zone NN DEFAULT now(); updated_at timestamp with time zone NN
+   cons: CHECK ((slug ~ '^[a-z0-9][a-z0-9-]{1,61}[a-z0-9]$'::text)); CHECK ((status = ANY (ARRAY['active'::text, 'suspended'::text, 'pending_deletion'::text]))); PRIMARY KEY (id); UNIQUE (slug)
+   other idx: 
+nexus.user_credentials
+   cols: id uuid NN; user_id uuid NN; kind text NN; secret_hash text; identity_provider_id uuid; subject text; created_at timestamp with time zone NN DEFAULT now(); last_used_at timestamp with time zone
+   cons: CHECK ((kind = ANY (ARRAY['password'::text, 'totp'::text, 'webauthn'::text, 'oidc'::text, 'saml'::text]))); FOREIGN KEY (user_id) REFERENCES nexus.users(id); PRIMARY KEY (id); UNIQUE (identity_provider_id, subject)
+   other idx: CREATE UNIQUE INDEX user_credentials_one_password ON nexus.user_credentials USING btree (user_id) WHERE (kind = 'password'::text)
+nexus.users
+   cols: id uuid NN; email text NN; display_name text NN; avatar_url text; status text NN; email_verified_at timestamp with time zone; last_login_at timestamp with time zone; created_at timestamp with time zone NN DEFAULT now()
+   cons: CHECK ((email = lower(email))); CHECK ((status = ANY (ARRAY['active'::text, 'disabled'::text]))); PRIMARY KEY (id); UNIQUE (email)
+   other idx: 
+
+-- pg_settings UPDATE for PUBLIC is an initdb grant: [('{postgres=arwdDxtm/postgres,=rw/postgres}', '{postgres=arwdDxtm/postgres,=rw/postgres}')]
+-- pg_catalog objects whose ACL differs from pg_init_privs: []
+-- information_schema relations: ACLs other than owner all and PUBLIC SELECT: []

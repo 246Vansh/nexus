@@ -1,0 +1,20 @@
+== 06-server-log-stage-m020, part 00:  to  UTC
+g2-harness authorized=0  with_disconnection=0  FATAL_during_startup=0  neither=0
+== 06-server-log-stage-m020, part 01: 2026-12-15 13:39:04 to 2026-12-15 13:39:04 UTC
+g2-harness authorized=0  with_disconnection=0  FATAL_during_startup=0  neither=0
+== 06-server-log-stage-m020, part 02: 2026-12-15 13:39:05 to 2026-12-15 14:15:16 UTC
+g2-harness authorized=1335  with_disconnection=1335  FATAL_during_startup=0  neither=0
+== 06-server-log-1401-1556, part 00: 2026-12-15 14:01:19 to 2026-12-15 14:39:01 UTC
+g2-harness authorized=1021  with_disconnection=1021  FATAL_during_startup=0  neither=0
+== 06-server-log-1401-1556, part 01: 2026-12-15 14:39:05 to 2026-12-15 14:39:05 UTC
+g2-harness authorized=0  with_disconnection=0  FATAL_during_startup=0  neither=0
+== 06-server-log-1401-1556, part 02: 2026-12-15 14:39:05 to 2026-12-15 14:47:57 UTC
+g2-harness authorized=136  with_disconnection=136  FATAL_during_startup=0  neither=0
+== 06-server-log-1401-1556, part 03: 2026-12-15 14:48:02 to 2026-12-15 14:48:02 UTC
+g2-harness authorized=0  with_disconnection=0  FATAL_during_startup=0  neither=0
+== 06-server-log-1401-1556, part 04: 2026-12-15 14:48:02 to 2026-12-15 15:30:08 UTC
+g2-harness authorized=2799  with_disconnection=2799  FATAL_during_startup=0  neither=0
+== 06-server-log-1401-1556, part 05: 2026-12-15 15:30:11 to 2026-12-15 15:30:12 UTC
+g2-harness authorized=0  with_disconnection=0  FATAL_during_startup=0  neither=0
+== 06-server-log-1401-1556, part 06: 2026-12-15 15:30:12 to 2026-12-15 15:56:08 UTC
+g2-harness authorized=640  with_disconnection=640  FATAL_during_startup=0  neither=0

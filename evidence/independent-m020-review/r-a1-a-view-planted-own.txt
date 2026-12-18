@@ -1,0 +1,93 @@
+-- YAML at `since` <= M020 against my typed expectation
+[OK  ] yaml tables and columns: expected 90, actual 90, missing 0, unexpected 0
+[OK  ] yaml table grants in force: expected 0, actual 0, missing 0, unexpected 0
+[OK  ] yaml functions and types in force: expected 0, actual 0, missing 0, unexpected 0
+[OK  ] yaml schema USAGE in force: expected 8, actual 8, missing 0, unexpected 0
+[OK  ] yaml default ACLs in force: expected 12, actual 12, missing 0, unexpected 0
+-- inventory and ownership
+[DIFF] relations (kind, owner, persistence, options): expected 10, actual 11, missing 0, unexpected 1
+         unexpected: ('nexus.zz_a1_view', 'v', 'nexus_migrator', 'p', None)
+[OK  ] indexes off the expected tables or not owned by the migrator: expected 0, actual 0, missing 0, unexpected 0
+[OK  ] functions and procedures: expected 0, actual 0, missing 0, unexpected 0
+[OK  ] SECURITY DEFINER functions in the database: expected 0, actual 0, missing 0, unexpected 0
+[DIFF] types (class, owner, raw ACL NULL): expected 20, actual 22, missing 0, unexpected 2
+         unexpected: ('nexus._zz_a1_view', 'array', 'nexus_migrator', None)
+         unexpected: ('nexus.zz_a1_view', 'row', 'nexus_migrator', None)
+[OK  ] schemas (owner): expected 6, actual 6, missing 0, unexpected 0
+[OK  ] databases (owner, allowconn, template, limit): expected 4, actual 4, missing 0, unexpected 0
+[OK  ] other objects (rules, event triggers, FDW, publications, operators ...): expected 0, actual 0, missing 0, unexpected 0
+-- columns, constraints, indexes
+[OK  ] columns (position, name, type, not null, default, identity, generated): expected 90, actual 90, missing 0, unexpected 0
+[OK  ] constraints (type, definition, validated, deferrable): expected 105, actual 105, missing 0, unexpected 0
+[OK  ] indexes without a constraint: expected 4, actual 4, missing 0, unexpected 0
+[OK  ] index count: expected 1, actual 1, missing 0, unexpected 0
+-- ACLs: grantee, privilege, grant option, grantor (owner's implicit entry left out, NULL read as the built-in default)
+[OK  ] database: expected 4, actual 4, missing 0, unexpected 0
+[OK  ] schema: expected 8, actual 8, missing 0, unexpected 0
+[OK  ] relation: expected 0, actual 0, missing 0, unexpected 0
+[OK  ] column: expected 0, actual 0, missing 0, unexpected 0
+[OK  ] function: expected 0, actual 0, missing 0, unexpected 0
+[OK  ] PUBLIC anywhere above: expected 0, actual 0, missing 0, unexpected 0
+[OK  ] grant options anywhere: expected 0, actual 0, missing 0, unexpected 0
+[OK  ] default privilege rows: expected 12, actual 12, missing 0, unexpected 0
+[OK  ] default privilege entries: expected 12, actual 12, missing 0, unexpected 0
+[OK  ] parameter, language, tablespace ACLs: expected 0, actual 0, missing 0, unexpected 0
+[OK  ] system objects whose ACL differs from initdb: expected 0, actual 0, missing 0, unexpected 0
+-- roles
+[OK  ] nexus and other non-built-in roles: expected 10, actual 10, missing 0, unexpected 0
+[OK  ] built-in roles with any attribute: expected 0, actual 0, missing 0, unexpected 0
+[OK  ] memberships (admin, inherit, set, grantor): expected 8, actual 8, missing 0, unexpected 0
+[OK  ] role and database settings: expected 13, actual 13, missing 0, unexpected 0
+-- RLS, policies, triggers, ledger
+[OK  ] tables with RLS: expected 0, actual 0, missing 0, unexpected 0
+[OK  ] policies: expected 0, actual 0, missing 0, unexpected 0
+[OK  ] user triggers: expected 0, actual 0, missing 0, unexpected 0
+[OK  ] internal foreign-key triggers (32 in all): expected 16, actual 16, missing 0, unexpected 0
+[OK  ] ledger rows (id, SHA-256 of the file, applied_by): expected 2, actual 2, missing 0, unexpected 0
+-- effective privileges, every role in pg_roles plus PUBLIC
+[DIFF] tables (2376 checks): expected 210, actual 231, missing 0, unexpected 21
+         unexpected: ('nexus.zz_a1_view', 'nexus_migrator', 'DELETE')
+         unexpected: ('nexus.zz_a1_view', 'nexus_migrator', 'INSERT')
+         unexpected: ('nexus.zz_a1_view', 'nexus_migrator', 'MAINTAIN')
+         unexpected: ('nexus.zz_a1_view', 'nexus_migrator', 'REFERENCES')
+         unexpected: ('nexus.zz_a1_view', 'nexus_migrator', 'SELECT')
+         unexpected: ('nexus.zz_a1_view', 'nexus_migrator', 'TRIGGER')
+         unexpected: ('nexus.zz_a1_view', 'nexus_migrator', 'TRUNCATE')
+         unexpected: ('nexus.zz_a1_view', 'nexus_migrator', 'UPDATE')
+         unexpected: ('nexus.zz_a1_view', 'pg_maintain', 'MAINTAIN')
+         unexpected: ('nexus.zz_a1_view', 'pg_read_all_data', 'SELECT')
+         unexpected: ('nexus.zz_a1_view', 'pg_write_all_data', 'DELETE')
+         unexpected: ('nexus.zz_a1_view', 'pg_write_all_data', 'INSERT')
+         ... 9 more unexpected
+[DIFF] columns (9936 checks): expected 990, actual 1012, missing 0, unexpected 22
+         unexpected: ('nexus.zz_a1_view.id', 'nexus_migrator', 'INSERT')
+         unexpected: ('nexus.zz_a1_view.id', 'nexus_migrator', 'REFERENCES')
+         unexpected: ('nexus.zz_a1_view.id', 'nexus_migrator', 'SELECT')
+         unexpected: ('nexus.zz_a1_view.id', 'nexus_migrator', 'UPDATE')
+         unexpected: ('nexus.zz_a1_view.id', 'pg_read_all_data', 'SELECT')
+         unexpected: ('nexus.zz_a1_view.id', 'pg_write_all_data', 'INSERT')
+         unexpected: ('nexus.zz_a1_view.id', 'pg_write_all_data', 'UPDATE')
+         unexpected: ('nexus.zz_a1_view.id', 'postgres', 'INSERT')
+         unexpected: ('nexus.zz_a1_view.id', 'postgres', 'REFERENCES')
+         unexpected: ('nexus.zz_a1_view.id', 'postgres', 'SELECT')
+         unexpected: ('nexus.zz_a1_view.id', 'postgres', 'UPDATE')
+         unexpected: ('nexus.zz_a1_view.title', 'nexus_migrator', 'INSERT')
+         ... 10 more unexpected
+[OK  ] schemas (162 checks): expected 26, actual 26, missing 0, unexpected 0
+[OK  ] databases (324 checks): expected 16, actual 16, missing 0, unexpected 0
+[DIFF] row and array types, built-in PUBLIC USAGE (594 checks): expected 540, actual 594, missing 0, unexpected 54
+         unexpected: ('nexus._zz_a1_view', 'nexus_app', 'USAGE')
+         unexpected: ('nexus._zz_a1_view', 'nexus_invitation_lookup', 'USAGE')
+         unexpected: ('nexus._zz_a1_view', 'nexus_mail_complete_owner', 'USAGE')
+         unexpected: ('nexus._zz_a1_view', 'nexus_mail_prepare_owner', 'USAGE')
+         unexpected: ('nexus._zz_a1_view', 'nexus_mail_token_owner', 'USAGE')
+         unexpected: ('nexus._zz_a1_view', 'nexus_mailer', 'USAGE')
+         unexpected: ('nexus._zz_a1_view', 'nexus_migrator', 'USAGE')
+         unexpected: ('nexus._zz_a1_view', 'nexus_outbox_relay', 'USAGE')
+         unexpected: ('nexus._zz_a1_view', 'nexus_token_consume_owner', 'USAGE')
+         unexpected: ('nexus._zz_a1_view', 'pg_checkpoint', 'USAGE')
+         unexpected: ('nexus._zz_a1_view', 'pg_create_subscription', 'USAGE')
+         unexpected: ('nexus._zz_a1_view', 'pg_database_owner', 'USAGE')
+         ... 42 more unexpected
+[OK  ] role reach (1540 checks): expected 10, actual 10, missing 0, unexpected 0
+TOTAL DIFFERENCES: 100

@@ -1,0 +1,1058 @@
+........................................................................ [ 16%]
+........................................................................ [ 33%]
+...............................F.F.....................................F [ 50%]
+FF..FF.................................................................. [ 66%]
+.................................FFFFFFFFFFFF....FFFF....FFF.F.......... [ 83%]
+......................................................................   [100%]
+================================== FAILURES ===================================
+________________________ test_ledger_rows_match_files _________________________
+
+migrator = <psycopg.Connection [IDLE] (host=127.0.0.1 port=55432 user=nexus_migrator database=nexus_g2) at 0x1fe532b2270>
+
+    def test_ledger_rows_match_files(migrator):
+        rows = _ledger(migrator)
+>       assert [r[0] for r in rows] == ["010_schema", "020_tables"]
+E       AssertionError: assert [] == ['010_schema', '020_tables']
+E         
+E         Right contains 2 more items, first extra item: '010_schema'
+E         Use -v to get more diff
+
+tests\test_migrations.py:68: AssertionError
+___________________ test_applied_migration_missing_rejected ___________________
+
+migrator = <psycopg.Connection [IDLE] (host=127.0.0.1 port=55432 user=nexus_migrator database=nexus_g2) at 0x1fe53082780>
+tmp_path = WindowsPath('C:/Users/Admin/AppData/Local/Temp/pytest-of-Admin/pytest-265/test_applied_migration_missing0')
+
+    def test_applied_migration_missing_rejected(migrator, tmp_path):
+        before = _state(migrator)
+        with pytest.raises(apply.MigrationError) as e:
+>           apply.migrate(_copy(tmp_path, drop=["010_schema.sql"]))
+                          ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+tests\test_migrations.py:97: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+tests\test_migrations.py:56: in _copy
+    (dst / name).unlink()
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+
+self = WindowsPath('C:/Users/Admin/AppData/Local/Temp/pytest-of-Admin/pytest-265/test_applied_migration_missing0/migrations/010_schema.sql')
+missing_ok = False
+
+    def unlink(self, missing_ok=False):
+        """
+        Remove this file or link.
+        If the path is a directory, use rmdir() instead.
+        """
+        try:
+>           os.unlink(self)
+E           FileNotFoundError: [WinError 2] The system cannot find the file specified: 'C:\\Users\\Admin\\AppData\\Local\\Temp\\pytest-of-Admin\\pytest-265\\test_applied_migration_missing0\\migrations\\010_schema.sql'
+
+..\..\..\..\AppData\Roaming\uv\python\cpython-3.14-windows-x86_64-none\Lib\pathlib\__init__.py:1042: FileNotFoundError
+_________________________ test_every_table_classified _________________________
+
+oracle = namespace(conn=<psycopg.Connection [INTRANS] (host=127.0.0.1 port=55432 user=nexus_migrator database=nexus_g2) at 0x1f...ions': {'args': '', 'owner': 'nexus_migrator', 'security_definer': False, 'since': 'M030', 'grants': {}}}}, stage='B0')
+
+    def test_every_table_classified(oracle):
+        yaml_nexus = {n for n in oracle.spec["tables"] if n.startswith("nexus.")}
+        assert yaml_nexus == {f"nexus.{t}" for t in NEXUS_TABLES}
+        for t in NEXUS_TABLES:
+            expected_scope = "global" if t in DESIGN_GLOBAL else "tenant"
+            assert oracle.spec["tables"][f"nexus.{t}"]["scope"] == expected_scope, t
+        tooling = [n for n, t in oracle.spec["tables"].items() if t["scope"] == "tooling"]
+        assert tooling == ["nexus_meta.schema_migrations"]
+        rows = oracle.conn.execute(
+            "SELECT n.nspname || '.' || c.relname FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace "
+            "WHERE n.nspname = 'nexus' AND c.relkind IN ('r', 'p')"
+        ).fetchall()
+>       assert {r[0] for r in rows} == yaml_nexus, "no tables" if not rows else rows
+E       AssertionError: no tables
+E       assert set() == {'nexus.auth_...erships', ...}
+E         
+E         Extra items in the right set:
+E         'nexus.users'
+E         'nexus.user_credentials'
+E         'nexus.tenant_memberships'
+E         'nexus.invitations'
+E         'nexus.tenants'...
+E         
+E         ...Full output truncated, use '-vv' to show
+
+tests\test_privileges.py:322: AssertionError
+_______________________ test_spec_columns_match_catalog _______________________
+
+oracle = namespace(conn=<psycopg.Connection [INTRANS] (host=127.0.0.1 port=55432 user=nexus_migrator database=nexus_g2) at 0x1f...ions': {'args': '', 'owner': 'nexus_migrator', 'security_definer': False, 'since': 'M030', 'grants': {}}}}, stage='B0')
+
+    def test_spec_columns_match_catalog(oracle):
+        for name, t in oracle.spec["tables"].items():
+            (rel,) = oracle.conn.execute("SELECT to_regclass(%s)::oid", (name,)).fetchone()
+>           assert rel is not None, f"{name}: no table"
+E           AssertionError: nexus.tenants: no table
+E           assert None is not None
+
+tests\test_privileges.py:328: AssertionError
+___________ test_tenant_tables_have_tenant_id_and_composite_unique ____________
+
+oracle = namespace(conn=<psycopg.Connection [INTRANS] (host=127.0.0.1 port=55432 user=nexus_migrator database=nexus_g2) at 0x1f...ions': {'args': '', 'owner': 'nexus_migrator', 'security_definer': False, 'since': 'M030', 'grants': {}}}}, stage='B0')
+
+    def test_tenant_tables_have_tenant_id_and_composite_unique(oracle):
+        for name, t in oracle.spec["tables"].items():
+            if t["scope"] != "tenant":
+                continue
+            (rel,) = oracle.conn.execute("SELECT to_regclass(%s)::oid", (name,)).fetchone()
+>           assert rel is not None, f"{name}: no table"
+E           AssertionError: nexus.tenant_memberships: no table
+E           assert None is not None
+
+tests\test_privileges.py:340: AssertionError
+________________________ test_users_created_at_column _________________________
+
+oracle = namespace(conn=<psycopg.Connection [INTRANS] (host=127.0.0.1 port=55432 user=nexus_migrator database=nexus_g2) at 0x1f...ions': {'args': '', 'owner': 'nexus_migrator', 'security_definer': False, 'since': 'M030', 'grants': {}}}}, stage='B0')
+
+    def test_users_created_at_column(oracle):
+        (rel,) = oracle.conn.execute("SELECT to_regclass('nexus.users')::oid").fetchone()
+>       assert rel is not None, "nexus.users: no table"
+E       AssertionError: nexus.users: no table
+E       assert None is not None
+
+tests\test_privileges.py:381: AssertionError
+__________________ test_users_created_at_defaults_on_insert ___________________
+
+oracle = namespace(conn=<psycopg.Connection [INTRANS] (host=127.0.0.1 port=55432 user=nexus_migrator database=nexus_g2) at 0x1f...ions': {'args': '', 'owner': 'nexus_migrator', 'security_definer': False, 'since': 'M030', 'grants': {}}}}, stage='B0')
+
+    def test_users_created_at_defaults_on_insert(oracle):
+        c = oracle.conn
+        (rel,) = c.execute("SELECT to_regclass('nexus.users')::oid").fetchone()
+>       assert rel is not None, "nexus.users: no table"
+E       AssertionError: nexus.users: no table
+E       assert None is not None
+
+tests\test_privileges.py:392: AssertionError
+__________ test_default_acl_revokes_public[nexus_migrator-function] ___________
+
+oracle = namespace(conn=<psycopg.Connection [INTRANS] (host=127.0.0.1 port=55432 user=nexus_migrator database=nexus_g2) at 0x1f...ions': {'args': '', 'owner': 'nexus_migrator', 'security_definer': False, 'since': 'M030', 'grants': {}}}}, stage='B0')
+role = 'nexus_migrator', kind = 'function'
+
+    @pytest.mark.parametrize("role, kind", DEFAULT_ACL_CASES)
+    def test_default_acl_revokes_public(oracle, role, kind):
+        objtype = {"function": "f", "type": "T"}[kind]
+        rows = oracle.conn.execute(
+            "SELECT d.defaclnamespace::oid, "
+            "  (SELECT count(*) FROM aclexplode(d.defaclacl) a WHERE a.grantee = 0) "
+            "FROM pg_default_acl d WHERE d.defaclrole = to_regrole(%s) AND d.defaclobjtype = %s",
+            (role, objtype)).fetchall()
+>       assert rows, f"no default ACL for {role}/{kind}"
+E       AssertionError: no default ACL for nexus_migrator/function
+E       assert []
+
+tests\test_privileges.py:533: AssertionError
+____________ test_default_acl_revokes_public[nexus_migrator-type] _____________
+
+oracle = namespace(conn=<psycopg.Connection [INTRANS] (host=127.0.0.1 port=55432 user=nexus_migrator database=nexus_g2) at 0x1f...ions': {'args': '', 'owner': 'nexus_migrator', 'security_definer': False, 'since': 'M030', 'grants': {}}}}, stage='B0')
+role = 'nexus_migrator', kind = 'type'
+
+    @pytest.mark.parametrize("role, kind", DEFAULT_ACL_CASES)
+    def test_default_acl_revokes_public(oracle, role, kind):
+        objtype = {"function": "f", "type": "T"}[kind]
+        rows = oracle.conn.execute(
+            "SELECT d.defaclnamespace::oid, "
+            "  (SELECT count(*) FROM aclexplode(d.defaclacl) a WHERE a.grantee = 0) "
+            "FROM pg_default_acl d WHERE d.defaclrole = to_regrole(%s) AND d.defaclobjtype = %s",
+            (role, objtype)).fetchall()
+>       assert rows, f"no default ACL for {role}/{kind}"
+E       AssertionError: no default ACL for nexus_migrator/type
+E       assert []
+
+tests\test_privileges.py:533: AssertionError
+______ test_default_acl_revokes_public[nexus_invitation_lookup-function] ______
+
+oracle = namespace(conn=<psycopg.Connection [INTRANS] (host=127.0.0.1 port=55432 user=nexus_migrator database=nexus_g2) at 0x1f...ions': {'args': '', 'owner': 'nexus_migrator', 'security_definer': False, 'since': 'M030', 'grants': {}}}}, stage='B0')
+role = 'nexus_invitation_lookup', kind = 'function'
+
+    @pytest.mark.parametrize("role, kind", DEFAULT_ACL_CASES)
+    def test_default_acl_revokes_public(oracle, role, kind):
+        objtype = {"function": "f", "type": "T"}[kind]
+        rows = oracle.conn.execute(
+            "SELECT d.defaclnamespace::oid, "
+            "  (SELECT count(*) FROM aclexplode(d.defaclacl) a WHERE a.grantee = 0) "
+            "FROM pg_default_acl d WHERE d.defaclrole = to_regrole(%s) AND d.defaclobjtype = %s",
+            (role, objtype)).fetchall()
+>       assert rows, f"no default ACL for {role}/{kind}"
+E       AssertionError: no default ACL for nexus_invitation_lookup/function
+E       assert []
+
+tests\test_privileges.py:533: AssertionError
+________ test_default_acl_revokes_public[nexus_invitation_lookup-type] ________
+
+oracle = namespace(conn=<psycopg.Connection [INTRANS] (host=127.0.0.1 port=55432 user=nexus_migrator database=nexus_g2) at 0x1f...ions': {'args': '', 'owner': 'nexus_migrator', 'security_definer': False, 'since': 'M030', 'grants': {}}}}, stage='B0')
+role = 'nexus_invitation_lookup', kind = 'type'
+
+    @pytest.mark.parametrize("role, kind", DEFAULT_ACL_CASES)
+    def test_default_acl_revokes_public(oracle, role, kind):
+        objtype = {"function": "f", "type": "T"}[kind]
+        rows = oracle.conn.execute(
+            "SELECT d.defaclnamespace::oid, "
+            "  (SELECT count(*) FROM aclexplode(d.defaclacl) a WHERE a.grantee = 0) "
+            "FROM pg_default_acl d WHERE d.defaclrole = to_regrole(%s) AND d.defaclobjtype = %s",
+            (role, objtype)).fetchall()
+>       assert rows, f"no default ACL for {role}/{kind}"
+E       AssertionError: no default ACL for nexus_invitation_lookup/type
+E       assert []
+
+tests\test_privileges.py:533: AssertionError
+_____ test_default_acl_revokes_public[nexus_mail_prepare_owner-function] ______
+
+oracle = namespace(conn=<psycopg.Connection [INTRANS] (host=127.0.0.1 port=55432 user=nexus_migrator database=nexus_g2) at 0x1f...ions': {'args': '', 'owner': 'nexus_migrator', 'security_definer': False, 'since': 'M030', 'grants': {}}}}, stage='B0')
+role = 'nexus_mail_prepare_owner', kind = 'function'
+
+    @pytest.mark.parametrize("role, kind", DEFAULT_ACL_CASES)
+    def test_default_acl_revokes_public(oracle, role, kind):
+        objtype = {"function": "f", "type": "T"}[kind]
+        rows = oracle.conn.execute(
+            "SELECT d.defaclnamespace::oid, "
+            "  (SELECT count(*) FROM aclexplode(d.defaclacl) a WHERE a.grantee = 0) "
+            "FROM pg_default_acl d WHERE d.defaclrole = to_regrole(%s) AND d.defaclobjtype = %s",
+            (role, objtype)).fetchall()
+>       assert rows, f"no default ACL for {role}/{kind}"
+E       AssertionError: no default ACL for nexus_mail_prepare_owner/function
+E       assert []
+
+tests\test_privileges.py:533: AssertionError
+_______ test_default_acl_revokes_public[nexus_mail_prepare_owner-type] ________
+
+oracle = namespace(conn=<psycopg.Connection [INTRANS] (host=127.0.0.1 port=55432 user=nexus_migrator database=nexus_g2) at 0x1f...ions': {'args': '', 'owner': 'nexus_migrator', 'security_definer': False, 'since': 'M030', 'grants': {}}}}, stage='B0')
+role = 'nexus_mail_prepare_owner', kind = 'type'
+
+    @pytest.mark.parametrize("role, kind", DEFAULT_ACL_CASES)
+    def test_default_acl_revokes_public(oracle, role, kind):
+        objtype = {"function": "f", "type": "T"}[kind]
+        rows = oracle.conn.execute(
+            "SELECT d.defaclnamespace::oid, "
+            "  (SELECT count(*) FROM aclexplode(d.defaclacl) a WHERE a.grantee = 0) "
+            "FROM pg_default_acl d WHERE d.defaclrole = to_regrole(%s) AND d.defaclobjtype = %s",
+            (role, objtype)).fetchall()
+>       assert rows, f"no default ACL for {role}/{kind}"
+E       AssertionError: no default ACL for nexus_mail_prepare_owner/type
+E       assert []
+
+tests\test_privileges.py:533: AssertionError
+______ test_default_acl_revokes_public[nexus_mail_token_owner-function] _______
+
+oracle = namespace(conn=<psycopg.Connection [INTRANS] (host=127.0.0.1 port=55432 user=nexus_migrator database=nexus_g2) at 0x1f...ions': {'args': '', 'owner': 'nexus_migrator', 'security_definer': False, 'since': 'M030', 'grants': {}}}}, stage='B0')
+role = 'nexus_mail_token_owner', kind = 'function'
+
+    @pytest.mark.parametrize("role, kind", DEFAULT_ACL_CASES)
+    def test_default_acl_revokes_public(oracle, role, kind):
+        objtype = {"function": "f", "type": "T"}[kind]
+        rows = oracle.conn.execute(
+            "SELECT d.defaclnamespace::oid, "
+            "  (SELECT count(*) FROM aclexplode(d.defaclacl) a WHERE a.grantee = 0) "
+            "FROM pg_default_acl d WHERE d.defaclrole = to_regrole(%s) AND d.defaclobjtype = %s",
+            (role, objtype)).fetchall()
+>       assert rows, f"no default ACL for {role}/{kind}"
+E       AssertionError: no default ACL for nexus_mail_token_owner/function
+E       assert []
+
+tests\test_privileges.py:533: AssertionError
+________ test_default_acl_revokes_public[nexus_mail_token_owner-type] _________
+
+oracle = namespace(conn=<psycopg.Connection [INTRANS] (host=127.0.0.1 port=55432 user=nexus_migrator database=nexus_g2) at 0x1f...ions': {'args': '', 'owner': 'nexus_migrator', 'security_definer': False, 'since': 'M030', 'grants': {}}}}, stage='B0')
+role = 'nexus_mail_token_owner', kind = 'type'
+
+    @pytest.mark.parametrize("role, kind", DEFAULT_ACL_CASES)
+    def test_default_acl_revokes_public(oracle, role, kind):
+        objtype = {"function": "f", "type": "T"}[kind]
+        rows = oracle.conn.execute(
+            "SELECT d.defaclnamespace::oid, "
+            "  (SELECT count(*) FROM aclexplode(d.defaclacl) a WHERE a.grantee = 0) "
+            "FROM pg_default_acl d WHERE d.defaclrole = to_regrole(%s) AND d.defaclobjtype = %s",
+            (role, objtype)).fetchall()
+>       assert rows, f"no default ACL for {role}/{kind}"
+E       AssertionError: no default ACL for nexus_mail_token_owner/type
+E       assert []
+
+tests\test_privileges.py:533: AssertionError
+_____ test_default_acl_revokes_public[nexus_mail_complete_owner-function] _____
+
+oracle = namespace(conn=<psycopg.Connection [INTRANS] (host=127.0.0.1 port=55432 user=nexus_migrator database=nexus_g2) at 0x1f...ions': {'args': '', 'owner': 'nexus_migrator', 'security_definer': False, 'since': 'M030', 'grants': {}}}}, stage='B0')
+role = 'nexus_mail_complete_owner', kind = 'function'
+
+    @pytest.mark.parametrize("role, kind", DEFAULT_ACL_CASES)
+    def test_default_acl_revokes_public(oracle, role, kind):
+        objtype = {"function": "f", "type": "T"}[kind]
+        rows = oracle.conn.execute(
+            "SELECT d.defaclnamespace::oid, "
+            "  (SELECT count(*) FROM aclexplode(d.defaclacl) a WHERE a.grantee = 0) "
+            "FROM pg_default_acl d WHERE d.defaclrole = to_regrole(%s) AND d.defaclobjtype = %s",
+            (role, objtype)).fetchall()
+>       assert rows, f"no default ACL for {role}/{kind}"
+E       AssertionError: no default ACL for nexus_mail_complete_owner/function
+E       assert []
+
+tests\test_privileges.py:533: AssertionError
+_______ test_default_acl_revokes_public[nexus_mail_complete_owner-type] _______
+
+oracle = namespace(conn=<psycopg.Connection [INTRANS] (host=127.0.0.1 port=55432 user=nexus_migrator database=nexus_g2) at 0x1f...ions': {'args': '', 'owner': 'nexus_migrator', 'security_definer': False, 'since': 'M030', 'grants': {}}}}, stage='B0')
+role = 'nexus_mail_complete_owner', kind = 'type'
+
+    @pytest.mark.parametrize("role, kind", DEFAULT_ACL_CASES)
+    def test_default_acl_revokes_public(oracle, role, kind):
+        objtype = {"function": "f", "type": "T"}[kind]
+        rows = oracle.conn.execute(
+            "SELECT d.defaclnamespace::oid, "
+            "  (SELECT count(*) FROM aclexplode(d.defaclacl) a WHERE a.grantee = 0) "
+            "FROM pg_default_acl d WHERE d.defaclrole = to_regrole(%s) AND d.defaclobjtype = %s",
+            (role, objtype)).fetchall()
+>       assert rows, f"no default ACL for {role}/{kind}"
+E       AssertionError: no default ACL for nexus_mail_complete_owner/type
+E       assert []
+
+tests\test_privileges.py:533: AssertionError
+_____ test_default_acl_revokes_public[nexus_token_consume_owner-function] _____
+
+oracle = namespace(conn=<psycopg.Connection [INTRANS] (host=127.0.0.1 port=55432 user=nexus_migrator database=nexus_g2) at 0x1f...ions': {'args': '', 'owner': 'nexus_migrator', 'security_definer': False, 'since': 'M030', 'grants': {}}}}, stage='B0')
+role = 'nexus_token_consume_owner', kind = 'function'
+
+    @pytest.mark.parametrize("role, kind", DEFAULT_ACL_CASES)
+    def test_default_acl_revokes_public(oracle, role, kind):
+        objtype = {"function": "f", "type": "T"}[kind]
+        rows = oracle.conn.execute(
+            "SELECT d.defaclnamespace::oid, "
+            "  (SELECT count(*) FROM aclexplode(d.defaclacl) a WHERE a.grantee = 0) "
+            "FROM pg_default_acl d WHERE d.defaclrole = to_regrole(%s) AND d.defaclobjtype = %s",
+            (role, objtype)).fetchall()
+>       assert rows, f"no default ACL for {role}/{kind}"
+E       AssertionError: no default ACL for nexus_token_consume_owner/function
+E       assert []
+
+tests\test_privileges.py:533: AssertionError
+_______ test_default_acl_revokes_public[nexus_token_consume_owner-type] _______
+
+oracle = namespace(conn=<psycopg.Connection [INTRANS] (host=127.0.0.1 port=55432 user=nexus_migrator database=nexus_g2) at 0x1f...ions': {'args': '', 'owner': 'nexus_migrator', 'security_definer': False, 'since': 'M030', 'grants': {}}}}, stage='B0')
+role = 'nexus_token_consume_owner', kind = 'type'
+
+    @pytest.mark.parametrize("role, kind", DEFAULT_ACL_CASES)
+    def test_default_acl_revokes_public(oracle, role, kind):
+        objtype = {"function": "f", "type": "T"}[kind]
+        rows = oracle.conn.execute(
+            "SELECT d.defaclnamespace::oid, "
+            "  (SELECT count(*) FROM aclexplode(d.defaclacl) a WHERE a.grantee = 0) "
+            "FROM pg_default_acl d WHERE d.defaclrole = to_regrole(%s) AND d.defaclobjtype = %s",
+            (role, objtype)).fetchall()
+>       assert rows, f"no default ACL for {role}/{kind}"
+E       AssertionError: no default ACL for nexus_token_consume_owner/type
+E       assert []
+
+tests\test_privileges.py:533: AssertionError
+_______________ test_owner_exclusion_does_not_hide_wrong_owner ________________
+
+oracle = namespace(conn=<psycopg.Connection [IDLE] (host=127.0.0.1 port=55432 user=nexus_migrator database=nexus_g2) at 0x1fe53...ions': {'args': '', 'owner': 'nexus_migrator', 'security_definer': False, 'since': 'M030', 'grants': {}}}}, stage='B0')
+harness = <psycopg.Connection [IDLE] (host=127.0.0.1 port=55432 user=postgres database=nexus_g2) at 0x1fe534a5b80>
+
+    @pytest.mark.privileged_harness
+    def test_owner_exclusion_does_not_hide_wrong_owner(oracle, harness):
+        before = _snapshot(oracle.conn)
+        owners_before = privspec.ownership_mismatches(oracle.conn, oracle.spec, oracle.stage)
+        oracle.conn.rollback()
+        with _rolled_back(harness):
+>           harness.execute("ALTER TABLE nexus.tasks OWNER TO nexus_mail_prepare_owner")
+
+tests\test_privileges.py:587: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+
+self = <psycopg.Connection [IDLE] (host=127.0.0.1 port=55432 user=postgres database=nexus_g2) at 0x1fe534a5b80>
+query = 'ALTER TABLE nexus.tasks OWNER TO nexus_mail_prepare_owner'
+params = None, prepare = None, binary = False
+
+    def execute(
+        self,
+        query: Query,
+        params: Params | None = None,
+        *,
+        prepare: bool | None = None,
+        binary: bool = False,
+    ) -> Cursor[Row]:
+        """Execute a query and return a cursor to read its results."""
+        try:
+            cur = self.cursor()
+            if binary:
+                cur.format = BINARY
+    
+            if isinstance(query, Template):
+                if params is not None:
+                    raise TypeError(
+                        "'execute()' with string template query doesn't support parameters"
+                    )
+                return cur.execute(query, prepare=prepare)
+            else:
+                return cur.execute(query, params, prepare=prepare)
+        except e._NO_TRACEBACK as ex:
+>           raise ex.with_traceback(None)
+E           psycopg.errors.UndefinedTable: relation "nexus.tasks" does not exist
+
+.venv\Lib\site-packages\psycopg\connection.py:316: UndefinedTable
+__________________ test_new_function_gets_no_public_execute ___________________
+
+oracle = namespace(conn=<psycopg.Connection [IDLE] (host=127.0.0.1 port=55432 user=nexus_migrator database=nexus_g2) at 0x1fe53...ions': {'args': '', 'owner': 'nexus_migrator', 'security_definer': False, 'since': 'M030', 'grants': {}}}}, stage='B0')
+harness = <psycopg.Connection [IDLE] (host=127.0.0.1 port=55432 user=postgres database=nexus_g2) at 0x1fe534a5e50>
+
+    @pytest.mark.privileged_harness
+    def test_new_function_gets_no_public_execute(oracle, harness):
+        before = _snapshot(oracle.conn)
+        with _rolled_back(harness):
+            harness.execute("SET ROLE nexus_migrator")
+            harness.execute("CREATE FUNCTION nexus.zz_probe() RETURNS int LANGUAGE sql AS 'SELECT 1'")
+            (pub,) = harness.execute("SELECT has_function_privilege('public', 'nexus.zz_probe()', 'EXECUTE')").fetchone()
+>           assert pub is False
+E           assert True is False
+
+tests\test_privileges.py:605: AssertionError
+_____________________ test_new_type_gets_no_public_usage ______________________
+
+oracle = namespace(conn=<psycopg.Connection [IDLE] (host=127.0.0.1 port=55432 user=nexus_migrator database=nexus_g2) at 0x1fe53...ions': {'args': '', 'owner': 'nexus_migrator', 'security_definer': False, 'since': 'M030', 'grants': {}}}}, stage='B0')
+harness = <psycopg.Connection [IDLE] (host=127.0.0.1 port=55432 user=postgres database=nexus_g2) at 0x1fe534a6e40>
+
+    @pytest.mark.privileged_harness
+    def test_new_type_gets_no_public_usage(oracle, harness):
+        before = _snapshot(oracle.conn)
+        with _rolled_back(harness):
+            harness.execute("SET ROLE nexus_migrator")
+            harness.execute("CREATE TYPE nexus.zz_probe_t AS (a int)")
+            (pub,) = harness.execute("SELECT has_type_privilege('public', 'nexus.zz_probe_t', 'USAGE')").fetchone()
+>           assert pub is False
+E           assert True is False
+
+tests\test_privileges.py:616: AssertionError
+__________ test_definer_composite_return_callable_without_type_usage __________
+
+oracle = namespace(conn=<psycopg.Connection [IDLE] (host=127.0.0.1 port=55432 user=nexus_migrator database=nexus_g2) at 0x1fe53...ions': {'args': '', 'owner': 'nexus_migrator', 'security_definer': False, 'since': 'M030', 'grants': {}}}}, stage='B0')
+harness = <psycopg.Connection [IDLE] (host=127.0.0.1 port=55432 user=postgres database=nexus_g2) at 0x1fe53400050>
+
+    @pytest.mark.privileged_harness
+    def test_definer_composite_return_callable_without_type_usage(oracle, harness):
+        """D6. Ownership moves through the canonical temporary-CREATE bracket, as M060 will (s3.5.2)."""
+        before = _snapshot(oracle.conn)
+        with _rolled_back(harness):
+            harness.execute("SET ROLE nexus_migrator")
+            harness.execute(OT.probe_migration())
+            harness.execute("RESET ROLE")
+            assert _probe_owners(harness) == (OT.PROBE_OWNER, OT.PROBE_OWNER)
+            assert _create_holders(harness, "nexus") == set()
+            pub, mailer = harness.execute(
+                "SELECT has_type_privilege('public', 'nexus.zz_probe_result', 'USAGE'), "
+                "has_type_privilege('nexus_mailer', 'nexus.zz_probe_result', 'USAGE')").fetchone()
+>           assert (pub, mailer) == (False, False)
+E           assert (True, True) == (False, False)
+E             
+E             At index 0 diff: True != False
+E             Use -v to get more diff
+
+tests\test_privileges.py:633: AssertionError
+______________ test_oracle_distinguishes_table_and_column_grants ______________
+
+oracle = namespace(conn=<psycopg.Connection [IDLE] (host=127.0.0.1 port=55432 user=nexus_migrator database=nexus_g2) at 0x1fe53...ions': {'args': '', 'owner': 'nexus_migrator', 'security_definer': False, 'since': 'M030', 'grants': {}}}}, stage='B0')
+harness = <psycopg.Connection [IDLE] (host=127.0.0.1 port=55432 user=postgres database=nexus_g2) at 0x1fe531717c0>
+
+    @pytest.mark.privileged_harness
+    def test_oracle_distinguishes_table_and_column_grants(oracle, harness):
+        before = _snapshot(oracle.conn)
+        cols = oracle.spec["tables"]["nexus.tenants"]["columns"]
+        m = "nexus_migrator"
+        synthetic = frozenset(AclEntry("column", "nexus.tenants", c, "nexus_app", "SELECT", False, m) for c in cols)
+        with _rolled_back(harness):
+>           harness.execute("GRANT SELECT ON nexus.tenants TO nexus_app")
+
+tests\test_privileges.py:757: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+
+self = <psycopg.Connection [IDLE] (host=127.0.0.1 port=55432 user=postgres database=nexus_g2) at 0x1fe531717c0>
+query = 'GRANT SELECT ON nexus.tenants TO nexus_app', params = None
+prepare = None, binary = False
+
+    def execute(
+        self,
+        query: Query,
+        params: Params | None = None,
+        *,
+        prepare: bool | None = None,
+        binary: bool = False,
+    ) -> Cursor[Row]:
+        """Execute a query and return a cursor to read its results."""
+        try:
+            cur = self.cursor()
+            if binary:
+                cur.format = BINARY
+    
+            if isinstance(query, Template):
+                if params is not None:
+                    raise TypeError(
+                        "'execute()' with string template query doesn't support parameters"
+                    )
+                return cur.execute(query, prepare=prepare)
+            else:
+                return cur.execute(query, params, prepare=prepare)
+        except e._NO_TRACEBACK as ex:
+>           raise ex.with_traceback(None)
+E           psycopg.errors.UndefinedTable: relation "nexus.tenants" does not exist
+
+.venv\Lib\site-packages\psycopg\connection.py:316: UndefinedTable
+____________________ test_oracle_detects_unexpected_grant _____________________
+
+oracle = namespace(conn=<psycopg.Connection [IDLE] (host=127.0.0.1 port=55432 user=nexus_migrator database=nexus_g2) at 0x1fe53...ions': {'args': '', 'owner': 'nexus_migrator', 'security_definer': False, 'since': 'M030', 'grants': {}}}}, stage='B0')
+harness = <psycopg.Connection [IDLE] (host=127.0.0.1 port=55432 user=postgres database=nexus_g2) at 0x1fe534a77a0>
+
+    @pytest.mark.privileged_harness
+    def test_oracle_detects_unexpected_grant(oracle, harness):
+        before = _snapshot(oracle.conn)
+        with _rolled_back(harness):
+>           harness.execute("GRANT SELECT (email) ON nexus.users TO nexus_outbox_relay")
+
+tests\test_privileges.py:769: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+
+self = <psycopg.Connection [IDLE] (host=127.0.0.1 port=55432 user=postgres database=nexus_g2) at 0x1fe534a77a0>
+query = 'GRANT SELECT (email) ON nexus.users TO nexus_outbox_relay'
+params = None, prepare = None, binary = False
+
+    def execute(
+        self,
+        query: Query,
+        params: Params | None = None,
+        *,
+        prepare: bool | None = None,
+        binary: bool = False,
+    ) -> Cursor[Row]:
+        """Execute a query and return a cursor to read its results."""
+        try:
+            cur = self.cursor()
+            if binary:
+                cur.format = BINARY
+    
+            if isinstance(query, Template):
+                if params is not None:
+                    raise TypeError(
+                        "'execute()' with string template query doesn't support parameters"
+                    )
+                return cur.execute(query, prepare=prepare)
+            else:
+                return cur.execute(query, params, prepare=prepare)
+        except e._NO_TRACEBACK as ex:
+>           raise ex.with_traceback(None)
+E           psycopg.errors.UndefinedTable: relation "nexus.users" does not exist
+
+.venv\Lib\site-packages\psycopg\connection.py:316: UndefinedTable
+______________________ test_oracle_detects_missing_grant ______________________
+
+oracle = namespace(conn=<psycopg.Connection [IDLE] (host=127.0.0.1 port=55432 user=nexus_migrator database=nexus_g2) at 0x1fe53...ions': {'args': '', 'owner': 'nexus_migrator', 'security_definer': False, 'since': 'M030', 'grants': {}}}}, stage='B0')
+harness = <psycopg.Connection [IDLE] (host=127.0.0.1 port=55432 user=postgres database=nexus_g2) at 0x1fe534a6c60>
+
+    @pytest.mark.privileged_harness
+    def test_oracle_detects_missing_grant(oracle, harness):
+        before = _snapshot(oracle.conn)
+        with _rolled_back(harness):
+            harness.execute("REVOKE USAGE ON SCHEMA nexus FROM nexus_mailer")
+            missing, unexpected = privspec.diff(privspec.expected_acl(oracle.spec, oracle.stage), privspec.actual_acl(harness))
+>           assert missing == {AclEntry("schema", "nexus", None, "nexus_mailer", "USAGE", False, "nexus_migrator")}
+E           AssertionError: assert frozenset() == {AclEntry(kin...us_migrator')}
+E             
+E             Extra items in the right set:
+E             AclEntry(kind='schema', object='nexus', column=None, grantee='nexus_mailer', privilege='USAGE', grantable=False, grantor='nexus_migrator')
+E             Use -v to get more diff
+
+tests\test_privileges.py:783: AssertionError
+__________________ test_oracle_detects_membership_privilege ___________________
+
+oracle = namespace(conn=<psycopg.Connection [IDLE] (host=127.0.0.1 port=55432 user=nexus_migrator database=nexus_g2) at 0x1fe53...ions': {'args': '', 'owner': 'nexus_migrator', 'security_definer': False, 'since': 'M030', 'grants': {}}}}, stage='B0')
+harness = <psycopg.Connection [IDLE] (host=127.0.0.1 port=55432 user=postgres database=nexus_g2) at 0x1fe534a5130>
+
+    @pytest.mark.privileged_harness
+    def test_oracle_detects_membership_privilege(oracle, harness):
+        before = _snapshot(oracle.conn)
+        with _rolled_back(harness):
+            harness.execute("CREATE ROLE zz_probe_group")
+>           harness.execute("GRANT SELECT ON nexus.tasks TO zz_probe_group")
+
+tests\test_privileges.py:804: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+
+self = <psycopg.Connection [IDLE] (host=127.0.0.1 port=55432 user=postgres database=nexus_g2) at 0x1fe534a5130>
+query = 'GRANT SELECT ON nexus.tasks TO zz_probe_group', params = None
+prepare = None, binary = False
+
+    def execute(
+        self,
+        query: Query,
+        params: Params | None = None,
+        *,
+        prepare: bool | None = None,
+        binary: bool = False,
+    ) -> Cursor[Row]:
+        """Execute a query and return a cursor to read its results."""
+        try:
+            cur = self.cursor()
+            if binary:
+                cur.format = BINARY
+    
+            if isinstance(query, Template):
+                if params is not None:
+                    raise TypeError(
+                        "'execute()' with string template query doesn't support parameters"
+                    )
+                return cur.execute(query, prepare=prepare)
+            else:
+                return cur.execute(query, params, prepare=prepare)
+        except e._NO_TRACEBACK as ex:
+>           raise ex.with_traceback(None)
+E           psycopg.errors.UndefinedTable: relation "nexus.tasks" does not exist
+
+.venv\Lib\site-packages\psycopg\connection.py:316: UndefinedTable
+=================================== PASSES ====================================
+_____________________ test_migrate_sets_own_lock_timeout ______________________
+---------------------------- Captured stdout call -----------------------------
+applied 010_a
+applied 020_b
+_________ test_session_state_pinned_and_checked_in_every_transaction __________
+---------------------------- Captured stdout call -----------------------------
+applied 010_a
+applied 020_b
+___________________ test_catalog_calls_are_schema_qualified ___________________
+---------------------------- Captured stdout call -----------------------------
+applied 010_a
+applied 020_b
+__________ test_owner_transfer_bracket_runs_as_one_file_transaction ___________
+---------------------------- Captured stdout call -----------------------------
+applied 060_x
+_____________ test_force_never_writes_unverified_and_keeps_target _____________
+---------------------------- Captured stderr call -----------------------------
+.env not written: temp ACL grants access to ['EVIL\\someone']
+=========================== short test summary info ===========================
+PASSED tests/test_apply_unit.py::test_create_database_with_other_statement_refused[CREATE/**/DATABASE x; SELECT 1]
+PASSED tests/test_apply_unit.py::test_create_database_with_other_statement_refused[create  -- c\n database x; select 1;]
+PASSED tests/test_apply_unit.py::test_create_database_with_other_statement_refused[CREATE DATABASE x; CREATE ROLE y;]
+PASSED tests/test_apply_unit.py::test_lone_create_database_accepted[CREATE DATABASE x]
+PASSED tests/test_apply_unit.py::test_lone_create_database_accepted[-- a; b\nCREATE DATABASE x;\n]
+PASSED tests/test_apply_unit.py::test_lone_create_database_accepted[/* ; */ CREATE DATABASE x;]
+PASSED tests/test_apply_unit.py::test_other_multistatement_segments_allowed
+PASSED tests/test_apply_unit.py::test_valid_passwords_accepted
+PASSED tests/test_apply_unit.py::test_empty_or_short_password_refused_naming_only_key[]
+PASSED tests/test_apply_unit.py::test_empty_or_short_password_refused_naming_only_key[abc123XYZ]
+PASSED tests/test_apply_unit.py::test_empty_or_short_password_refused_naming_only_key[xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx]
+PASSED tests/test_apply_unit.py::test_missing_password_key_refused
+PASSED tests/test_apply_unit.py::test_checksum_normalises_line_endings
+PASSED tests/test_apply_unit.py::test_discover_orders_and_rejects_duplicates
+PASSED tests/test_apply_unit.py::test_plan_pending_after_applied
+PASSED tests/test_apply_unit.py::test_plan_rejects_changed_missing_out_of_order
+PASSED tests/test_apply_unit.py::test_transaction_control_in_migration_rejected[BEGIN;]
+PASSED tests/test_apply_unit.py::test_transaction_control_in_migration_rejected[SELECT 1;\nBEGIN;]
+PASSED tests/test_apply_unit.py::test_transaction_control_in_migration_rejected[/* x */ BEGIN;]
+PASSED tests/test_apply_unit.py::test_transaction_control_in_migration_rejected[-- x\nBEGIN;]
+PASSED tests/test_apply_unit.py::test_transaction_control_in_migration_rejected[BEGIN]
+PASSED tests/test_apply_unit.py::test_transaction_control_in_migration_rejected[SELECT 1;\nBEGIN]
+PASSED tests/test_apply_unit.py::test_transaction_control_in_migration_rejected[begin work;]
+PASSED tests/test_apply_unit.py::test_transaction_control_in_migration_rejected[SELECT 1;\nbegin work;]
+PASSED tests/test_apply_unit.py::test_transaction_control_in_migration_rejected[/* x */ begin work;]
+PASSED tests/test_apply_unit.py::test_transaction_control_in_migration_rejected[-- x\nbegin work;]
+PASSED tests/test_apply_unit.py::test_transaction_control_in_migration_rejected[begin work]
+PASSED tests/test_apply_unit.py::test_transaction_control_in_migration_rejected[SELECT 1;\nbegin work]
+PASSED tests/test_apply_unit.py::test_transaction_control_in_migration_rejected[START TRANSACTION;]
+PASSED tests/test_apply_unit.py::test_transaction_control_in_migration_rejected[SELECT 1;\nSTART TRANSACTION;]
+PASSED tests/test_apply_unit.py::test_transaction_control_in_migration_rejected[/* x */ START TRANSACTION;]
+PASSED tests/test_apply_unit.py::test_transaction_control_in_migration_rejected[-- x\nSTART TRANSACTION;]
+PASSED tests/test_apply_unit.py::test_transaction_control_in_migration_rejected[START TRANSACTION]
+PASSED tests/test_apply_unit.py::test_transaction_control_in_migration_rejected[SELECT 1;\nSTART TRANSACTION]
+PASSED tests/test_apply_unit.py::test_transaction_control_in_migration_rejected[COMMIT;]
+PASSED tests/test_apply_unit.py::test_transaction_control_in_migration_rejected[SELECT 1;\nCOMMIT;]
+PASSED tests/test_apply_unit.py::test_transaction_control_in_migration_rejected[/* x */ COMMIT;]
+PASSED tests/test_apply_unit.py::test_transaction_control_in_migration_rejected[-- x\nCOMMIT;]
+PASSED tests/test_apply_unit.py::test_transaction_control_in_migration_rejected[COMMIT]
+PASSED tests/test_apply_unit.py::test_transaction_control_in_migration_rejected[SELECT 1;\nCOMMIT]
+PASSED tests/test_apply_unit.py::test_transaction_control_in_migration_rejected[commit prepared 'x';]
+PASSED tests/test_apply_unit.py::test_transaction_control_in_migration_rejected[SELECT 1;\ncommit prepared 'x';]
+PASSED tests/test_apply_unit.py::test_transaction_control_in_migration_rejected[/* x */ commit prepared 'x';]
+PASSED tests/test_apply_unit.py::test_transaction_control_in_migration_rejected[-- x\ncommit prepared 'x';]
+PASSED tests/test_apply_unit.py::test_transaction_control_in_migration_rejected[commit prepared 'x']
+PASSED tests/test_apply_unit.py::test_transaction_control_in_migration_rejected[SELECT 1;\ncommit prepared 'x']
+PASSED tests/test_apply_unit.py::test_transaction_control_in_migration_rejected[END;]
+PASSED tests/test_apply_unit.py::test_transaction_control_in_migration_rejected[SELECT 1;\nEND;]
+PASSED tests/test_apply_unit.py::test_transaction_control_in_migration_rejected[/* x */ END;]
+PASSED tests/test_apply_unit.py::test_transaction_control_in_migration_rejected[-- x\nEND;]
+PASSED tests/test_apply_unit.py::test_transaction_control_in_migration_rejected[END]
+PASSED tests/test_apply_unit.py::test_transaction_control_in_migration_rejected[SELECT 1;\nEND]
+PASSED tests/test_apply_unit.py::test_transaction_control_in_migration_rejected[ROLLBACK;]
+PASSED tests/test_apply_unit.py::test_transaction_control_in_migration_rejected[SELECT 1;\nROLLBACK;]
+PASSED tests/test_apply_unit.py::test_transaction_control_in_migration_rejected[/* x */ ROLLBACK;]
+PASSED tests/test_apply_unit.py::test_transaction_control_in_migration_rejected[-- x\nROLLBACK;]
+PASSED tests/test_apply_unit.py::test_transaction_control_in_migration_rejected[ROLLBACK]
+PASSED tests/test_apply_unit.py::test_transaction_control_in_migration_rejected[SELECT 1;\nROLLBACK]
+PASSED tests/test_apply_unit.py::test_transaction_control_in_migration_rejected[rollback to savepoint s;]
+PASSED tests/test_apply_unit.py::test_transaction_control_in_migration_rejected[SELECT 1;\nrollback to savepoint s;]
+PASSED tests/test_apply_unit.py::test_transaction_control_in_migration_rejected[/* x */ rollback to savepoint s;]
+PASSED tests/test_apply_unit.py::test_transaction_control_in_migration_rejected[-- x\nrollback to savepoint s;]
+PASSED tests/test_apply_unit.py::test_transaction_control_in_migration_rejected[rollback to savepoint s]
+PASSED tests/test_apply_unit.py::test_transaction_control_in_migration_rejected[SELECT 1;\nrollback to savepoint s]
+PASSED tests/test_apply_unit.py::test_transaction_control_in_migration_rejected[ABORT;]
+PASSED tests/test_apply_unit.py::test_transaction_control_in_migration_rejected[SELECT 1;\nABORT;]
+PASSED tests/test_apply_unit.py::test_transaction_control_in_migration_rejected[/* x */ ABORT;]
+PASSED tests/test_apply_unit.py::test_transaction_control_in_migration_rejected[-- x\nABORT;]
+PASSED tests/test_apply_unit.py::test_transaction_control_in_migration_rejected[ABORT]
+PASSED tests/test_apply_unit.py::test_transaction_control_in_migration_rejected[SELECT 1;\nABORT]
+PASSED tests/test_apply_unit.py::test_transaction_control_in_migration_rejected[SAVEPOINT s;]
+PASSED tests/test_apply_unit.py::test_transaction_control_in_migration_rejected[SELECT 1;\nSAVEPOINT s;]
+PASSED tests/test_apply_unit.py::test_transaction_control_in_migration_rejected[/* x */ SAVEPOINT s;]
+PASSED tests/test_apply_unit.py::test_transaction_control_in_migration_rejected[-- x\nSAVEPOINT s;]
+PASSED tests/test_apply_unit.py::test_transaction_control_in_migration_rejected[SAVEPOINT s]
+PASSED tests/test_apply_unit.py::test_transaction_control_in_migration_rejected[SELECT 1;\nSAVEPOINT s]
+PASSED tests/test_apply_unit.py::test_transaction_control_in_migration_rejected[RELEASE s;]
+PASSED tests/test_apply_unit.py::test_transaction_control_in_migration_rejected[SELECT 1;\nRELEASE s;]
+PASSED tests/test_apply_unit.py::test_transaction_control_in_migration_rejected[/* x */ RELEASE s;]
+PASSED tests/test_apply_unit.py::test_transaction_control_in_migration_rejected[-- x\nRELEASE s;]
+PASSED tests/test_apply_unit.py::test_transaction_control_in_migration_rejected[RELEASE s]
+PASSED tests/test_apply_unit.py::test_transaction_control_in_migration_rejected[SELECT 1;\nRELEASE s]
+PASSED tests/test_apply_unit.py::test_transaction_control_in_migration_rejected[PREPARE TRANSACTION 'x';]
+PASSED tests/test_apply_unit.py::test_transaction_control_in_migration_rejected[SELECT 1;\nPREPARE TRANSACTION 'x';]
+PASSED tests/test_apply_unit.py::test_transaction_control_in_migration_rejected[/* x */ PREPARE TRANSACTION 'x';]
+PASSED tests/test_apply_unit.py::test_transaction_control_in_migration_rejected[-- x\nPREPARE TRANSACTION 'x';]
+PASSED tests/test_apply_unit.py::test_transaction_control_in_migration_rejected[PREPARE TRANSACTION 'x']
+PASSED tests/test_apply_unit.py::test_transaction_control_in_migration_rejected[SELECT 1;\nPREPARE TRANSACTION 'x']
+PASSED tests/test_apply_unit.py::test_scanner_accepts_quoted_and_commented_keywords[SELECT 'COMMIT';]
+PASSED tests/test_apply_unit.py::test_scanner_accepts_quoted_and_commented_keywords[SELECT 'it''s; COMMIT';]
+PASSED tests/test_apply_unit.py::test_scanner_accepts_quoted_and_commented_keywords[SELECT E'\\'; COMMIT; ';]
+PASSED tests/test_apply_unit.py::test_scanner_accepts_quoted_and_commented_keywords[SELECT 1 AS "COMMIT";]
+PASSED tests/test_apply_unit.py::test_scanner_accepts_quoted_and_commented_keywords[CREATE TABLE t ("COMMIT" int);]
+PASSED tests/test_apply_unit.py::test_scanner_accepts_quoted_and_commented_keywords[SELECT $$ BEGIN COMMIT; END; $$;]
+PASSED tests/test_apply_unit.py::test_scanner_accepts_quoted_and_commented_keywords[SELECT $fn$ a; $$ COMMIT; $$ b; COMMIT; $fn$;]
+PASSED tests/test_apply_unit.py::test_scanner_accepts_quoted_and_commented_keywords[SELECT 1; -- COMMIT;\nSELECT 2;]
+PASSED tests/test_apply_unit.py::test_scanner_accepts_quoted_and_commented_keywords[SELECT 1 /* COMMIT; */;]
+PASSED tests/test_apply_unit.py::test_scanner_accepts_quoted_and_commented_keywords[SELECT 1 /* /* COMMIT; */ ; ROLLBACK; */;]
+PASSED tests/test_apply_unit.py::test_scanner_accepts_quoted_and_commented_keywords[PREPARE q AS SELECT 1;]
+PASSED tests/test_apply_unit.py::test_scanner_accepts_quoted_and_commented_keywords[DO $$ BEGIN PERFORM 1; END $$;]
+PASSED tests/test_apply_unit.py::test_scanner_accepts_quoted_and_commented_keywords[SELECT U&'COMMIT; \\0041', B'01', X'1F', N'COMMIT;';]
+PASSED tests/test_apply_unit.py::test_scanner_accepts_quoted_and_commented_keywords[SELECT U&"COMMIT;" FROM t;]
+PASSED tests/test_apply_unit.py::test_scanner_splits_correctly
+PASSED tests/test_apply_unit.py::test_scanner_fails_closed[quote]
+PASSED tests/test_apply_unit.py::test_scanner_fails_closed[escape-quote]
+PASSED tests/test_apply_unit.py::test_scanner_fails_closed[ident]
+PASSED tests/test_apply_unit.py::test_scanner_fails_closed[dollar]
+PASSED tests/test_apply_unit.py::test_scanner_fails_closed[tagged-dollar]
+PASSED tests/test_apply_unit.py::test_scanner_fails_closed[comment]
+PASSED tests/test_apply_unit.py::test_scanner_fails_closed[nested-comment]
+PASSED tests/test_apply_unit.py::test_scanner_fails_closed[begin-atomic]
+PASSED tests/test_apply_unit.py::test_scanner_fails_closed[nul]
+PASSED tests/test_apply_unit.py::test_scanner_fails_closed[psql-meta]
+PASSED tests/test_apply_unit.py::test_static_check_runs_before_any_db_access
+PASSED tests/test_apply_unit.py::test_advisory_lock_is_first_in_every_transaction
+PASSED tests/test_apply_unit.py::test_migrate_sets_own_lock_timeout
+PASSED tests/test_apply_unit.py::test_missing_ledger_rejected_after_lock
+PASSED tests/test_apply_unit.py::test_concurrent_ledger_change_detected[same]
+PASSED tests/test_apply_unit.py::test_concurrent_ledger_change_detected[higher]
+PASSED tests/test_apply_unit.py::test_failure_rolls_back_file_and_ledger
+PASSED tests/test_apply_unit.py::test_xact_id_change_detected
+PASSED tests/test_apply_unit.py::test_migrate_refuses_wrong_identity[postgres-False]
+PASSED tests/test_apply_unit.py::test_migrate_refuses_wrong_identity[nexus_migrator-True]
+PASSED tests/test_apply_unit.py::test_session_state_pinned_and_checked_in_every_transaction
+PASSED tests/test_apply_unit.py::test_wrong_session_state_rejected_before_execution[pre-flight]
+PASSED tests/test_apply_unit.py::test_wrong_session_state_rejected_before_execution[per-file]
+PASSED tests/test_apply_unit.py::test_catalog_calls_are_schema_qualified
+PASSED tests/test_apply_unit.py::test_error_output_is_sqlstate_and_fixed_reason_only
+PASSED tests/test_apply_unit.py::test_owner_transfer_bracket_accepted[canonical]
+PASSED tests/test_apply_unit.py::test_owner_transfer_bracket_accepted[two-brackets]
+PASSED tests/test_apply_unit.py::test_owner_transfer_bracket_accepted[case-and-whitespace]
+PASSED tests/test_apply_unit.py::test_owner_transfer_bracket_accepted[owner-to-migrator]
+PASSED tests/test_apply_unit.py::test_owner_transfer_bracket_accepted[column-created_at]
+PASSED tests/test_apply_unit.py::test_owner_transfer_bracket_accepted[quoted-and-commented]
+PASSED tests/test_apply_unit.py::test_owner_transfer_bracket_accepted[quoted-column-list]
+PASSED tests/test_apply_unit.py::test_owner_transfer_bracket_rejected[no-revoke]
+PASSED tests/test_apply_unit.py::test_owner_transfer_bracket_rejected[alter-without-grant]
+PASSED tests/test_apply_unit.py::test_owner_transfer_bracket_rejected[alter-after-revoke]
+PASSED tests/test_apply_unit.py::test_owner_transfer_bracket_rejected[revoke-without-grant]
+PASSED tests/test_apply_unit.py::test_owner_transfer_bracket_rejected[revoke-other-role]
+PASSED tests/test_apply_unit.py::test_owner_transfer_bracket_rejected[nested-grant]
+PASSED tests/test_apply_unit.py::test_owner_transfer_bracket_rejected[other-statement-inside]
+PASSED tests/test_apply_unit.py::test_owner_transfer_bracket_rejected[table-owner-inside]
+PASSED tests/test_apply_unit.py::test_owner_transfer_bracket_rejected[other-owner-inside]
+PASSED tests/test_apply_unit.py::test_owner_transfer_bracket_rejected[other-schema-inside]
+PASSED tests/test_apply_unit.py::test_owner_transfer_bracket_rejected[set-role-inside]
+PASSED tests/test_apply_unit.py::test_owner_transfer_bracket_rejected[grant-to-runtime-role]
+PASSED tests/test_apply_unit.py::test_owner_transfer_bracket_rejected[grant-to-migrator]
+PASSED tests/test_apply_unit.py::test_owner_transfer_bracket_rejected[grant-on-nexus-meta]
+PASSED tests/test_apply_unit.py::test_owner_transfer_bracket_rejected[quoted-schema]
+PASSED tests/test_apply_unit.py::test_owner_transfer_bracket_rejected[grant-list-with-create]
+PASSED tests/test_apply_unit.py::test_owner_transfer_bracket_rejected[grant-all-schema]
+PASSED tests/test_apply_unit.py::test_owner_transfer_bracket_rejected[grant-all-table]
+PASSED tests/test_apply_unit.py::test_owner_transfer_bracket_rejected[grant-create-database]
+PASSED tests/test_apply_unit.py::test_owner_transfer_bracket_rejected[default-privileges-create]
+PASSED tests/test_apply_unit.py::test_owner_transfer_bracket_rejected[quoted-create]
+PASSED tests/test_apply_unit.py::test_owner_transfer_bracket_rejected[quoted-create-in-list]
+PASSED tests/test_apply_unit.py::test_owner_transfer_bracket_rejected[default-privileges-quoted]
+PASSED tests/test_apply_unit.py::test_owner_transfer_bracket_rejected[temporary]
+PASSED tests/test_apply_unit.py::test_owner_transfer_bracket_rejected[role-membership-grant]
+PASSED tests/test_apply_unit.py::test_owner_transfer_bracket_rejected[quoted-create-odd-spacing]
+PASSED tests/test_apply_unit.py::test_owner_transfer_bracket_rejected[owner-to-runtime-role]
+PASSED tests/test_apply_unit.py::test_owner_transfer_bracket_rejected[owner-to-quoted-role]
+PASSED tests/test_apply_unit.py::test_owner_transfer_bracket_rejected[reassign-owned]
+PASSED tests/test_apply_unit.py::test_owner_transfer_check_runs_before_any_db_access
+PASSED tests/test_apply_unit.py::test_owner_transfer_bracket_runs_as_one_file_transaction
+PASSED tests/test_apply_unit.py::test_owner_transfer_failure_rolls_back_whole_file
+PASSED tests/test_apply_unit.py::test_rule8_rejects_role_membership_grant_with_comment_and_newline
+PASSED tests/test_apply_unit.py::test_rule8_is_the_only_rule_that_rejects_it
+PASSED tests/test_gen_env.py::test_acl_accepts_exact_principals
+PASSED tests/test_gen_env.py::test_acl_rejects_lookalikes[DESKTOP-X/Administrator]
+PASSED tests/test_gen_env.py::test_acl_rejects_lookalikes[DESKTOP-X/AdminHelper]
+PASSED tests/test_gen_env.py::test_acl_rejects_lookalikes[OTHERDOM/Admin]
+PASSED tests/test_gen_env.py::test_force_never_writes_unverified_and_keeps_target
+PASSED tests/test_gen_env.py::test_secure_write_replaces_and_leaves_no_temp
+PASSED tests/test_migrations.py::test_migrate_rerun_is_noop
+PASSED tests/test_migrations.py::test_failed_migration_leaves_no_trace[999_fail.sql-CREATE TABLE nexus.zz_fail (id uuid);\nSELECT 1/0;\n-SQLSTATE 22012]
+PASSED tests/test_migrations.py::test_failed_migration_leaves_no_trace[999_do_commit.sql-CREATE TABLE nexus.zz_fail (id uuid);\nDO $$ BEGIN COMMIT; END $$;\n-SQLSTATE 2D000]
+PASSED tests/test_migrations.py::test_failed_owner_transfer_leaves_no_trace[fails-inside-bracket]
+PASSED tests/test_migrations.py::test_failed_owner_transfer_leaves_no_trace[fails-after-bracket]
+PASSED tests/test_migrations.py::test_ledger_lock_serialises_runs
+PASSED tests/test_migrations.py::test_advisory_lock_serialises_runs
+PASSED tests/test_migrations.py::test_runtime_roles_cannot_reach_ledger[nexus_app]
+PASSED tests/test_migrations.py::test_runtime_roles_cannot_reach_ledger[nexus_outbox_relay]
+PASSED tests/test_migrations.py::test_runtime_roles_cannot_reach_ledger[nexus_mailer]
+PASSED tests/test_migrations.py::test_pgoptions_session_state_cannot_split_a_migration
+PASSED tests/test_privileges.py::test_spec_loads_and_validates
+PASSED tests/test_privileges.py::test_spec_rejects_bad_entries[unknown-stage]
+PASSED tests/test_privileges.py::test_spec_rejects_bad_entries[grant-before-object]
+PASSED tests/test_privileges.py::test_spec_rejects_bad_entries[until]
+PASSED tests/test_privileges.py::test_spec_rejects_bad_entries[revoke]
+PASSED tests/test_privileges.py::test_spec_rejects_bad_entries[maintain]
+PASSED tests/test_privileges.py::test_spec_rejects_bad_entries[truncate]
+PASSED tests/test_privileges.py::test_spec_rejects_bad_entries[grant-option]
+PASSED tests/test_privileges.py::test_spec_rejects_bad_entries[undeclared-column]
+PASSED tests/test_privileges.py::test_spec_rejects_bad_entries[unknown-role]
+PASSED tests/test_privileges.py::test_spec_rejects_bad_entries[unknown-privilege]
+PASSED tests/test_privileges.py::test_final_spec_lock
+PASSED tests/test_privileges.py::test_final_lock_excludes_provisional_names[rename]
+PASSED tests/test_privileges.py::test_final_lock_excludes_provisional_names[change-args]
+PASSED tests/test_privileges.py::test_final_lock_excludes_provisional_names[add-grantee]
+PASSED tests/test_privileges.py::test_final_lock_excludes_provisional_names[not-definer]
+PASSED tests/test_privileges.py::test_final_lock_excludes_provisional_names[other-owner]
+PASSED tests/test_privileges.py::test_final_lock_excludes_provisional_names[unmark]
+PASSED tests/test_privileges.py::test_final_lock_excludes_provisional_names[type-grant]
+PASSED tests/test_privileges.py::test_final_lock_excludes_provisional_names[type-owner]
+PASSED tests/test_privileges.py::test_final_lock_excludes_provisional_names[type-unmark]
+PASSED tests/test_privileges.py::test_spec_rejects_bad_provisional_marker
+PASSED tests/test_privileges.py::test_stages_monotonic
+PASSED tests/test_privileges.py::test_final_stage_is_complete_matrix
+PASSED tests/test_privileges.py::test_expected_acl_stage_filtering
+PASSED tests/test_privileges.py::test_oracle_parametrisation_nonempty
+PASSED tests/test_privileges.py::test_owner_exclusion_rules
+PASSED tests/test_privileges.py::test_no_sequences_or_identity
+PASSED tests/test_privileges.py::test_no_unexpected_schemas
+PASSED tests/test_privileges.py::test_grant_matches_spec[nexus_app-tenants]
+PASSED tests/test_privileges.py::test_grant_matches_spec[nexus_app-users]
+PASSED tests/test_privileges.py::test_grant_matches_spec[nexus_app-user_credentials]
+PASSED tests/test_privileges.py::test_grant_matches_spec[nexus_app-sessions]
+PASSED tests/test_privileges.py::test_grant_matches_spec[nexus_app-auth_tokens]
+PASSED tests/test_privileges.py::test_grant_matches_spec[nexus_app-outbox_events]
+PASSED tests/test_privileges.py::test_grant_matches_spec[nexus_app-tenant_memberships]
+PASSED tests/test_privileges.py::test_grant_matches_spec[nexus_app-invitations]
+PASSED tests/test_privileges.py::test_grant_matches_spec[nexus_app-tasks]
+PASSED tests/test_privileges.py::test_grant_matches_spec[nexus_outbox_relay-tenants]
+PASSED tests/test_privileges.py::test_grant_matches_spec[nexus_outbox_relay-users]
+PASSED tests/test_privileges.py::test_grant_matches_spec[nexus_outbox_relay-user_credentials]
+PASSED tests/test_privileges.py::test_grant_matches_spec[nexus_outbox_relay-sessions]
+PASSED tests/test_privileges.py::test_grant_matches_spec[nexus_outbox_relay-auth_tokens]
+PASSED tests/test_privileges.py::test_grant_matches_spec[nexus_outbox_relay-outbox_events]
+PASSED tests/test_privileges.py::test_grant_matches_spec[nexus_outbox_relay-tenant_memberships]
+PASSED tests/test_privileges.py::test_grant_matches_spec[nexus_outbox_relay-invitations]
+PASSED tests/test_privileges.py::test_grant_matches_spec[nexus_outbox_relay-tasks]
+PASSED tests/test_privileges.py::test_grant_matches_spec[nexus_mailer-tenants]
+PASSED tests/test_privileges.py::test_grant_matches_spec[nexus_mailer-users]
+PASSED tests/test_privileges.py::test_grant_matches_spec[nexus_mailer-user_credentials]
+PASSED tests/test_privileges.py::test_grant_matches_spec[nexus_mailer-sessions]
+PASSED tests/test_privileges.py::test_grant_matches_spec[nexus_mailer-auth_tokens]
+PASSED tests/test_privileges.py::test_grant_matches_spec[nexus_mailer-outbox_events]
+PASSED tests/test_privileges.py::test_grant_matches_spec[nexus_mailer-tenant_memberships]
+PASSED tests/test_privileges.py::test_grant_matches_spec[nexus_mailer-invitations]
+PASSED tests/test_privileges.py::test_grant_matches_spec[nexus_mailer-tasks]
+PASSED tests/test_privileges.py::test_grant_matches_spec[nexus_migrator-tenants]
+PASSED tests/test_privileges.py::test_grant_matches_spec[nexus_migrator-users]
+PASSED tests/test_privileges.py::test_grant_matches_spec[nexus_migrator-user_credentials]
+PASSED tests/test_privileges.py::test_grant_matches_spec[nexus_migrator-sessions]
+PASSED tests/test_privileges.py::test_grant_matches_spec[nexus_migrator-auth_tokens]
+PASSED tests/test_privileges.py::test_grant_matches_spec[nexus_migrator-outbox_events]
+PASSED tests/test_privileges.py::test_grant_matches_spec[nexus_migrator-tenant_memberships]
+PASSED tests/test_privileges.py::test_grant_matches_spec[nexus_migrator-invitations]
+PASSED tests/test_privileges.py::test_grant_matches_spec[nexus_migrator-tasks]
+PASSED tests/test_privileges.py::test_grant_matches_spec[nexus_invitation_lookup-tenants]
+PASSED tests/test_privileges.py::test_grant_matches_spec[nexus_invitation_lookup-users]
+PASSED tests/test_privileges.py::test_grant_matches_spec[nexus_invitation_lookup-user_credentials]
+PASSED tests/test_privileges.py::test_grant_matches_spec[nexus_invitation_lookup-sessions]
+PASSED tests/test_privileges.py::test_grant_matches_spec[nexus_invitation_lookup-auth_tokens]
+PASSED tests/test_privileges.py::test_grant_matches_spec[nexus_invitation_lookup-outbox_events]
+PASSED tests/test_privileges.py::test_grant_matches_spec[nexus_invitation_lookup-tenant_memberships]
+PASSED tests/test_privileges.py::test_grant_matches_spec[nexus_invitation_lookup-invitations]
+PASSED tests/test_privileges.py::test_grant_matches_spec[nexus_invitation_lookup-tasks]
+PASSED tests/test_privileges.py::test_grant_matches_spec[nexus_mail_prepare_owner-tenants]
+PASSED tests/test_privileges.py::test_grant_matches_spec[nexus_mail_prepare_owner-users]
+PASSED tests/test_privileges.py::test_grant_matches_spec[nexus_mail_prepare_owner-user_credentials]
+PASSED tests/test_privileges.py::test_grant_matches_spec[nexus_mail_prepare_owner-sessions]
+PASSED tests/test_privileges.py::test_grant_matches_spec[nexus_mail_prepare_owner-auth_tokens]
+PASSED tests/test_privileges.py::test_grant_matches_spec[nexus_mail_prepare_owner-outbox_events]
+PASSED tests/test_privileges.py::test_grant_matches_spec[nexus_mail_prepare_owner-tenant_memberships]
+PASSED tests/test_privileges.py::test_grant_matches_spec[nexus_mail_prepare_owner-invitations]
+PASSED tests/test_privileges.py::test_grant_matches_spec[nexus_mail_prepare_owner-tasks]
+PASSED tests/test_privileges.py::test_grant_matches_spec[nexus_mail_token_owner-tenants]
+PASSED tests/test_privileges.py::test_grant_matches_spec[nexus_mail_token_owner-users]
+PASSED tests/test_privileges.py::test_grant_matches_spec[nexus_mail_token_owner-user_credentials]
+PASSED tests/test_privileges.py::test_grant_matches_spec[nexus_mail_token_owner-sessions]
+PASSED tests/test_privileges.py::test_grant_matches_spec[nexus_mail_token_owner-auth_tokens]
+PASSED tests/test_privileges.py::test_grant_matches_spec[nexus_mail_token_owner-outbox_events]
+PASSED tests/test_privileges.py::test_grant_matches_spec[nexus_mail_token_owner-tenant_memberships]
+PASSED tests/test_privileges.py::test_grant_matches_spec[nexus_mail_token_owner-invitations]
+PASSED tests/test_privileges.py::test_grant_matches_spec[nexus_mail_token_owner-tasks]
+PASSED tests/test_privileges.py::test_grant_matches_spec[nexus_mail_complete_owner-tenants]
+PASSED tests/test_privileges.py::test_grant_matches_spec[nexus_mail_complete_owner-users]
+PASSED tests/test_privileges.py::test_grant_matches_spec[nexus_mail_complete_owner-user_credentials]
+PASSED tests/test_privileges.py::test_grant_matches_spec[nexus_mail_complete_owner-sessions]
+PASSED tests/test_privileges.py::test_grant_matches_spec[nexus_mail_complete_owner-auth_tokens]
+PASSED tests/test_privileges.py::test_grant_matches_spec[nexus_mail_complete_owner-outbox_events]
+PASSED tests/test_privileges.py::test_grant_matches_spec[nexus_mail_complete_owner-tenant_memberships]
+PASSED tests/test_privileges.py::test_grant_matches_spec[nexus_mail_complete_owner-invitations]
+PASSED tests/test_privileges.py::test_grant_matches_spec[nexus_mail_complete_owner-tasks]
+PASSED tests/test_privileges.py::test_grant_matches_spec[nexus_token_consume_owner-tenants]
+PASSED tests/test_privileges.py::test_grant_matches_spec[nexus_token_consume_owner-users]
+PASSED tests/test_privileges.py::test_grant_matches_spec[nexus_token_consume_owner-user_credentials]
+PASSED tests/test_privileges.py::test_grant_matches_spec[nexus_token_consume_owner-sessions]
+PASSED tests/test_privileges.py::test_grant_matches_spec[nexus_token_consume_owner-auth_tokens]
+PASSED tests/test_privileges.py::test_grant_matches_spec[nexus_token_consume_owner-outbox_events]
+PASSED tests/test_privileges.py::test_grant_matches_spec[nexus_token_consume_owner-tenant_memberships]
+PASSED tests/test_privileges.py::test_grant_matches_spec[nexus_token_consume_owner-invitations]
+PASSED tests/test_privileges.py::test_grant_matches_spec[nexus_token_consume_owner-tasks]
+PASSED tests/test_privileges.py::test_grant_matches_spec[PUBLIC-tenants]
+PASSED tests/test_privileges.py::test_grant_matches_spec[PUBLIC-users]
+PASSED tests/test_privileges.py::test_grant_matches_spec[PUBLIC-user_credentials]
+PASSED tests/test_privileges.py::test_grant_matches_spec[PUBLIC-sessions]
+PASSED tests/test_privileges.py::test_grant_matches_spec[PUBLIC-auth_tokens]
+PASSED tests/test_privileges.py::test_grant_matches_spec[PUBLIC-outbox_events]
+PASSED tests/test_privileges.py::test_grant_matches_spec[PUBLIC-tenant_memberships]
+PASSED tests/test_privileges.py::test_grant_matches_spec[PUBLIC-invitations]
+PASSED tests/test_privileges.py::test_grant_matches_spec[PUBLIC-tasks]
+PASSED tests/test_privileges.py::test_ledger_acl_matches_spec
+PASSED tests/test_privileges.py::test_schema_acl_matches_spec[nexus]
+PASSED tests/test_privileges.py::test_schema_acl_matches_spec[nexus_meta]
+PASSED tests/test_privileges.py::test_database_acl_matches_spec
+PASSED tests/test_privileges.py::test_function_acl_matches_spec
+PASSED tests/test_privileges.py::test_type_acl_matches_spec
+PASSED tests/test_privileges.py::test_effective_check_excludes_only_owners
+PASSED tests/test_privileges.py::test_type_exclusions_are_only_row_and_array_types
+PASSED tests/test_privileges.py::test_no_public_acl
+PASSED tests/test_privileges.py::test_default_acl_representation_matches
+PASSED tests/test_privileges.py::test_no_temp_privilege
+PASSED tests/test_privileges.py::test_migrator_has_no_database_create
+PASSED tests/test_privileges.py::test_ownership_matches_spec
+PASSED tests/test_privileges.py::test_owner_transfer_requires_temporary_create
+PASSED tests/test_privileges.py::test_owner_transfer_bracket_transfers_ownership
+PASSED tests/test_privileges.py::test_owner_transfer_grant_invisible_to_other_sessions
+PASSED tests/test_privileges.py::test_no_persistent_create_on_schemas
+PASSED tests/test_privileges.py::test_oracle_detects_grant_option
+PASSED tests/test_roles.py::test_server_version
+PASSED tests/test_roles.py::test_login_roles_not_privileged
+PASSED tests/test_roles.py::test_owner_roles_nologin_noinherit
+PASSED tests/test_roles.py::test_memberships_exact
+PASSED tests/test_roles.py::test_no_runtime_role_reaches_owner[nexus_invitation_lookup-nexus_app]
+PASSED tests/test_roles.py::test_no_runtime_role_reaches_owner[nexus_invitation_lookup-nexus_outbox_relay]
+PASSED tests/test_roles.py::test_no_runtime_role_reaches_owner[nexus_invitation_lookup-nexus_mailer]
+PASSED tests/test_roles.py::test_no_runtime_role_reaches_owner[nexus_mail_prepare_owner-nexus_app]
+PASSED tests/test_roles.py::test_no_runtime_role_reaches_owner[nexus_mail_prepare_owner-nexus_outbox_relay]
+PASSED tests/test_roles.py::test_no_runtime_role_reaches_owner[nexus_mail_prepare_owner-nexus_mailer]
+PASSED tests/test_roles.py::test_no_runtime_role_reaches_owner[nexus_mail_token_owner-nexus_app]
+PASSED tests/test_roles.py::test_no_runtime_role_reaches_owner[nexus_mail_token_owner-nexus_outbox_relay]
+PASSED tests/test_roles.py::test_no_runtime_role_reaches_owner[nexus_mail_token_owner-nexus_mailer]
+PASSED tests/test_roles.py::test_no_runtime_role_reaches_owner[nexus_mail_complete_owner-nexus_app]
+PASSED tests/test_roles.py::test_no_runtime_role_reaches_owner[nexus_mail_complete_owner-nexus_outbox_relay]
+PASSED tests/test_roles.py::test_no_runtime_role_reaches_owner[nexus_mail_complete_owner-nexus_mailer]
+PASSED tests/test_roles.py::test_no_runtime_role_reaches_owner[nexus_token_consume_owner-nexus_app]
+PASSED tests/test_roles.py::test_no_runtime_role_reaches_owner[nexus_token_consume_owner-nexus_outbox_relay]
+PASSED tests/test_roles.py::test_no_runtime_role_reaches_owner[nexus_token_consume_owner-nexus_mailer]
+PASSED tests/test_roles.py::test_runtime_settings[nexus_app]
+PASSED tests/test_roles.py::test_runtime_settings[nexus_outbox_relay]
+PASSED tests/test_roles.py::test_runtime_settings[nexus_mailer]
+PASSED tests/test_roles.py::test_runtime_settings[nexus_migrator]
+PASSED tests/test_roles.py::test_runtime_fixture_refuses_superuser
+PASSED tests/test_roles.py::test_harness_conn_requires_marker
+PASSED tests/test_roles.py::test_harness_conn_with_marker_is_allowed
+PASSED tests/test_roles.py::test_no_predefined_role_membership[nexus_app]
+PASSED tests/test_roles.py::test_no_predefined_role_membership[nexus_outbox_relay]
+PASSED tests/test_roles.py::test_no_predefined_role_membership[nexus_mailer]
+PASSED tests/test_roles.py::test_admin_conn_gated_without_marker
+PASSED tests/test_roles.py::test_wide_scope_fixture_cannot_open_admin_conn
+PASSED tests/test_server_config.py::test_server_settings[password_encryption-scram-sha-256]
+PASSED tests/test_server_config.py::test_server_settings[log_connections-receipt,authentication,authorization]
+PASSED tests/test_server_config.py::test_server_settings[log_disconnections-on]
+PASSED tests/test_server_config.py::test_server_settings[log_line_prefix-%m [%p] %q%u@%d/%a ]
+PASSED tests/test_server_config.py::test_hba_only_scram
+PASSED tests/test_server_config.py::test_login_role_password_is_scram[nexus_app]
+PASSED tests/test_server_config.py::test_login_role_password_is_scram[nexus_outbox_relay]
+PASSED tests/test_server_config.py::test_login_role_password_is_scram[nexus_mailer]
+PASSED tests/test_server_config.py::test_login_role_password_is_scram[nexus_migrator]
+PASSED tests/test_server_config.py::test_no_role_connects_to_other_databases[postgres-nexus_app]
+PASSED tests/test_server_config.py::test_no_role_connects_to_other_databases[postgres-nexus_outbox_relay]
+PASSED tests/test_server_config.py::test_no_role_connects_to_other_databases[postgres-nexus_mailer]
+PASSED tests/test_server_config.py::test_no_role_connects_to_other_databases[postgres-nexus_migrator]
+PASSED tests/test_server_config.py::test_no_role_connects_to_other_databases[postgres-nexus_invitation_lookup]
+PASSED tests/test_server_config.py::test_no_role_connects_to_other_databases[postgres-nexus_mail_prepare_owner]
+PASSED tests/test_server_config.py::test_no_role_connects_to_other_databases[postgres-nexus_mail_token_owner]
+PASSED tests/test_server_config.py::test_no_role_connects_to_other_databases[postgres-nexus_mail_complete_owner]
+PASSED tests/test_server_config.py::test_no_role_connects_to_other_databases[postgres-nexus_token_consume_owner]
+PASSED tests/test_server_config.py::test_no_role_connects_to_other_databases[template1-nexus_app]
+PASSED tests/test_server_config.py::test_no_role_connects_to_other_databases[template1-nexus_outbox_relay]
+PASSED tests/test_server_config.py::test_no_role_connects_to_other_databases[template1-nexus_mailer]
+PASSED tests/test_server_config.py::test_no_role_connects_to_other_databases[template1-nexus_migrator]
+PASSED tests/test_server_config.py::test_no_role_connects_to_other_databases[template1-nexus_invitation_lookup]
+PASSED tests/test_server_config.py::test_no_role_connects_to_other_databases[template1-nexus_mail_prepare_owner]
+PASSED tests/test_server_config.py::test_no_role_connects_to_other_databases[template1-nexus_mail_token_owner]
+PASSED tests/test_server_config.py::test_no_role_connects_to_other_databases[template1-nexus_mail_complete_owner]
+PASSED tests/test_server_config.py::test_no_role_connects_to_other_databases[template1-nexus_token_consume_owner]
+PASSED tests/test_server_config.py::test_nexus_g2_database_privileges[nexus_app]
+PASSED tests/test_server_config.py::test_nexus_g2_database_privileges[nexus_outbox_relay]
+PASSED tests/test_server_config.py::test_nexus_g2_database_privileges[nexus_mailer]
+PASSED tests/test_server_config.py::test_nexus_g2_database_privileges[nexus_migrator]
+PASSED tests/test_server_config.py::test_nexus_g2_database_privileges[nexus_invitation_lookup]
+PASSED tests/test_server_config.py::test_nexus_g2_database_privileges[nexus_mail_prepare_owner]
+PASSED tests/test_server_config.py::test_nexus_g2_database_privileges[nexus_mail_token_owner]
+PASSED tests/test_server_config.py::test_nexus_g2_database_privileges[nexus_mail_complete_owner]
+PASSED tests/test_server_config.py::test_nexus_g2_database_privileges[nexus_token_consume_owner]
+PASSED tests/test_server_config.py::test_public_has_nothing_on_database_or_public_schema
+PASSED tests/test_server_config.py::test_no_role_has_create_or_usage_on_public_schema[nexus_app]
+PASSED tests/test_server_config.py::test_no_role_has_create_or_usage_on_public_schema[nexus_outbox_relay]
+PASSED tests/test_server_config.py::test_no_role_has_create_or_usage_on_public_schema[nexus_mailer]
+PASSED tests/test_server_config.py::test_no_role_has_create_or_usage_on_public_schema[nexus_migrator]
+PASSED tests/test_server_config.py::test_no_role_has_create_or_usage_on_public_schema[nexus_invitation_lookup]
+PASSED tests/test_server_config.py::test_no_role_has_create_or_usage_on_public_schema[nexus_mail_prepare_owner]
+PASSED tests/test_server_config.py::test_no_role_has_create_or_usage_on_public_schema[nexus_mail_token_owner]
+PASSED tests/test_server_config.py::test_no_role_has_create_or_usage_on_public_schema[nexus_mail_complete_owner]
+PASSED tests/test_server_config.py::test_no_role_has_create_or_usage_on_public_schema[nexus_token_consume_owner]
+PASSED tests/test_server_config.py::test_application_names
+PASSED tests/test_server_config.py::test_template0_public_connect_revoked
+PASSED tests/test_server_config.py::test_role_settings_scoped_to_nexus_g2
+FAILED tests/test_migrations.py::test_ledger_rows_match_files - AssertionErro...
+FAILED tests/test_migrations.py::test_applied_migration_missing_rejected - Fi...
+FAILED tests/test_privileges.py::test_every_table_classified - AssertionError...
+FAILED tests/test_privileges.py::test_spec_columns_match_catalog - AssertionE...
+FAILED tests/test_privileges.py::test_tenant_tables_have_tenant_id_and_composite_unique
+FAILED tests/test_privileges.py::test_users_created_at_column - AssertionErro...
+FAILED tests/test_privileges.py::test_users_created_at_defaults_on_insert - A...
+FAILED tests/test_privileges.py::test_default_acl_revokes_public[nexus_migrator-function]
+FAILED tests/test_privileges.py::test_default_acl_revokes_public[nexus_migrator-type]
+FAILED tests/test_privileges.py::test_default_acl_revokes_public[nexus_invitation_lookup-function]
+FAILED tests/test_privileges.py::test_default_acl_revokes_public[nexus_invitation_lookup-type]
+FAILED tests/test_privileges.py::test_default_acl_revokes_public[nexus_mail_prepare_owner-function]
+FAILED tests/test_privileges.py::test_default_acl_revokes_public[nexus_mail_prepare_owner-type]
+FAILED tests/test_privileges.py::test_default_acl_revokes_public[nexus_mail_token_owner-function]
+FAILED tests/test_privileges.py::test_default_acl_revokes_public[nexus_mail_token_owner-type]
+FAILED tests/test_privileges.py::test_default_acl_revokes_public[nexus_mail_complete_owner-function]
+FAILED tests/test_privileges.py::test_default_acl_revokes_public[nexus_mail_complete_owner-type]
+FAILED tests/test_privileges.py::test_default_acl_revokes_public[nexus_token_consume_owner-function]
+FAILED tests/test_privileges.py::test_default_acl_revokes_public[nexus_token_consume_owner-type]
+FAILED tests/test_privileges.py::test_owner_exclusion_does_not_hide_wrong_owner
+FAILED tests/test_privileges.py::test_new_function_gets_no_public_execute - a...
+FAILED tests/test_privileges.py::test_new_type_gets_no_public_usage - assert ...
+FAILED tests/test_privileges.py::test_definer_composite_return_callable_without_type_usage
+FAILED tests/test_privileges.py::test_oracle_distinguishes_table_and_column_grants
+FAILED tests/test_privileges.py::test_oracle_detects_unexpected_grant - psyco...
+FAILED tests/test_privileges.py::test_oracle_detects_missing_grant - Assertio...
+FAILED tests/test_privileges.py::test_oracle_detects_membership_privilege - p...
+27 failed, 403 passed, 3 deselected in 32.64s
