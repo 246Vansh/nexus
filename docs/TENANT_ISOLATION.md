@@ -138,11 +138,20 @@ Covered in [DATABASE_DESIGN](DATABASE_DESIGN.md) §1 and §3. `(tenant_id, x_id)
 
 Some operations legitimately span tenants: support investigations, platform analytics, tenant deletion.
 
-**Proposed controls:**
+### 8.1 Approved policy for Phase 2 and the MVP (`OQ-13` Answered, project owner, 2026-12-19)
 
-1. There is no "god mode" in the normal application. Operator access goes through a **separate** admin path and DB role (`nexus_platform_admin`, **Deferred**: the role is not created until `OQ-13` is answered).
+1. Platform operators have **no** access to tenant data in Phase 2 or the MVP. There is no "god mode" in the application.
+2. There is no operator write access, and no exceptional-access or second-approval workflow.
+3. `nexus_platform_admin` stays **Deferred**. It is not created.
+4. Any future operator access needs a **separate**, documented, security-reviewed approval by the project owner before any role, path or workflow for it is built.
+
+### 8.2 Possible future controls (not approved)
+
+These controls are kept for reference only. They are **not** approved, and they apply only if a future approval under §8.1 item 4 adopts them:
+
+1. Operator access goes through a **separate** admin path and DB role (`nexus_platform_admin`).
 2. Every operator access to tenant data needs a reason, is limited in time, and writes an `audit_events` row in the **target tenant** (`actor_type = platform_operator`).
-3. Read-only by default. Write access needs a second approval (*policy **Open***).
+3. Read-only by default. Write access needs a second approval (policy to be defined in that future approval).
 4. Aggregate analytics use only non-sensitive metrics, or a separately approved data pipeline.
 
 ## 9. Verification — Layer 6 (mitigates `R-01`)

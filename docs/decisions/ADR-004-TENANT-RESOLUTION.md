@@ -2,8 +2,8 @@
 
 | | |
 |---|---|
-| **Status** | Proposed — pending review |
-| **Date** | 2026-12-12 |
+| **Status** | **Accepted** (2026-12-19) for the scope in §7.5. The four gated exceptions in §7.2 remain **Open**. |
+| **Date** | 2026-12-12 (accepted by the project owner 2026-12-19, §7.5) |
 | **Resolves** | `OQ-03` |
 | **Related** | [SYSTEM_ARCHITECTURE](../SYSTEM_ARCHITECTURE.md) §6, [TENANT_ISOLATION](../TENANT_ISOLATION.md) §3, [ADR-003](ADR-003-AUTHENTICATION-AND-SESSIONS.md), [ADR-005](ADR-005-RLS-AND-DATABASE-SESSIONS.md) |
 | **Blocks** | Phase 2 |
@@ -69,7 +69,7 @@ Membership is verified **on every tenant-scoped request, before the tenant-scope
 
 8. Only now open the operation's transaction, using the verified context. Apart from the reads in step 4, **no tenant-scoped query runs before verification succeeds**. Tenant-scoped resolvers fail closed without a verified context.
 
-The transactions run one after another, never nested. Their order relative to GraphQL parsing and validation remains Open ([ADR-005](ADR-005-RLS-AND-DATABASE-SESSIONS.md) §2.5.4). Whatever that order, step 3 needs the operation's top-level fields, so it runs once the operation document is known and before step 4.
+The transactions run one after another, never nested. Their order relative to GraphQL parsing and validation remains Open (§7.2). Whatever that order, step 3 needs the operation's top-level fields, so it runs once the operation document is known and before step 4.
 
 **Verification context (selected direction).** The verification transaction uses the claimed tenant and the authenticated user as context. In that transaction RLS shows every membership in the claimed tenant, so the `user_id` filter in step 4, not RLS, binds the result to the caller. A context of the user alone would let RLS bind the user, but it would need a second reviewed exception to the ORM tenant filter, and so changes to ADR-005 and TENANT_ISOLATION. It is not selected.
 
@@ -140,6 +140,7 @@ Each browser tab holds its own active tenant. Two tabs can work in two different
 | Error code for an unexpected tenant header (GraphQL and `/auth/*`) | Phase 2 header handling |
 | Who can disable a user, and through what mechanism (`OQ-13`; `nexus_app` cannot update `users.status`) | Any user-disable feature |
 | How a top-level field is marked tenant-less, and how the server reads the marking (§2.1) | Phase 2 header handling |
+| Order of the authentication, verification and tenant-scoped transactions relative to GraphQL parsing and validation (§2.3). **Already decided, not part of this exception:** the three transactions run one after another, never nested (§2.3 steps 1–8), and step 3 runs once the operation document is known and before step 4. Only the broader ordering against parsing and validation is open | Decided and documented before Phase 2 tenant-scoped GraphQL handling |
 
 ### 7.3 Group A: criteria for accepting this ADR
 
@@ -160,3 +161,13 @@ Each browser tab holds its own active tenant. Two tabs can work in two different
 | 5 | A missing header, an unexpected header and a disabled user behave as §2.1 and §2.3 define | 2 |
 | 6 | Two tabs work in different tenants, and no old data appears after a switch, including late responses | 4 |
 | 7 | Verification uses only the session's `user_id`: a non-member claiming a tenant where another user is a member gets `TENANT_NOT_FOUND`, never that user's role | 2 |
+
+### 7.5 Acceptance record
+
+*Accepted by the project owner on 2026-12-19 for exactly the scope below. Within that scope, this acceptance supersedes the "Proposed" labels in §2. It does not pass gate G2 and does not accept ADR-005.*
+
+1. **Accepted:** the established decisions in §2.1–§2.4, as submitted in §7.1, including the selected verification context (§2.3).
+2. **Open exceptions:** the four items in §7.2, unchanged, each to be decided by its stated gate. Acceptance selects no option for any of them.
+3. **Deferred:** membership caching and SSO/MFA policy enforcement (§7.1).
+4. **Dependency:** ADR-005 §2.2, §2.3, §2.7 and §2.8.8.4 (§7.1). ADR-005 remains **Proposed**; this sequence is revisited if any of those sections changes.
+5. **Group B (§7.4):** implementation criteria, verified in their named phases. Acceptance does not mark any of them met.

@@ -36,8 +36,9 @@ Trust boundaries: **browser ↔ API** (untrusted input), **API ↔ PostgreSQL/Re
 | Control | Requirement |
 |---|---|
 | Method (MVP) | Email and password. All flows are REST `/auth/*`. |
-| Password storage | **Argon2id** with parameters tuned to the production hardware. The hashing library is **Open** (`OQ-23`; new dependency). |
-| Password policy | Minimum 12 characters, checked against known-breached passwords (method **Open**, `OQ-23`), no forced composition rules (following NIST SP 800-63B) |
+| Password storage | **Argon2id** using the **`argon2-cffi`** library (`OQ-23`, Answered by the project owner, 2026-12-19). Parameters are tuned against the production hardware; the values still depend on the hosting target (`OQ-09`). |
+| Password policy | Minimum 12 characters, no forced composition rules (following NIST SP 800-63B), checked against known-breached passwords (`OQ-23`, Answered, 2026-12-19) |
+| Breached-password check | **Have I Been Pwned Pwned Passwords API, k-anonymity.** Runs on registration, password change and password reset. The application computes the SHA-1 hash locally, sends **only its first five characters**, and compares the returned suffixes locally. The password and the full hash are **never** sent. **Fail closed:** if HIBP is unavailable, the password-setting operation is rejected. Outbound requests are permitted **only** to the fixed, approved HIBP endpoint, for this purpose (§4.6). |
 | Brute-force protection | Rate limits per account and per IP (Redis), with progressive delay. Responses look the same whether or not the email exists (`R-11`). |
 | Email verification | **Required** before the user can create or join a tenant |
 | Sessions | Opaque token (≥ 256 bits), stored as a hash in **PostgreSQL**; cookie `__Host-nexus_session; Secure; HttpOnly; Path=/; SameSite=Lax`, no `Domain`; rotated on login, password change and authentication-strength change; idle plus absolute expiry (values **Open**, `OQ-26`) |
@@ -89,7 +90,7 @@ Cookie-based authentication requires CSRF protection. **Same-origin deployment**
 
 ### 4.6 SSRF
 
-There are no user-supplied URLs fetched by the server in the MVP scope. If one is added later (webhooks, link previews, avatar URLs), it needs an allow-list or egress controls and a block on private IP ranges.
+There are no user-supplied URLs fetched by the server in the MVP scope. The only approved outbound request is the breached-password check to the fixed HIBP Pwned Passwords endpoint (§3, `OQ-23`); it takes no user-supplied URL. If one is added later (webhooks, link previews, avatar URLs), it needs an allow-list or egress controls and a block on private IP ranges.
 
 ### 4.7 File storage — pattern Agreed (review), details Deferred ([ADR-008](decisions/ADR-008-OBJECT-STORAGE.md))
 
@@ -124,7 +125,7 @@ Sensitive operations need extra protection:
 |---|---|
 | Change a member's role to `owner`/`admin` | Owner only; audited |
 | Remove the last owner | Blocked |
-| Delete a tenant | Owner only; re-authentication (proposed); delayed purge |
+| Delete a tenant | Owner only; re-authentication (proposed); delayed purge; deletion request audited (`OQ-19`) |
 | Export tenant data | Admin+; audited; download link expires |
 
 ## 6. Data Protection
@@ -158,7 +159,7 @@ Sensitive operations need extra protection:
 | Log type | Content | Retention |
 |---|---|---|
 | Application logs | Structured: `request_id`, `tenant_id`, `user_id`, operation, latency, error code | **Open** |
-| Audit events | Security-relevant actions ([DATABASE_DESIGN](DATABASE_DESIGN.md) §4.6): logins, role changes, invitations, exports, deletions, operator access | **Open** (`OQ-19`) |
+| Audit events | Security-relevant actions ([DATABASE_DESIGN](DATABASE_DESIGN.md) §4.6), MVP scope per `OQ-19` (Answered, project owner, 2026-12-19): successful and failed sign-ins; sign-outs and session revocations; password changes and resets; email verification; invitation creation, acceptance and revocation; membership activation, deactivation and removal; tenant role changes; important tenant settings changes; data exports; tenant deletion requests. Append-only. Visible to tenant Owners and Admins for their own tenant only; no cross-tenant visibility and no platform-operator access (`OQ-13`). | 12 months, **provisional** (`OQ-19`), subject to `OQ-11` and future compliance or customer requirements |
 | Security alerts | Bursts of failed logins, rate-limit spikes, repeated `NOT_FOUND` patterns that suggest ID enumeration | Tooling **Open** (`OQ-14`) |
 
 ## 10. Operational Security
@@ -190,7 +191,7 @@ Full strategy: [TESTING](TESTING.md).
 
 These need decisions, not assumptions:
 
-1. A password hashing library and a breached-password check (`OQ-23`). *(The authentication method itself is now Agreed (review), ADR-003.)*
+1. ~~A password hashing library and a breached-password check (`OQ-23`).~~ *Answered by the project owner, 2026-12-19: `argon2-cffi` (Argon2id) and the HIBP Pwned Passwords k-anonymity API, fail closed (§3). Argon2id parameter values still depend on `OQ-09`. (The authentication method itself is Agreed (review), ADR-003.)*
 2. SSO/MFA implementation and its libraries (**Deferred**, ADR-003 §2.7).
 3. A rich-text editor and document schema (**Deferred**, ADR-009). An HTML sanitizer is needed only if the structured approach fails.
 4. A secret scanning tool and a dependency vulnerability scanner.

@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| **Status** | Proposed — **conditional**. Not approved. Revision 2.1: the condition was evaluated against the proposed runtimes (§2.2.1). Two runtime conditions are met; the toolchain condition is confirmed at gate G1. |
+| **Status** | Proposed — **conditional**. Not approved. Revision 2.1: the condition was evaluated against the proposed runtimes (§2.2.1). The Python and PostgreSQL UUIDv7 capability conditions are met; full selected-toolchain compatibility remains open at G1. UUIDv7 was selected by the project owner on 2026-12-19 under §2.2. |
 | **Date** | 2026-12-12 |
 | **Resolves** | `OQ-16` (once the condition in §2.2 is settled) |
 | **Related** | [DATABASE_DESIGN](../DATABASE_DESIGN.md) §1 and §9, [GRAPHQL_ARCHITECTURE](../GRAPHQL_ARCHITECTURE.md) §3 |
@@ -49,11 +49,13 @@ Runtime versions proposed in [ADR-001](ADR-001-TECHNOLOGY-SELECTION.md) §2.1 (`
 | PostgreSQL 18+ (`uuidv7()` for the database-side fallback) | **Met** by PostgreSQL 18.x |
 | The rest of the toolchain supports the pinned Python version | **Not yet confirmed.** Checked at gate G1 in Phase 1 ([ADR-001](ADR-001-TECHNOLOGY-SELECTION.md) §2.1). |
 
-**Provisional outcome (Proposed):** **UUIDv7**, generated in the application with `uuid.uuid7()`, with PostgreSQL `uuidv7()` as the only allowed database-side fallback. No third-party UUID package is needed.
+**Project-owner decision (2026-12-19): UUIDv7 selected**, subject to all requirements in §2.2. UUIDv7 is generated in the application with `uuid.uuid7()`, with PostgreSQL `uuidv7()` as the only allowed database-side fallback. No third-party UUID package is needed.
+
+The Python 3.14.11 `uuid.uuid7()` and PostgreSQL 18.7 `uuidv7()` capability checks passed in isolated G1 verification. Compatibility of the rest of the selected toolchain with Python 3.14.11 remains open at G1. This decision selects the UUID version only; it does **not** accept ADR-006 as a whole.
 
 **Fallback stays in force.** If the G1 toolchain check fails and Python is pinned below 3.14 as a result, this ADR reverts to **UUIDv4** (§2.2), unless a UUIDv7 package is separately approved. The `tenants.id` variation in §2.4 remains **Open**.
 
-This evaluation does not make the ADR Accepted. Acceptance still requires formal review.
+This evaluation does not make the ADR Accepted. Acceptance of ADR-006 as a whole still requires a separate formal project-owner decision.
 
 ### 2.3 Comparison
 

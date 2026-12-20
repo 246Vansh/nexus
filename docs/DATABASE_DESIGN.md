@@ -135,11 +135,17 @@ Deactivating a member keeps the row, so historic authorship (`reporter`, `commen
 
 **Lookup without tenant context:** accepting an invitation is tenant-less, so `tenant_isolation` hides the row. The only path is the secured `SECURITY DEFINER` lookup function described in [ADR-005](decisions/ADR-005-RLS-AND-DATABASE-SESSIONS.md) §2.4 (exact hash match, minimal columns, pinned `search_path`, `EXECUTE` granted only to `nexus_app`). The function reads through a role-specific policy, `invitation_lookup ... TO nexus_invitation_lookup`.
 
-### 4.6 `audit_events` (tenant-owned, append-only) — scope depends on `OQ-19`
+### 4.6 `audit_events` (tenant-owned, append-only) — MVP scope per `OQ-19`
 
 `tenant_id`, `actor_user_id`, `actor_type` (`user` \| `system` \| `platform_operator`), `action` (e.g. `member.role_changed`), `entity_type`, `entity_id`, `metadata jsonb`, `ip`, `user_agent`, `request_id`, `occurred_at`. The application role has `INSERT` and `SELECT` only, with no `UPDATE` or `DELETE`. Candidate for time-based partitioning if volume is high.
 
 Platform-level events (such as an operator accessing a tenant) are also recorded here, using the target `tenant_id`.
+
+**MVP scope (`OQ-19`, Answered by the project owner, 2026-12-19):** the events recorded, Owner/Admin visibility for the tenant's own events only, append-only integrity and the provisional 12-month retention (subject to `OQ-11`) are listed in [SECURITY](SECURITY.md) §9. The answer sets the initial scope for G2; the full audit-log functionality is built in Phase 2.
+
+**Read authorization (Phase 2 requirement):** the application role's database `SELECT` on `audit_events`, scoped by RLS to the current tenant, does **not** by itself let every tenant member view audit events. Before any API or GraphQL path exposes tenant audit events, Phase 2 must enforce in the service layer that the caller is an Owner or Admin of that tenant, and deny everyone else.
+
+> **Operator access is not authorized in the MVP.** The `platform_operator` actor type and the operator-access example above are **proposed** schema provisions only. Under `OQ-13` there is no platform-operator access to tenant data in Phase 2 or the MVP, and under `OQ-19` audit events have no cross-tenant or operator visibility. Neither the actor type nor the example authorizes operator access; any future operator access needs the separate, security-reviewed approval described in [TENANT_ISOLATION](TENANT_ISOLATION.md) §8.
 
 ### 4.7 `sessions` (global) — [ADR-003](decisions/ADR-003-AUTHENTICATION-AND-SESSIONS.md)
 

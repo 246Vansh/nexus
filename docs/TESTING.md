@@ -49,7 +49,7 @@ Status labels follow [PROJECT_REQUIREMENTS](PROJECT_REQUIREMENTS.md) (Agreed / P
 | 8 | **Worker** | `TenantTask`/`PlatformTask` behaviour, outbox relay, idempotency | ~50 ms; plus a few with a real worker | Every commit / merge to main |
 | 9 | **Frontend unit and component** | Composables, stores, route guards, components | ms | Every commit |
 | 10 | **Contract** | Frontend operations validated against the committed SDL | seconds | Every commit |
-| 11 | **End-to-end and accessibility** | Critical journeys in two tenants; axe checks | minutes | Merge to main |
+| 11 | **End-to-end and accessibility** | Critical journeys in two tenants; axe checks | minutes | Every pull request (**blocking**, ADR-002 §2.2 gate 5) |
 | 12 | **Security and load** | Penetration test; load tests | — | Phase 7–8 |
 
 ## 4. Database Test Setup (Proposed)
@@ -266,13 +266,20 @@ With a pool deliberately limited to **one connection**:
 
 ## 13. CI Gates
 
+The five frontend merge gates of [ADR-002](decisions/ADR-002-FRONTEND-QUALITY-TOOLING.md) §2.2 run on every pull request, **before** merging, in this order; every failure blocks the merge. Checks run after a merge to main are not merge gates and cannot replace any of the five.
+
 | Gate | When | Blocking |
 |---|---|---|
-| Ruff, Mypy (strict), Prettier, ESLint, `nuxi typecheck` | Every pull request | Yes |
-| Unit, database, service, GraphQL, migration, worker (direct), frontend unit | Every pull request | Yes |
+| 1. Prettier check | Every pull request | Yes |
+| 2. ESLint | Every pull request | Yes |
+| 3. Type check (`nuxi typecheck`) | Every pull request | Yes |
+| 4. Vitest (frontend unit and component) | Every pull request | Yes |
+| 5. Playwright with axe (end-to-end and accessibility) | Every pull request | Yes |
+| Ruff, Mypy (strict) | Every pull request | Yes |
+| Unit, database, service, GraphQL, migration, worker (direct) | Every pull request | Yes |
 | Isolation catalog, RLS, pool-reuse, operation matrix, authorization matrix | Every pull request | **Yes — never skippable** |
 | Contract (codegen against SDL) | Every pull request | Yes |
-| Real-worker tests, Playwright, axe | Merge to main | Yes (main is fixed before other work continues) |
+| Real-worker tests | Merge to main | Yes (main is fixed before other work continues) |
 | Dependency and secret scanning | Every pull request / daily | Tools **Open** |
 | Load tests | Phase 7 | Not a gate until `OQ-10` sets targets |
 
@@ -281,8 +288,8 @@ With a pool deliberately limited to **one connection**:
 | Item | Status |
 |---|---|
 | Async Pytest plugin (AnyIO vs. `pytest-asyncio`) | Proposed: AnyIO |
-| Whether `httpx` is already available or needs approval | **Open** (Phase 1) |
+| Whether `httpx` is already available or needs approval | **Approved for one purpose** (project owner, 2026-12-19): `httpx` may be used **only** for the HIBP Pwned Passwords breach-check integration against the fixed, approved HIBP endpoint (`OQ-23`, [SECURITY](SECURITY.md) §3), and for that integration's local and CI tests. This does **not** authorize arbitrary outbound HTTP requests or any other endpoint. Other uses, including the ASGI-app testing in §2, are not covered by this approval and remain **Open** (Phase 1). `argon2-cffi` is also approved under `OQ-23`. *Documentation only: neither dependency has been installed.* |
 | Coverage tool and target | **Open** |
 | Parallel test runner | **Open** |
 | Load-testing tool | **Open** (Phase 7) |
-| Development mail sink for email tests | **Open** (Phase 2, ADR-005 §2.8) |
+| Development mail sink for email tests | **Answered** (`OQ-25`, project owner, 2026-12-19): **Mailpit**, for development and CI only, never production. The mailer connects over SMTP with **STARTTLS required**. Automated tests retrieve captured messages through **Mailpit's API**. Mailpit runs from an **exact pinned Docker image** tag. No external forwarding and no delivery to real users. The separate relay and mailer processes and the token-hash-before-send rule (ADR-005 §2.8.3–§2.8.4) are unchanged. **Still Open:** the production email provider (`OQ-08`), and approval of any SMTP client library and of any HTTP client used to call the Mailpit API. The `httpx` approval above covers only the HIBP check, **not** Mailpit API access. *Documentation only: nothing installed.* |

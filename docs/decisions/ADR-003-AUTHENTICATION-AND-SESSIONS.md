@@ -3,7 +3,7 @@
 | | |
 |---|---|
 | **Status** | **Accepted** (2026-12-17) for the scope in §6. §2.9 remains **Proposed**. |
-| **Date** | 2026-12-12 (amended in revision 2.1: §2.8 linking conditions; revision 2.5: §2.9 **proposed** email-link token transport, for review; revision 2.6: §2.9.1 Phase 2 verification criteria — §2.9 remains Proposed; 2026-12-17: acceptance scope §6, breached-password check and `OQ-26` gate clarified) |
+| **Date** | 2026-12-12 (amended in revision 2.1: §2.8 linking conditions; revision 2.5: §2.9 **proposed** email-link token transport, for review; revision 2.6: §2.9.1 Phase 2 verification criteria — §2.9 remains Proposed; 2026-12-17: acceptance scope §6, breached-password check and `OQ-26` gate clarified; 2026-12-19: `OQ-23` answered by the project owner — §2.1, §4, §5, §6 updated) |
 | **Resolves** | `OQ-02` (MVP part only). SSO, SAML, SCIM and MFA remain **Deferred**. |
 | **Related** | [SYSTEM_ARCHITECTURE](../SYSTEM_ARCHITECTURE.md) §5, [SECURITY](../SECURITY.md) §3–§4, [DATABASE_DESIGN](../DATABASE_DESIGN.md) §4.2–§4.3, [ADR-004](ADR-004-TENANT-RESOLUTION.md) |
 | **Blocks** | Phase 2 |
@@ -25,8 +25,8 @@ FastAPI has no built-in authentication (ADR-001 §5.2). B2B buyers will eventual
 | Element | Decision |
 |---|---|
 | Method | **Email and password** |
-| Password hashing | **Argon2id**. Parameters are tuned to the production hardware and recorded in configuration. The hashing library must be approved separately (it is a new dependency, and the choice is **Open**). |
-| Password policy | At least 12 characters. Checking against known breached passwords is **required**. Only the method is **Open** (`OQ-23`), because it may add an external service or dataset. No forced composition rules (NIST SP 800-63B). |
+| Password hashing | **Argon2id**. Parameters are tuned to the production hardware and recorded in configuration (values depend on `OQ-09`). Library: **`argon2-cffi`** (`OQ-23`, Answered by the project owner, 2026-12-19). |
+| Password policy | At least 12 characters. Checking against known breached passwords is **required**. Method (`OQ-23`, Answered, 2026-12-19): the **Have I Been Pwned Pwned Passwords API with k-anonymity**, on registration, password change and password reset. Only the first five characters of the locally computed SHA-1 hash are sent; returned suffixes are compared locally; the password and full hash are never sent. **Fail closed:** if HIBP is unavailable, the password-setting operation is rejected. Outbound requests are permitted only to the fixed, approved HIBP endpoint, for this purpose. No forced composition rules (NIST SP 800-63B). |
 | Email verification | **Required** before a user can create or join a tenant |
 | Password reset | High-entropy single-use token, stored as a hash, short expiry. Using it ends all existing sessions. |
 | Brute-force protection | Rate limits per IP address and per account, with progressive delay. Responses look the same whether or not the account exists. |
@@ -183,14 +183,14 @@ Every test uses a **canary token**: a valid-format token that is unique per test
 
 **Advantages.** Immediate revocation; a device list and "log out everywhere"; no eviction risk; no CORS; a clear and safe SSO path.
 
-**Disadvantages.** One indexed PostgreSQL read per authenticated request (and a throttled write). A password hashing library and an email provider must still be approved. The production edge must support path-based routing.
+**Disadvantages.** One indexed PostgreSQL read per authenticated request (and a throttled write). An email provider must still be approved (the password hashing library was approved on 2026-12-19, `OQ-23`). Password setting depends on an external service (HIBP) and fails closed when it is unavailable. The production edge must support path-based routing.
 
 ## 5. Unresolved Risks and Open Items
 
 | Item | Status |
 |---|---|
-| Password hashing library (`OQ-23`) | **Open** (new dependency, needs approval). Must be resolved before overall G2 acceptance, and settled before the relevant Phase 2 implementation. |
-| Breached-password checking method (`OQ-23`) | **Open** (method only; the check itself is required). Must be resolved before overall G2 acceptance, and settled before the relevant Phase 2 implementation. |
+| Password hashing library (`OQ-23`) | **Answered** (project owner, 2026-12-19): `argon2-cffi`. Argon2id parameter values remain to be tuned against the production hardware (`OQ-09`). |
+| Breached-password checking method (`OQ-23`) | **Answered** (project owner, 2026-12-19): HIBP Pwned Passwords API, k-anonymity, fail closed (§2.1). |
 | Session idle and absolute timeout values (`OQ-26`) | **Open**. Decision and security review required before Phase 2 session implementation. |
 | `SameSite=Lax` vs. `Strict` (`OQ-26`) | **Open**. Decision and security review required before Phase 2 session implementation. |
 | Email provider (`OQ-08`) | **Open**. Blocks production sign-up, not Phase 2 development. |
@@ -205,6 +205,6 @@ Every test uses a **canary token**: a valid-format token that is unique per test
 1. **Accepted:** the decisions in §2.1–§2.8, except the items in point 3. These are the "established decisions" that gate G2 requires.
 2. **Excluded:** §2.9, including §2.9.1. It stays **Proposed** and needs its own acceptance.
 3. **Open exceptions:** every item marked **Open** in §2.1–§2.8 or §5. Acceptance selects no option for any of them. In particular:
-   - `OQ-23`: the password hashing library and the breached-password checking method. Both must be resolved before overall G2 acceptance, and settled before the Phase 2 implementation that depends on them. Accepting this ADR does not resolve `OQ-23`. The check itself is required.
+   - `OQ-23`: the password hashing library and the breached-password checking method. Both must be resolved before overall G2 acceptance, and settled before the Phase 2 implementation that depends on them. Accepting this ADR does not resolve `OQ-23`. The check itself is required. *`OQ-23` was answered separately by the project owner on 2026-12-19 (§2.1, §5).*
    - `OQ-26`: the session timeout values and the `SameSite` level, with a security review, before Phase 2 session implementation.
 4. **Deferred:** SSO, SAML, SCIM and MFA. Accepting §2.7 and §2.8 accepts only the data-model hooks and the constraints on the future design.
