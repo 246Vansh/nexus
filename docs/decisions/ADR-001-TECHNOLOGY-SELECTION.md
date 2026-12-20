@@ -2,12 +2,12 @@
 
 | | |
 |---|---|
-| **Status** | Proposed — pending review |
+| **Status** | **Accepted** by the project owner, 2026-12-19, **strictly within the scope in §10.1**: the items included in §10.1 point 1 are Accepted; the items in §10.1 point 3 are excluded and stay with their own ADRs, gates or open questions; the §10.1 point 2 items remain open for Phase 1 (G1 verification part). Earlier separate decisions of the same date, now within that scope: (1) **Accepted** — the four runtime versions (§2.1); (2) **Accepted** — Psycopg 3 as the single PostgreSQL driver, minimum 3.2.10 (§2.1, §6.2); (3) **Approved** — `pydantic-settings` as an additional dependency for configuration and settings validation (§5.4). This acceptance does not pass gate G1. |
 | **Date** | 2026-12-12 |
-| **Deciders** | Nexus engineering leads |
+| **Deciders** | **Project owner** (deciding party). Formal acceptance of this ADR, in whole or in part, is a project-owner decision; review comments from others are input to that decision, not approval. |
 | **Supersedes** | — |
 | **Related** | [PROJECT_REQUIREMENTS](../PROJECT_REQUIREMENTS.md), [SYSTEM_ARCHITECTURE](../SYSTEM_ARCHITECTURE.md). Follow-up ADRs: [ADR-002](ADR-002-FRONTEND-QUALITY-TOOLING.md) to [ADR-009](ADR-009-RICH-TEXT-FORMAT.md) (see §11). |
-| **Revised** | 2026-12-12, revision 2: cross-references to follow-up ADRs only. Revision 2.1: runtime versions proposed (§2.1), file-transfer statement corrected (§3.3), §9 gap list updated. Revision 2.2: runtime facts verified with sources (§2.1); Redis licensing gate (§2.2, §7.1). **No technology selection in the §2 table was changed.** |
+| **Revised** | 2026-12-12, revision 2: cross-references to follow-up ADRs only. Revision 2.1: runtime versions proposed (§2.1), file-transfer statement corrected (§3.3), §9 gap list updated. Revision 2.2: runtime facts verified with sources (§2.1); Redis licensing gate (§2.2, §7.1). 2026-12-19: the four §2.1 runtime versions accepted by the project owner (PostgreSQL with a minimum of 18.7); Psycopg 3 accepted by the project owner as the single PostgreSQL driver, minimum 3.2.10 (§2.1, §6.2); `pydantic-settings` approved by the project owner as an additional dependency for configuration and settings validation (§5.4, §11); §2.1 compatibility verification unchanged. 2026-12-19 (governance): project owner named as the deciding party (header, §10); proposed acceptance scope added (§10.1); status wording reconciled (§2.1, §7.1, §9, §11). No decision changed. 2026-12-19 (governance, follow-up): every amendment under the §2.1 amend-on-failure rule requires the project owner's approval, is recorded in §2.1 and does not require a new ADR (§2.1, §10 exception); §10.1 limited to the specific items listed in its point 1, with the §5.4 entry accepting only the Strawberry/Pydantic layering principle, not the mapping mechanism (§5.3, `C-02`) or Strawberry's experimental Pydantic integration (§5.3, `R-04`). 2026-12-19: **ADR-001 formally accepted by the project owner** within the §10.1 scope and exclusions (Status, §10, §10.1); G1 not passed. 2026-12-20 (documentation correction): UUIDv7 recorded as selected by the project owner on 2026-12-19, subject to ADR-006 §2.2, with ADR-006 still Proposed (§9, §10.1, §11); the project owner's SQLAlchemy `>=2.0,<2.1` restriction recorded as applying to G1 verification only (§2.1, §10.1); §2.1 verification status reconciled with the isolated G1 evidence; §6.2 decision record separated into its own paragraph. No decision, ADR status or gate status changed. **No technology selection in the §2 table was changed.** |
 
 ## 1. Context
 
@@ -43,14 +43,16 @@ The stack itself is **agreed** in the brief. The rationale and trade-offs writte
 | Python packages | uv | Poetry; pip-tools; PDM |
 | Frontend packages | pnpm | npm; Yarn |
 
-### 2.1 Runtime versions — Proposed (revision 2.1, answers `OQ-21`)
+### 2.1 Runtime versions — Accepted by the project owner, 2026-12-19 (proposed in revision 2.1, answers `OQ-21`)
 
-| Runtime | Proposed version | Notes |
-|---|---|---|
-| Python | **3.14.11** | Includes `uuid.uuid7()` in the standard library ([ADR-006](ADR-006-PRIMARY-KEYS.md)) |
-| Node.js | **26 LTS** | Frontend build and tooling only (SPA mode proposed, so no Node.js server in production) |
-| PostgreSQL | **18.x** | Includes native `uuidv7()`. The exact minor version is pinned in Phase 1. |
-| Redis | **8.2.x**, extended-support branch | The exact patch version is pinned in Phase 1 |
+> **Decision (project owner, 2026-12-19):** the four runtime versions in the table below are **Accepted**. This acceptance covers only these four runtime selections. The Psycopg minimum version (3.2.10) in this section is a **separate** project-owner decision of the same date, recorded with the driver choice in §6.2 (see "Consequences for Phase 1 pinning" below). Neither decision accepts the rest of this ADR or ADR-002, and neither passes gate G1. The compatibility checks under "Still to verify" below that are not marked complete remain required (G1 verification part, Phase 1); if any check fails, the affected version is changed by amending this section.
+
+| Runtime | Accepted version | Status | Notes |
+|---|---|---|---|
+| Python | **3.14.11** | Accepted (project owner, 2026-12-19) | Includes `uuid.uuid7()` in the standard library ([ADR-006](ADR-006-PRIMARY-KEYS.md)) |
+| Node.js | **26 LTS** | Accepted (project owner, 2026-12-19) | Frontend build and tooling only (SPA mode proposed, so no Node.js server in production) |
+| PostgreSQL | **18.x, minimum 18.7** | Accepted (project owner, 2026-12-19) | Includes native `uuidv7()`. Never below 18.7 (security fixes). The exact patch tag is pinned in Phase 1. |
+| Redis | **8.2.x**, extended-support branch | Accepted (project owner, 2026-12-19) | The exact patch version is pinned in Phase 1. Licensing is gate G8 (§2.2), not part of this acceptance. |
 
 **Pinning rule.** When the repository foundation is created (Phase 1), every container image is pinned to an **exact patch tag** (for example a full `18.x` minor and patch, never `latest` or a bare major tag). The same versions are used in local development, CI and production.
 
@@ -64,16 +66,19 @@ The stack itself is **agreed** in the brief. The rationale and trade-offs writte
 | Redis Open Source 8.2 is an **extended-support** release (end of life 2030-09-01) | Confirmed | [Redis Open Source version management](https://redis.io/docs/latest/operate/oss_and_stack/install/version-mgmt/) |
 | Psycopg 3 supports Python 3.14 (added in 3.2.10) and PostgreSQL 18 (libpq support in 3.2.8). The project lists Python 3.10–3.14 and PostgreSQL 10–18. | Confirmed | [Psycopg 3 release notes](https://www.psycopg.org/psycopg3/docs/news.html), [psycopg.org](https://www.psycopg.org/) |
 
-Consequences for Phase 1 pinning (Proposed): PostgreSQL is pinned to **18.7 or a later 18.x patch**, never below 18.7 because of its security fixes. Psycopg is pinned to **3.2.10 or later**.
+Consequences for Phase 1 pinning: PostgreSQL is pinned to **18.7 or a later 18.x patch**, never below 18.7 because of its security fixes (*Accepted* with the runtime versions, project owner, 2026-12-19). Psycopg is pinned to **3.2.10 or later** (*Accepted* by the project owner, 2026-12-19, with Psycopg 3 as the single PostgreSQL driver, §6.2). The exact Psycopg version is pinned in Phase 1, and its compatibility is verified there (G1 verification part).
 
-**Still to verify (exit criteria of gate G1, [DEVELOPMENT_ROADMAP](../DEVELOPMENT_ROADMAP.md) §1):**
+**Still to verify (exit criteria of gate G1, [DEVELOPMENT_ROADMAP](../DEVELOPMENT_ROADMAP.md) §1).** Status after the isolated G1 verification checks of 2026-12-19 (evidence preserved outside the repository). G1 is **not passed**. Checks marked complete are not repeated or re-run.
 
-- that every other selected library supports Python 3.14: SQLAlchemy, Strawberry, Pydantic, FastAPI, Celery and its Redis transport, Alembic, Mypy, Ruff, uv
-- that Nuxt and the ADR-002 tools support Node.js 26
-- that Celery's Redis transport supports Redis 8.2
-- the exact container patch tags available at pin time
+- **UUIDv7 capability ([ADR-006](ADR-006-PRIMARY-KEYS.md) §2.2) — complete.** Python 3.14.11 `uuid.uuid7()` and PostgreSQL 18.7 `uuidv7()` each returned version-7 UUIDs.
+- **Celery's Redis transport on Redis 8.2 — complete.** A Celery 5.7.0 task round-trip succeeded on Redis server 8.2.3 with Python 3.14.11. The Redis image tag and digest were not recorded; they belong to the container-tag check below.
+- **Every other selected library and tool on Python 3.14.11 — partially verified; open.** Done: the selected Python packages, including `pydantic-settings` (approved 2026-12-19, §5.4), resolved with uv for Python 3.14.11 and were installed in a Python 3.14.11 environment. SQLAlchemy was restricted by the project owner to `>=2.0,<2.1` for this G1 verification (resolved to 2.0.59; not a Phase 1 pin). Ruff and Mypy ran in that environment (one-file check, default configuration; results preserved), as did Celery (above). Import/load checks of FastAPI, Strawberry, Pydantic, `pydantic-settings` and Alembic were performed in the same Python 3.14.11 environment (G1 import/version check script, preserved); the script's output was not preserved, so no preserved record of those results exists. SQLAlchemy 2.0.59 with Psycopg 3.3.10 ran live against PostgreSQL 18.7 in the re-run of the 15 SQLAlchemy-dependent G2 tests, with the expected results. Open: the remaining G1 compatibility verification beyond these checks, and preserved evidence of the import/load check results.
+- **Nuxt and the ADR-002 tools on Node.js 26 — partially verified; open.** The frontend scratch environment used Node.js 26.13.1. A scratch Nuxt project with the ADR-002 tools at exact versions was built there, and a Playwright run was recorded as passed. The build, type-check, Vitest, ESLint and Prettier runs have no preserved logs, and the only build used the SSR preset.
+- **Exact container patch tags available at pin time — open.** Two different PostgreSQL `18.7-trixie` digests appear in the evidence and are not reconciled; the Redis 8.2.x tag and digest were not recorded.
 
-If any of these fails, the affected version is changed by amending this section. It is not worked around silently.
+The 15-test SQLAlchemy re-run does not cover the rest of the G2 suite, which has not been run on Python 3.14.11; the written G2 reassessment required by the G1/G2 sequencing deviation ([DEVELOPMENT_ROADMAP](../DEVELOPMENT_ROADMAP.md) §1.1) remains open.
+
+If any of these fails, the affected version is changed by amending this section. It is not worked around silently. Every amendment under this rule requires the project owner's approval and is recorded in this section (§2.1); such an amendment does not require a new ADR (§10).
 
 ### 2.2 Redis licensing — decision gate (revision 2.2)
 
@@ -207,7 +212,7 @@ This gate is defined for commercial deployment. Whether the licence review shoul
 
 ### 5.4 Pydantic (v2)
 
-**Why selected.** Fast, typed data validation. It validates service-layer inputs, configuration (`pydantic-settings` would be an extra package; to be confirmed) and REST payloads.
+**Why selected.** Fast, typed data validation. It validates service-layer inputs, application configuration and settings (through `pydantic-settings`) and REST payloads. *`pydantic-settings` is an additional dependency, approved by the project owner on 2026-12-19 under working rule 3 for application configuration and settings validation. Its exact version is pinned in Phase 1, and its Python 3.14.11 compatibility is verified there (§2.1, G1 verification part).*
 **Alternatives.** marshmallow; attrs + cattrs.
 **Advantages.** Performance (Rust core), FastAPI integration, clear error messages.
 **Disadvantages.** It overlaps with Strawberry's own type system (`C-02`).
@@ -223,7 +228,7 @@ This gate is defined for commercial deployment. Whether the licence review shoul
 **Alternatives.** *MySQL/MariaDB* has no native row-level security. *MongoDB* is a poor fit for highly relational PM data and multi-entity transactions.
 **Advantages.** RLS, rich indexing, full-text search (which delays the need for a dedicated search engine), maturity, and wide managed-hosting availability.
 **Disadvantages.** Vertical scaling limits for a single primary, which matters only at large scale (`OQ-10`). Operational expertise is required (vacuum, bloat, locks).
-**Consequences.** Version **18.x** is proposed (§2.1, `OQ-21`); the exact patch tag is pinned in Phase 1. The design should use PostgreSQL features deliberately rather than aiming for database portability.
+**Consequences.** Version **18.x, minimum 18.7**, is accepted by the project owner, 2026-12-19 (§2.1, `OQ-21`); the exact patch tag is pinned in Phase 1. The design should use PostgreSQL features deliberately rather than aiming for database portability.
 
 ### 6.2 SQLAlchemy 2.0
 
@@ -231,7 +236,10 @@ This gate is defined for commercial deployment. Whether the licence review shoul
 **Alternatives.** *Django ORM* is tied to Django. *SQLModel* is a thin layer over SQLAlchemy and Pydantic and adds coupling. *Tortoise* is less mature. *Raw SQL* gives maximum control but no unit of work.
 **Advantages.** Expressive queries, typing, async, hooks for automatic tenant filtering.
 **Disadvantages.** Steep learning curve. Async sessions have pitfalls: lazy loading is not allowed, and relationships must be loaded explicitly.
-**Consequences.** Relationship lazy-loading is disabled for async paths (`lazy="raise"`), and data is loaded through explicit queries or DataLoader. A PostgreSQL driver must be chosen: **psycopg 3 is proposed** because one driver serves both async (API) and sync (Celery) code (`C-03`). An `AsyncSession` must never be used concurrently by several asyncio tasks. The rules for engines, sessions, transactions and concurrency are in [ADR-005](ADR-005-RLS-AND-DATABASE-SESSIONS.md).
+
+**Consequences.** Relationship lazy-loading is disabled for async paths (`lazy="raise"`), and data is loaded through explicit queries or DataLoader. **Psycopg 3 is the single PostgreSQL driver** for both async (API) and sync (Celery) code (`C-03`), with a minimum version of **3.2.10** (§2.1). An `AsyncSession` must never be used concurrently by several asyncio tasks. The rules for engines, sessions, transactions and concurrency are in [ADR-005](ADR-005-RLS-AND-DATABASE-SESSIONS.md).
+
+*Driver decision: accepted by the project owner, 2026-12-19.* This acceptance covers the driver choice and its minimum version only; it does not accept the engine, session, transaction or concurrency design in ADR-005, which stays Proposed.
 
 ### 6.3 Alembic
 
@@ -247,7 +255,7 @@ This gate is defined for commercial deployment. Whether the licence review shoul
 
 ### 7.1 Redis
 
-**Why selected.** A fast in-memory store that serves several roles: Celery broker, cache, rate-limit counters and (if approved) pub/sub for real-time updates. *(Revision 2: Redis is **not** the session store. [ADR-003](ADR-003-AUTHENTICATION-AND-SESSIONS.md) proposes PostgreSQL-backed sessions, because cache eviction could otherwise log users out.)* *(Revision 2.2: Redis 8 is tri-licensed RSALv2 / SSPLv1 / AGPLv3; commercial deployment is subject to the licensing gate in §2.2.)*
+**Why selected.** A fast in-memory store that serves several roles: Celery broker, cache, rate-limit counters and (if approved) pub/sub for real-time updates. *(Revision 2: Redis is **not** the session store. Sessions are stored in PostgreSQL, because cache eviction could otherwise log users out: [ADR-003](ADR-003-AUTHENTICATION-AND-SESSIONS.md) §2.2, Accepted by the project owner 2026-12-17 within its §6 scope; a Redis cache in front of the sessions table is Deferred there.)* *(Revision 2.2: Redis 8 is tri-licensed RSALv2 / SSPLv1 / AGPLv3; commercial deployment is subject to the licensing gate in §2.2.)*
 **Alternatives.** *RabbitMQ* is a more durable broker but adds a service. *Memcached* is cache-only.
 **Advantages.** One service covers several needs. It is simple and fast.
 **Disadvantages.** As a broker it is less durable than RabbitMQ (`R-12`). Running several roles on one instance couples their failure modes.
@@ -290,38 +298,68 @@ This gate is defined for commercial deployment. Whether the licence review shoul
 
 1. **Tenant isolation is a software responsibility.** Because the schema is shared, isolation must be built in from the first table and tested continuously. It cannot be added later.
 2. **Two runtimes and two package managers.** CI, Docker images and developer onboarding must cover both Python and Node.js.
-3. **There is an async/sync seam** between FastAPI and Celery. It is handled by a single driver and two engine factories.
+3. **There is an async/sync seam** between FastAPI and Celery. It is handled by a single driver and two engine factories. *The single driver, Psycopg 3 (minimum 3.2.10), is accepted by the project owner, 2026-12-19 (§6.2); the engine factories and session rules stay Proposed in [ADR-005](ADR-005-RLS-AND-DATABASE-SESSIONS.md).*
 4. **GraphQL needs protective infrastructure from the start:** DataLoader, complexity limits, error masking and consistent authorization.
-5. **Gaps that need their own decisions** before the phases they affect (updated in revision 2.1; none of these ADRs is Accepted yet):
+5. **Gaps that need their own decisions** before the phases they affect (list created in revision 2.1; statuses updated 2026-12-19; each entry states the status of the decision it tracks):
    - Frontend quality tooling (`OQ-18`) → [ADR-002](ADR-002-FRONTEND-QUALITY-TOOLING.md), Proposed.
    - Authentication and identity (`OQ-02`) → [ADR-003](ADR-003-AUTHENTICATION-AND-SESSIONS.md), Accepted, §6 scope (§2.9 Proposed). SSO and MFA are Deferred.
-   - Tenant resolution (`OQ-03`) → [ADR-004](ADR-004-TENANT-RESOLUTION.md), Proposed.
+   - Tenant resolution (`OQ-03`) → [ADR-004](ADR-004-TENANT-RESOLUTION.md), Accepted 2026-12-19, §7.5 scope (four §7.2 gated exceptions Open).
    - RLS adoption (`OQ-15`) and worker database access (`OQ-17`) → [ADR-005](ADR-005-RLS-AND-DATABASE-SESSIONS.md), Proposed. The AsyncSession concurrency strategy is Open.
-   - Primary keys (`OQ-16`) → [ADR-006](ADR-006-PRIMARY-KEYS.md), Proposed. Its condition is now evaluated against §2.1.
+   - Primary keys (`OQ-16`) → [ADR-006](ADR-006-PRIMARY-KEYS.md), Proposed (conditional). **UUIDv7 selected by the project owner, 2026-12-19**, subject to ADR-006 §2.2. The Python 3.14.11 and PostgreSQL 18.7 UUIDv7 capabilities are verified; compatibility of the rest of the selected toolchain is part of G1 verification (§2.1). The ADR-006 §2.2 UUIDv4 fallback stays in force. The selection does not accept ADR-006 as a whole.
    - GraphQL client and codegen (`OQ-05`) → [ADR-007](ADR-007-GRAPHQL-CLIENT.md), Proposed, conditional on a prototype.
    - Object storage (`OQ-07`) → [ADR-008](ADR-008-OBJECT-STORAGE.md), Deferred.
    - Rich-text format → [ADR-009](ADR-009-RICH-TEXT-FORMAT.md), Deferred.
-   - Runtime versions (`OQ-21`) → §2.1 of this ADR, Proposed.
+   - Runtime versions (`OQ-21`) → §2.1 of this ADR, Accepted by the project owner 2026-12-19 (the four runtime selections only; compatibility verification remains a Phase 1 G1 exit criterion).
+   - PostgreSQL driver (`C-03`) → §6.2 and §2.1 of this ADR, Accepted by the project owner 2026-12-19: Psycopg 3, single driver for async API and sync Celery code, minimum 3.2.10. Exact pin and compatibility verification in Phase 1; the ADR-005 engine and session design stays Proposed.
+   - Configuration and settings validation (additional dependency) → §5.4 of this ADR, `pydantic-settings` approved by the project owner 2026-12-19 (working rule 3). Exact pin and Python 3.14.11 compatibility verification in Phase 1.
    - **Still without an ADR (Open):** Nuxt rendering mode (`OQ-04`, SPA proposed), email provider (`OQ-08`), production hosting (`OQ-09`), observability (`OQ-14`).
 
 ## 10. Review Notes
 
-- Runtime versions are **proposed** in §2.1 (revision 2.1). Exact container patch tags and library versions are pinned during the repository-foundation phase (Phase 1), after the compatibility checks listed in §2.1.
-- This ADR becomes **Accepted** once reviewers approve it. Any later change to the stack requires a new ADR that supersedes the relevant section.
+- Runtime versions were proposed in §2.1 (revision 2.1) and are **Accepted** by the project owner, 2026-12-19. Exact container patch tags and library versions are pinned during the repository-foundation phase (Phase 1), after the compatibility checks listed in §2.1.
+- This ADR is **Accepted** by formal decision of the **project owner**, 2026-12-19, for the scope in §10.1 only, recorded here and in the G1 record ([DEVELOPMENT_ROADMAP](../DEVELOPMENT_ROADMAP.md) §1.1). Acceptance of this ADR is a project-owner decision; no other approval is required or sufficient. The earlier §2.1 runtime acceptance, §6.2 driver acceptance and §5.4 `pydantic-settings` approval (all 2026-12-19) were separate decisions and did not themselves accept the ADR; they fall within the §10.1 scope. Accepting this ADR does not by itself pass gate G1 (ADR-002 acceptance and the Phase 1 verification part remain). Any later change to the stack requires a new ADR that supersedes the relevant section. **Exception:** a version change made under the §2.1 amend-on-failure rule, because a §2.1 compatibility check failed, is made by amending §2.1 and does not require a new ADR; each such amendment requires the project owner's approval, recorded in §2.1.
+
+### 10.1 Acceptance scope (for the project owner's formal acceptance)
+
+*Approved by the project owner on 2026-12-19 for exactly the scope below. Within that scope, this approval supersedes the "Proposed" labels elsewhere in this ADR; outside it (point 3, and point 4 context), nothing is accepted. It does not pass gate G1.*
+
+1. **Included:**
+   - **§2** — the technology selections in the Decision Summary table.
+   - **§2.1** — the runtime versions (already Accepted 2026-12-19), the pinning rule (exact patch tags; the same versions locally, in CI and in production), PostgreSQL minimum 18.7, Psycopg minimum 3.2.10 (already Accepted 2026-12-19), and the amend-on-failure rule.
+   - **§5.4** — Pydantic v2 for validation; the layering principle that Strawberry types are the API contract and Pydantic models the service-layer input contract (only the principle: the mapping mechanism between the two (§5.3, `C-02`) and any use of Strawberry's experimental Pydantic integration (§5.3, `R-04`) are not decided by this acceptance); and `pydantic-settings` for configuration and settings validation (already Approved 2026-12-19).
+   - **§6.2** — SQLAlchemy 2.0 as the selected ORM (the selection only), and Psycopg 3 as the single PostgreSQL driver for async API and sync Celery code (the driver, already Accepted 2026-12-19). The project owner's SQLAlchemy restriction `>=2.0,<2.1` applies to G1 verification only (§2.1); it is not a Phase 1 pin. Neither entry accepts the engine, session, transaction or concurrency design of ADR-005 (point 3).
+2. **Remains open after acceptance (Phase 1, G1 verification part):** every check under "Still to verify" in §2.1 that is not marked complete there; the exact pins of the container images, Psycopg and `pydantic-settings` (no Phase 1 SQLAlchemy pin is approved by this acceptance; the point 1 SQLAlchemy restriction is for G1 verification only); the remaining ADR-006 §2.2 toolchain-compatibility condition (UUIDv7 itself was selected by the project owner on 2026-12-19; ADR-006 stays Proposed). If a check fails, the amend-on-failure rule accepted in point 1 applies (see also §10).
+3. **Excluded — decided elsewhere, not accepted by this ADR:**
+   - Nuxt rendering mode, SPA as the proposed default (§4.1, §2.1 Node.js note) → `OQ-04`, gate G4.
+   - PostgreSQL Row-Level Security as a backstop (§3.2) → `OQ-15`, [ADR-005](ADR-005-RLS-AND-DATABASE-SESSIONS.md).
+   - Engine factories, session, transaction and concurrency rules, the transactional outbox and relay (§6.2 consequences beyond the driver choice, §7.2, §9 item 3) → ADR-005, Proposed; `AsyncSession` concurrency strategy → `OQ-22`, gate G3.
+   - Redis licensing (§2.2, §7.1) → `OQ-27`, gate G8.
+   - Production Redis topology and AOF persistence (§7.1) and the production deployment target (§7.3) → `OQ-09`.
+   - Redis pub/sub for real-time updates (§7.1, "if approved") → not decided.
+   - Automated import-boundary tool (§3.1) → its own ADR, Open.
+   - Headless accessible UI primitives (§4.3) → its own ADR, before Phase 4 (`OQ-24`, gate G4).
+   - Object-storage provider and remaining file-transfer details (§3.3) → [ADR-008](ADR-008-OBJECT-STORAGE.md), Deferred (gate G6).
+   - GraphQL client and code generation (§4.2) → `OQ-05`, [ADR-007](ADR-007-GRAPHQL-CLIENT.md), gate G4.
+   - Frontend quality tooling (§4.2, §8) → `OQ-18`, [ADR-002](ADR-002-FRONTEND-QUALITY-TOOLING.md), gate G1.
+   - Primary-key format (§2.1 Python note) → `OQ-16`, [ADR-006](ADR-006-PRIMARY-KEYS.md), Proposed (conditional). UUIDv7 was selected by the project owner on 2026-12-19, subject to ADR-006 §2.2, as a separate decision outside this acceptance; the remaining selected-toolchain compatibility is part of G1 verification (§2.1).
+   - Email provider (`OQ-08`) and observability (`OQ-14`) → no ADR yet (§9 item 5).
+4. **Context only:** the rationale, alternatives, advantages, disadvantages and consequences in §3–§9 explain the selections. Apart from the specific items listed in point 1, they are not accepted as separate decisions by this scope.
 
 ## 11. Follow-up ADRs (revision 2)
 
-The gaps listed in §9 item 5 are now tracked as follows. None of these ADRs replaces a technology selected in §2. ADR-002, ADR-003 (password hashing library, still Open) and ADR-007 propose **additional** tools that need approval under working rule 3.
+The gaps listed in §9 item 5 are now tracked as follows. None of these ADRs replaces a technology selected in §2. ADR-002 and ADR-007 propose **additional** tools that need approval under working rule 3. ADR-003's password hashing library is no longer Open: `argon2-cffi` with Argon2id was approved by the project owner on 2026-12-19 (`OQ-23`); its parameter values are still tuned against the production hardware (`OQ-09`). This ADR's own additional dependency, `pydantic-settings` (§5.4), was approved under working rule 3 by the project owner on 2026-12-19 for application configuration and settings validation; its Python 3.14.11 compatibility is verified in Phase 1.
 
 | Gap | ADR | Status |
 |---|---|---|
 | Frontend quality tooling (`OQ-18`) | [ADR-002](ADR-002-FRONTEND-QUALITY-TOOLING.md) | Proposed (direction Agreed (review)) |
 | Authentication and identity (`OQ-02`) | [ADR-003](ADR-003-AUTHENTICATION-AND-SESSIONS.md) | Accepted, §6 scope (§2.9 Proposed); SSO/MFA Deferred |
-| Tenant resolution (`OQ-03`) | [ADR-004](ADR-004-TENANT-RESOLUTION.md) | Proposed (direction Agreed (review)) |
+| Tenant resolution (`OQ-03`) | [ADR-004](ADR-004-TENANT-RESOLUTION.md) | Accepted 2026-12-19, §7.5 scope (four §7.2 gated exceptions Open) |
 | RLS adoption (`OQ-15`), worker DB access (`OQ-17`) | [ADR-005](ADR-005-RLS-AND-DATABASE-SESSIONS.md) | Proposed (direction Agreed (review)); concurrency strategy Open |
-| Primary keys (`OQ-16`) | [ADR-006](ADR-006-PRIMARY-KEYS.md) | Proposed, conditional on `OQ-21` |
+| Primary keys (`OQ-16`) | [ADR-006](ADR-006-PRIMARY-KEYS.md) | Proposed (conditional); UUIDv7 selected by the project owner 2026-12-19, subject to ADR-006 §2.2; Python 3.14.11 and PostgreSQL 18.7 UUIDv7 capabilities verified; remaining selected-toolchain compatibility part of G1 verification; UUIDv4 fallback per §2.2 |
 | GraphQL client and codegen (`OQ-05`) | [ADR-007](ADR-007-GRAPHQL-CLIENT.md) | Proposed, conditional on a prototype |
 | Object storage (`OQ-07`) | [ADR-008](ADR-008-OBJECT-STORAGE.md) | Deferred |
 | Rich-text format (new gap) | [ADR-009](ADR-009-RICH-TEXT-FORMAT.md) | Deferred |
-| Runtime versions (`OQ-21`) | §2.1 of this ADR | Proposed (revision 2.1) |
+| Runtime versions (`OQ-21`) | §2.1 of this ADR | Accepted by the project owner 2026-12-19 (proposed in revision 2.1); compatibility verification in Phase 1 |
+| PostgreSQL driver (`C-03`) | §6.2 and §2.1 of this ADR | Accepted by the project owner 2026-12-19: Psycopg 3, single driver for async API and sync Celery code, minimum 3.2.10; compatibility verification and exact pin in Phase 1; ADR-005 engine/session design stays Proposed |
+| Configuration and settings validation (additional dependency) | §5.4 of this ADR | `pydantic-settings` approved by the project owner 2026-12-19 (working rule 3); exact pin and Python 3.14.11 compatibility verification in Phase 1 |
 | Nuxt rendering mode (`OQ-04`), email (`OQ-08`), hosting (`OQ-09`), observability (`OQ-14`) | Not yet written | Open |
