@@ -3,7 +3,7 @@
 | | |
 |---|---|
 | **Status** | **Approved as the Phase 1 baseline** by the project owner, 2026-12-24, as of commit `22452b7`. Items marked Open, Proposed or Deferred keep that status. Phase 1 is not authorized by this approval |
-| **Last updated** | 2026-12-24; before that 2026-12-12 (revision 2.7) |
+| **Last updated** | 2026-12-24 (stale-worker rule in §10 aligned with ADR-005 §2.8.5.2; invitation links in Phase 2, Phase 3 and Phase 4, §12; Phase 2 audit and RBAC tests, §6); earlier the same day (testing split between Phase 2 and Phase 3, §5.5; landing pages for email-link tests, §12); earlier the same day; before that 2026-12-12 (revision 2.7) |
 | **Related** | [TENANT_ISOLATION](TENANT_ISOLATION.md) §9, [SECURITY](SECURITY.md) §11, [GRAPHQL_ARCHITECTURE](GRAPHQL_ARCHITECTURE.md) §11, [ADR-002](decisions/ADR-002-FRONTEND-QUALITY-TOOLING.md), [ADR-005](decisions/ADR-005-RLS-AND-DATABASE-SESSIONS.md), [DEVELOPMENT_ROADMAP](DEVELOPMENT_ROADMAP.md) |
 
 This document defines how Nexus is tested. Its first goal is to prove **tenant isolation (NFR-01)** continuously. Its second goal is to keep the test suite fast enough that developers run it before every push.
@@ -142,12 +142,20 @@ With a pool deliberately limited to **one connection**:
 | RLS boundary *(2.1)* | Documented limitation, not a passing test: arbitrary SQL as `nexus_app` can set any context (ADR-005 §2.3.1). A static check rejects string-built SQL. |
 | Cache keys | Every Redis access goes through the key-builder helper (static check or test) |
 
+**Phase 2 and Phase 3 (project owner, 2026-12-24, [DEVELOPMENT_ROADMAP](DEVELOPMENT_ROADMAP.md) §1.1, C5).** Phase 2 has no GraphQL tenant-management API. It proves tenant operations (tenant creation, invitation and acceptance, membership checks, tenant switching) with service-level integration tests on real PostgreSQL with RLS, as `nexus_app`. Phase 3 verifies the same behaviour through the GraphQL API, including the responses the client receives. No test in this document is removed.
+
 ## 6. Authorization Tests (blocking)
 
 - A generated **role matrix**: every operation × tenant role (`owner`, `admin`, `member`, `guest`) × project role where relevant → allowed or denied, compared with the permission map in code.
 - **Visibility through edges (DataLoaders):** a `guest` who is not a member of a private project cannot reach any of its tasks, comments or labels through **any** path: top-level queries, `node(id:)`, `Comment.task`, `Notification.subject`, `Task.parent`, search results, and so on. The list of edges is generated from the schema.
 - Field-level rules: for example, `TenantMembership.email` is not returned to guests; invitation tokens are never readable.
 - Sensitive operations: last-owner removal blocked; role elevation owner-only; tenant deletion requires the owner.
+- *(2026-12-24)* **Phase 2, at the service and database level** ([DEVELOPMENT_ROADMAP](DEVELOPMENT_ROADMAP.md), Phase 2 exit criteria 8 and 9): the role matrix for the tenant-level operations built in that phase, and audit logging in the tenant-scoped `audit_events` table: required `OQ-19` events with verified tenant context are recorded (for those without it, see the next entry and [DATABASE_DESIGN](DATABASE_DESIGN.md) §4.6.1), records are tenant-isolated and append-only for `nexus_app`, and only Owners and Admins can read their own tenant's records. The GraphQL parts of this section follow in Phase 3.
+- *(2026-12-24)* **`global_security_events`** is a separate table for security events without verified tenant context, and is tested separately from `audit_events` ([DEVELOPMENT_ROADMAP](DEVELOPMENT_ROADMAP.md) §1.1, C12 to C14 and C16, and Phase 2 exit criterion 8):
+  - **No runtime reader or writer is approved**, including `SELECT` or `INSERT` for `nexus_app`. Tests prove that no runtime role has any access beyond what the project owner has approved, and that tenant Owners and Admins cannot read the records.
+  - Tests may inspect the records only through a test-only privileged connection, in isolated test environments. That connection **must never be used in production**; it is not a runtime role and approves no reader.
+  - Tests also prove that the required events are recorded, including failed sign-ins, and that the records are append-only. These tests need the approvals below first.
+  - **Phase 2 audit logging stays incomplete** until the table's writer, grants, schema, retention, RLS policy, event catalogue and persistence mechanism are approved and tested.
 
 ## 7. Transaction and Concurrency Tests
 
@@ -204,7 +212,7 @@ With a pool deliberately limited to **one connection**:
 |---|---|
 | Token hash persisted before delivery | The provider double, at the moment it receives a message, queries the database through a separate connection: the hash of the token in the email body is already **committed** in `auth_tokens` (or `invitations`). The token in the email is valid immediately on receipt. No plaintext token appears in the database, task arguments, task results or captured logs. |
 | Expired lease reclamation | Worker A claims (generation g) and stops. Before expiry, a second `mail_prepare` returns `busy`. After expiry, worker B's `mail_prepare` succeeds with generation g+1, derives the same token, and `mail_record_token` returns `send` with the same hash. |
-| Stale worker rejection | After B holds g+1: A's `mail_record_token` with g returns `stale` and writes nothing; A sends nothing. A `mail_mark_sent` with g is accepted only as a completion report when the hash is present and the event is incomplete; a generation greater than current is rejected. |
+| Stale worker rejection | After B holds g+1: A's `mail_record_token` with g returns `stale` and writes nothing; A sends nothing. On an incomplete event, `mail_mark_sent` with g is accepted as a completion report only if g received `send` from `mail_record_token` (g is in `mail_send_generations`), whether or not its lease is still live; otherwise it returns `rejected` and writes nothing. A generation greater than current never received `send`, so it is rejected (ADR-005 §2.8.5.2). |
 | Two concurrent mailers, same event | Two workers call `mail_prepare` for the same message simultaneously (separate connections, synchronized start): exactly one obtains a lease, the other gets `busy`; exactly one provider call is made; the final state is one `sent` completion. Repeated many times to expose races. |
 | Arbitrary or undispatched event ID rejected | `mail_prepare` returns the identical `skip` and creates **no lease** (`mail_lease_generation` unchanged) for: a random UUID; an existing email event not yet dispatched by the relay; a dispatched event with a wrong (lower or higher) `dispatch_generation`; a business event of another tenant; a completed event. `nexus_app` cannot insert an event with `dispatched_at` set or a non-zero generation; the definer role cannot update `dispatched_at` or `dispatch_generation`. |
 | Crash between token preparation and delivery | Worker stops after `mail_record_token` commits and before the provider call. After lease expiry, the retry derives the same token, `mail_record_token` returns `send`, exactly one email with the original link is sent, and no second token exists. |
@@ -263,6 +271,8 @@ With a pool deliberately limited to **one connection**:
     - the consuming `POST` carries the token in the JSON body only, and the response is `Cache-Control: no-store`.
   - A plain `GET` of the link (simulating a scanner) does not consume the token.
   - A reload after the fragment was removed shows the "use the link again" state, and the original link still works.
+  - *(2026-12-24)* In Phase 2 these checks run against test-only HTML fixtures or a dedicated test harness. Phase 4 repeats them on the production authentication pages and the production invitation-acceptance page ([DEVELOPMENT_ROADMAP](DEVELOPMENT_ROADMAP.md) §1.1, C2, C6 and C9).
+  - *(2026-12-24)* **Invitation links:** Phase 2 verifies fragment preservation through email delivery, and exactly-once token consumption at the service level. The consuming `POST` for an actual invitation link is verified in Phase 3, through the GraphQL invitation-acceptance mutation, where the landing page may be a test-only fixture or a dedicated harness (C9). Phase 2 does not claim complete end-to-end invitation-link verification ([DEVELOPMENT_ROADMAP](DEVELOPMENT_ROADMAP.md) §1.1, C7).
 
 ## 13. CI Gates
 
