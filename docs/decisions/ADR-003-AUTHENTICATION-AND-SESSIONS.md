@@ -3,7 +3,7 @@
 | | |
 |---|---|
 | **Status** | **Accepted** (2026-12-17) for the scope in §6. §2.9 remains **Proposed**. |
-| **Date** | 2026-12-12 (amended in revision 2.1: §2.8 linking conditions; revision 2.5: §2.9 **proposed** email-link token transport, for review; revision 2.6: §2.9.1 Phase 2 verification criteria — §2.9 remains Proposed; 2026-12-17: acceptance scope §6, breached-password check and `OQ-26` gate clarified; 2026-12-19: `OQ-23` answered by the project owner — §2.1, §4, §5, §6 updated; 2026-12-24: §2.9.1 landing pages and invitation-link verification by phase (Phases 2, 3 and 4) stated — no criterion changed, §2.9 remains Proposed) |
+| **Date** | 2026-12-12 (2026-12-25: §2.10 session and sign-in rules and §2.11 security review added and signed off, `OQ-26` closed; amended in revision 2.1: §2.8 linking conditions; revision 2.5: §2.9 **proposed** email-link token transport, for review; revision 2.6: §2.9.1 Phase 2 verification criteria — §2.9 remains Proposed; 2026-12-17: acceptance scope §6, breached-password check and `OQ-26` gate clarified; 2026-12-19: `OQ-23` answered by the project owner — §2.1, §4, §5, §6 updated; 2026-12-24: §2.9.1 landing pages and invitation-link verification by phase (Phases 2, 3 and 4) stated — no criterion changed, §2.9 remains Proposed) |
 | **Resolves** | `OQ-02` (MVP part only). SSO, SAML, SCIM and MFA remain **Deferred**. |
 | **Related** | [SYSTEM_ARCHITECTURE](../SYSTEM_ARCHITECTURE.md) §5, [SECURITY](../SECURITY.md) §3–§4, [DATABASE_DESIGN](../DATABASE_DESIGN.md) §4.2–§4.3, [ADR-004](ADR-004-TENANT-RESOLUTION.md) |
 | **Blocks** | Phase 2 |
@@ -40,11 +40,11 @@ The email sending provider remains **Open** (`OQ-08`). Until it is decided, veri
 | Token | At least 256 random bits from a cryptographically secure generator, sent only in the cookie |
 | Storage | **PostgreSQL `sessions` table** (global, not tenant-owned), keyed by `sha256(token)`. The raw token is never stored. |
 | Columns (conceptual) | `id`, `user_id`, `token_hash` (unique), `created_at`, `last_seen_at`, `idle_expires_at`, `absolute_expires_at`, `auth_methods` (e.g. `{password}`), `auth_tenant_id` (NULL for password sessions; reserved for SSO), `user_agent`, `ip`, `revoked_at` |
-| Lifetime | Idle timeout **and** absolute timeout. The values are **Open** (`OQ-26`) and must be decided, with a security review, before Phase 2 session implementation. |
+| Lifetime | Idle timeout **and** absolute timeout. Values (*project owner, 2026-12-25*): idle **24 hours**, absolute **14 days** (§2.10). Security review signed off by the project owner, 2026-12-25 (§2.11; `OQ-26` closed). |
 | Rotation | A new token is issued on login, on password change and on any change to authentication strength (for example after MFA, in the future) |
 | Logout | Server-side revocation. "Log out everywhere" revokes every session of the user. |
-| `last_seen_at` updates | Throttled (for example at most once a minute) to avoid a write on every request |
-| Clean-up | Expired and revoked rows are removed by a scheduled maintenance job |
+| `last_seen_at` updates | Saved at most once a minute to avoid a write on every request |
+| Clean-up | Expired and revoked rows are removed by a scheduled maintenance job, which does not run before `OQ-11` is resolved *(project owner, 2026-12-25)* |
 | Tenant binding | **None.** A session identifies a user, not a tenant. Tenant access is checked per request ([ADR-004](ADR-004-TENANT-RESOLUTION.md)). |
 
 A Redis cache in front of the sessions table is **Deferred**. It will be added only if measurements show the lookup matters, and if added, PostgreSQL stays the source of truth.
@@ -54,7 +54,7 @@ A Redis cache in front of the sessions table is **Deferred**. It will be added o
 `__Host-nexus_session=<token>; Secure; HttpOnly; Path=/; SameSite=Lax`, with **no** `Domain` attribute.
 
 - The `__Host-` prefix makes the browser refuse the cookie unless it is `Secure`, has `Path=/` and has no `Domain`. Sibling subdomains therefore cannot set or overwrite it.
-- `SameSite=Lax` is the baseline. `SameSite=Strict` is **Open**. It is possible under same-origin deployment, but it breaks session continuity when a user follows a link from email or chat into the app (the first request arrives without a cookie). The choice must be decided, with a security review, before Phase 2 session implementation (`OQ-26`).
+- `SameSite=Lax` is **selected** (*project owner, 2026-12-25*). `SameSite=Strict` is not used. It is possible under same-origin deployment, but it breaks session continuity when a user follows a link from email or chat into the app (the first request arrives without a cookie). The project owner signed off the security review (§2.11) on 2026-12-25; `OQ-26` is closed.
 
 ### 2.4 Same-origin deployment
 
@@ -75,7 +75,7 @@ The production host and reverse proxy remain **Open** (`OQ-09`). Same-origin is 
 
 ### 2.5 Authentication endpoints are REST
 
-All authentication flows use REST under `/auth/*`: `login`, `logout`, `logout-all`, `register`, `verify-email`, `request-password-reset`, `reset-password`, and later `oidc/login` and `oidc/callback`. GraphQL exposes **read-only** identity data (`me`, `myTenants`) and no sign-in mutation.
+All authentication flows use REST under `/auth/*`: `login`, `logout`, `logout-all`, `register`, `verify-email`, `request-password-reset`, `reset-password`, `change-password` *(2026-12-25)*, and later `oidc/login` and `oidc/callback`. GraphQL exposes **read-only** identity data (`me`, `myTenants`) and no sign-in mutation.
 
 Reasons: the endpoint that sets the cookie owns it; rate limiting and audit logging are simpler; and external identity-provider redirects are REST by nature.
 
@@ -173,6 +173,49 @@ Every test uses a **canary token**: a valid-format token that is unique per test
 - **Any client or gateway loses the fragment:** evaluate the §2.9 fallback (query string with redaction at every proxy layer, plus `no-referrer`) by amendment.
 - **Browser history retention:** documented; it does not by itself block acceptance.
 
+### 2.10 Session and sign-in rules (project owner, 2026-12-25)
+
+These rules amend §2.2, §2.3 and §2.5. They do not change the acceptance scope in §6.
+
+| Topic | Rule |
+|---|---|
+| Timeouts | Idle 24 hours, absolute 14 days. The idle limit moves forward with activity but never past the absolute limit. Activity is saved at most once a minute |
+| Concurrent sessions | No limit. "Log out everywhere" ends all of them |
+| Password change | `POST /auth/change-password`. Requires the current password, ends all other sessions and renews the current one: a new session row and token replace the old row, which is revoked. All in one transaction |
+| Failed sign-ins per account | Within 15 minutes: increasing delays after 5 failures; after 10, sign-in is refused for 15 minutes. There is no permanent lockout. Unknown addresses are counted and answered in the same way |
+| Failed sign-ins per IP address | At most 50 within 15 minutes |
+| Resend limits | Counted in Redis together with the sign-in limits. A loss of the Redis data resets the counts |
+| Redis unavailable | Sign-in, registration and password reset are refused. Existing sessions keep working, because they are stored in PostgreSQL |
+| Disabling users | No feature or mechanism in Phase 2. The stored status is enforced on every request |
+
+### 2.11 Security review for `OQ-26` — **signed off by the project owner, 2026-12-25**
+
+This is a design review. Nothing has been implemented or tested.
+
+| Threat | Protection | Remaining risk |
+|---|---|---|
+| Stolen session cookie | `HttpOnly`, `Secure`, `__Host-`; only a hash is stored; server-side revocation | A thief can use the session until 24 hours without activity, or for up to 14 days if active. Nothing binds a session to a device |
+| Unattended shared computer | Idle limit; "log out everywhere" | Up to 24 hours. The 8-hour alternative was not chosen |
+| Cross-site request forgery | `Lax` sends no cookie on cross-site `POST`; changes need `POST`, a JSON content type and the `X-Nexus-Client` header, and `Origin` is checked (§2.6) | Depends on no `GET` request ever changing state |
+| Session fixation | A new token on sign-in and on password change | None known |
+| Password guessing | Limits per account and IP address; 12-character minimum; breached-password check | A distributed attacker still gets up to about 960 guesses a day per account. MFA is Deferred |
+| Deliberate lockout of a user | Refusal is temporary; existing sessions continue | Anyone who knows an address can keep blocking new sign-ins for it, by repeating 10 failures every 15 minutes |
+| Account discovery | The same responses and counting for unknown addresses | Timing must be tested |
+| Shared office IP address | The limit counts failures only | Many failures in one office can block sign-in for everyone there |
+| Redis outage | Fails closed | Nobody can sign in, register or reset a password until Redis returns |
+| Many or forgotten sessions | "Log out everywhere"; the absolute limit | No cap on the number of sessions |
+
+**Conclusion:** the rules in §2.10 are acceptable for the MVP with the remaining risks above.
+
+**Sign-off (project owner, 2026-12-25).** The review is signed off for the MVP and `OQ-26` is closed. The project owner accepts these remaining risks explicitly:
+
+- a stolen session may stay usable for up to 24 hours without activity, or up to 14 days if actively used;
+- **denial of sign-in for a chosen account:** repeated targeted failures can trigger the temporary refusal again and again. The sign-off accepts this risk; it does **not** eliminate it;
+- distributed attempts can continue across many IP addresses;
+- operations that depend on authentication fail closed while Redis is unavailable.
+
+MFA remains a later improvement. The sign-off does not authorize Phase 2 and does not mean that anything is implemented or tested.
+
 ## 3. Alternatives Considered
 
 | Alternative | Why not proposed now |
@@ -195,8 +238,8 @@ Every test uses a **canary token**: a valid-format token that is unique per test
 |---|---|
 | Password hashing library (`OQ-23`) | **Answered** (project owner, 2026-12-19): `argon2-cffi`. Argon2id parameter values remain to be tuned against the production hardware (`OQ-09`). |
 | Breached-password checking method (`OQ-23`) | **Answered** (project owner, 2026-12-19): HIBP Pwned Passwords API, k-anonymity, fail closed (§2.1). |
-| Session idle and absolute timeout values (`OQ-26`) | **Open**. Decision and security review required before Phase 2 session implementation. |
-| `SameSite=Lax` vs. `Strict` (`OQ-26`) | **Open**. Decision and security review required before Phase 2 session implementation. |
+| Session idle and absolute timeout values (`OQ-26`) | **Decided** (project owner, 2026-12-25): 24 hours and 14 days (§2.10). Security review signed off, 2026-12-25 (§2.11). |
+| `SameSite=Lax` vs. `Strict` (`OQ-26`) | **Decided** (project owner, 2026-12-25): `Lax`. Security review signed off, 2026-12-25 (§2.11). |
 | Email provider (`OQ-08`) | **Open**. Blocks production sign-up, not Phase 2 development. |
 | Email-link token transport (`OQ-31`) | **Proposed: URL fragment** (§2.9). Not accepted before real delivery-path testing against §2.9.1. |
 | SSO (OIDC/SAML), SCIM, MFA | **Deferred**. Gate: first customer requirement, or before the public beta (whichever comes first). Needs its own ADR. |
@@ -210,5 +253,5 @@ Every test uses a **canary token**: a valid-format token that is unique per test
 2. **Excluded:** §2.9, including §2.9.1. It stays **Proposed** and needs its own acceptance.
 3. **Open exceptions:** every item marked **Open** in §2.1–§2.8 or §5. Acceptance selects no option for any of them. In particular:
    - `OQ-23`: the password hashing library and the breached-password checking method. Both must be resolved before overall G2 acceptance, and settled before the Phase 2 implementation that depends on them. Accepting this ADR does not resolve `OQ-23`. The check itself is required. *`OQ-23` was answered separately by the project owner on 2026-12-19 (§2.1, §5).*
-   - `OQ-26`: the session timeout values and the `SameSite` level, with a security review, before Phase 2 session implementation.
+   - `OQ-26`: the session timeout values and the `SameSite` level, with a security review, before Phase 2 session implementation. *Closed separately by the project owner on 2026-12-25 (§2.10, §2.11).*
 4. **Deferred:** SSO, SAML, SCIM and MFA. Accepting §2.7 and §2.8 accepts only the data-model hooks and the constraints on the future design.
