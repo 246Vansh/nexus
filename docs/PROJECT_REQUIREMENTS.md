@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| **Status** | Draft — pending review |
+| **Status** | **Approved as the Phase 1 baseline** by the project owner, 2026-12-24, as of commit `22452b7`. Items marked Open, Proposed or Deferred keep that status. Phase 1 is not authorized by this approval |
 | **Last updated** | 2026-12-24 (ADR and `OQ` status text aligned with the project-owner decisions of 2026-12-19, 2026-12-22 and 2026-12-24; no requirement changed); before that 2026-12-12 (revision 2.7 — see [REVISION_SUMMARY](REVISION_SUMMARY.md)) |
 | **Owners** | Nexus engineering |
 | **Related** | [SYSTEM_ARCHITECTURE](SYSTEM_ARCHITECTURE.md), [ADR-001](decisions/ADR-001-TECHNOLOGY-SELECTION.md) to [ADR-009](decisions/ADR-009-RICH-TEXT-FORMAT.md), [DEVELOPMENT_ROADMAP](DEVELOPMENT_ROADMAP.md), [TESTING](TESTING.md) |

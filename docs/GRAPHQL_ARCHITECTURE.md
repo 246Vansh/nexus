@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| **Status** | Draft — pending review |
+| **Status** | **Approved as the Phase 1 baseline** by the project owner, 2026-12-24, as of commit `22452b7`. Items marked Open, Proposed or Deferred keep that status. Phase 1 is not authorized by this approval |
 | **Last updated** | 2026-12-12 (revision 2.1 — see [REVISION_SUMMARY](REVISION_SUMMARY.md)) |
 | **Related** | [SYSTEM_ARCHITECTURE](SYSTEM_ARCHITECTURE.md) §4, [TENANT_ISOLATION](TENANT_ISOLATION.md), [SECURITY](SECURITY.md), [ADR-005](decisions/ADR-005-RLS-AND-DATABASE-SESSIONS.md), [ADR-007](decisions/ADR-007-GRAPHQL-CLIENT.md), [TESTING](TESTING.md) |
 

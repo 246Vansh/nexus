@@ -6,8 +6,20 @@ This repository is the central monorepo for Nexus architecture, documentation, p
 
 ## Repository Structure
 
+- `backend/` — FastAPI, Strawberry GraphQL, Celery and Alembic (Python).
+- `frontend/` — Nuxt single-page application (TypeScript).
+- `infra/` — Dockerfiles. The local stack is `compose.yaml`.
 - `docs/` — Requirements, architecture, security documentation, roadmap, and ADRs.
 - `prototypes/` — Experimental and independently developed technical prototypes.
+
+## Quick Start
+
+```bash
+cp .env.example .env   # then set POSTGRES_PASSWORD
+docker compose up --build --wait
+```
+
+Open <http://localhost:3000>. Setup, checks and common surprises: [Developer Onboarding](docs/ONBOARDING.md).
 
 ## Current Prototypes
 
@@ -16,6 +28,7 @@ This repository is the central monorepo for Nexus architecture, documentation, p
 
 ## Documentation
 
+- [Developer Onboarding](docs/ONBOARDING.md)
 - [Project Requirements](docs/PROJECT_REQUIREMENTS.md)
 - [System Architecture](docs/SYSTEM_ARCHITECTURE.md)
 - [Development Roadmap](docs/DEVELOPMENT_ROADMAP.md)
@@ -24,7 +37,7 @@ This repository is the central monorepo for Nexus architecture, documentation, p
 
 ## Development Status
 
-Nexus is under active development. The current repository contains documentation and prototypes, not a completed production application.
+Nexus is under active development. Phase 1, the empty foundation, is in progress: the application has no features yet and is not ready for production.
 
 ## Repository Strategy
 

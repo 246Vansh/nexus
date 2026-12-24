@@ -1,0 +1,94 @@
+# Developer Onboarding
+
+How to run Nexus locally and pass the checks. What may be built, and when, is in the
+[roadmap](DEVELOPMENT_ROADMAP.md). The repository is at Phase 1: an empty foundation, no features.
+
+## 1. What you need
+
+| Tool | Version | Needed for |
+|---|---|---|
+| Docker with Compose v2 | current | Running everything |
+| uv | 0.14.0 | Backend work. It installs Python 3.14.11 |
+| Node.js | 26.15.1 | Frontend work |
+| pnpm | 12.30.1 | Frontend work |
+
+**On Windows, run the backend in WSL or a container.** Psycopg's async mode does not work with the
+default Windows event loop, so `backend/uv.lock` is for Linux only. WSL also stops when it is idle,
+and running containers stop with it: keep a WSL terminal open.
+
+## 2. Run the stack
+
+```bash
+cp .env.example .env      # then set POSTGRES_PASSWORD, for example: openssl rand -hex 24
+docker compose up --build --wait
+```
+
+Open <http://localhost:3000>. This is the only published port. The frontend server serves the page
+and forwards `/auth/*` and `/graphql` to the API, so the browser sees one origin, as in production.
+
+```bash
+curl http://localhost:3000/graphql -H 'content-type: application/json' -d '{"query":"{ ping }"}'
+docker compose logs -f api worker
+docker compose down       # add -v to delete the local database as well
+```
+
+`migrate` runs once and exits; that is normal. PostgreSQL sets the password only when it creates the
+volume: after changing it in `.env`, run `docker compose down -v`.
+
+## 3. Checks before you push
+
+CI (`.github/workflows/ci.yml`) runs the same commands.
+
+```bash
+cd backend
+uv sync --locked
+uv run ruff format --check . && uv run ruff check . && uv run mypy && uv run pytest
+```
+
+```bash
+cd frontend
+pnpm install --frozen-lockfile
+pnpm run format:check     # 1. Prettier
+pnpm run lint             # 2. ESLint
+pnpm run typecheck        # 3. Types
+pnpm run test             # 4. Vitest
+pnpm run build && pnpm exec playwright install chromium
+pnpm run test:e2e         # 5. Playwright with axe
+```
+
+`E2E_BASE_URL=http://localhost:3000 pnpm run test:e2e` tests the running stack instead, including
+the forwarding to the API.
+
+For frontend work with hot reload, use `pnpm run dev`. Set `NUXT_API_ORIGIN` if the API is not at
+`http://127.0.0.1:8000`. The development server does not send the CSP; the built app does.
+
+## 4. Rules that surprise people
+
+- **Dependencies and versions are approved, not chosen.** Adding a package or changing a pinned
+  version needs the project owner's approval ([requirements](PROJECT_REQUIREMENTS.md) §2.3).
+- **`localStorage`, `sessionStorage` and `v-html` fail the lint**
+  ([ADR-002](decisions/ADR-002-FRONTEND-QUALITY-TOOLING.md) §2.1).
+- **Inline scripts are allowed by hash only.** Never add `unsafe-inline` ([SECURITY](SECURITY.md) §4.2).
+- **Celery calls are not type-checked,** because Celery ships no types. Keep tasks thin and put the
+  logic in typed functions.
+
+## 5. Why does my SQL query return no rows?
+
+*This applies from Phase 2, when tenant tables exist. There are none yet.*
+
+Tenant tables use PostgreSQL row-level security. A policy shows only the rows whose `tenant_id` equals
+the setting `app.tenant_id`. The application sets it in every transaction. A plain `psql` session does
+not, so the policy matches nothing: you get **zero rows and no error**. That is the intended safe
+failure, not missing data. Set the tenant inside a transaction:
+
+```sql
+BEGIN;
+SELECT set_config('app.tenant_id', '<tenant uuid>', true);  -- true: this transaction only
+SELECT count(*) FROM projects;
+ROLLBACK;
+```
+
+`FORCE ROW LEVEL SECURITY` applies the policy to the table owner as well. Only a superuser or a role
+with `BYPASSRLS` skips it, so **a query that works as a superuser proves nothing about isolation**.
+Never "fix" an empty result by switching to such a role. Details: [DATABASE_DESIGN](DATABASE_DESIGN.md)
+and [ADR-005](decisions/ADR-005-RLS-AND-DATABASE-SESSIONS.md).
