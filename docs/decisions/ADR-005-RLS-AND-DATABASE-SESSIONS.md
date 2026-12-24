@@ -2,8 +2,8 @@
 
 | | |
 |---|---|
-| **Status** | Proposed — pending review. **§2.5 (AsyncSession concurrency strategy) is Open until the prototype in §2.5.4 is complete.** |
-| **Date** | 2026-12-12. Amended in revision 2.1: outbox relay least privilege (§2.1, §2.8.1); RLS security boundary (§2.3.1); transaction lifecycle order (§2.7); email-task idempotency (§2.8.2). Amended in revision 2.2: canonical HMAC input, binding, key rotation and retirement, consumption and supersession (§2.8.2); email recipient resolution through narrowly scoped functions and the `nexus_mailer` role (§2.1, §2.8.1, §2.8.3). Amended in revision 2.3: relay/mailer process split agreed (`OQ-28`); mandatory mail-function controls, claim lease and exhaustive owner privileges (§2.8.3); key states, emergency invalidation and safeguard checklist (§2.8.2 g–h). Amended in revision 2.4: mail delivery protocol (§2.8.4): sequence and transaction boundaries, hash-persistence options, relay claim verification, fenced leases, crash behaviour. Amended in revision 2.5: security review of the protocol (§2.8.5): completion only for send-authorized generations, write-once provider identity, purpose and key checks, isolation-level and redispatch requirements, guard triggers. Amended in revision 2.7: mail-function owner split (§2.8.8.1, resolves `OQ-32`); proposed `auth_consume_token` (§2.8.8.2); identity-table grant review (§2.8.8.3); final privilege matrix (§2.8.8.4). Amended in revision 2.6: database security boundary review (§2.8.6: trigger hardening, insert/delete guards, role-versus-operation matrix, concurrency requirements) and email-provider capabilities (§2.8.7, clarifies `OQ-08`). Amended 2026-12-16 (project owner's decision, from G2 prototype evidence): order of the lease claim and the linked-record check in `mail_prepare`, and closure of an event without a valid record (§2.8.4.3; §2.8.6.4, requirement 2); the status stays Proposed. Amended 2026-12-19: development mail sink recorded (`OQ-25`, §2.8); the status stays Proposed. §2.5 and the §2.7 mechanism remain **Open**. |
+| **Status** | **Accepted** by the project owner, 2026-12-22, for §2.1–§2.4 and §2.6–§2.8, **excluding `auth_consume_token`, which stays Proposed** (acceptance record in §6; scope clarified by the project owner, 2026-12-24). A5-1 to A5-5 stay Open. **§2.5 (AsyncSession concurrency strategy) stays Open until the prototype in §2.5.4 is complete (`OQ-22`, gate G3), and the §2.7 transaction-owner mechanism stays Open.** |
+| **Date** | 2026-12-12. Amended in revision 2.1: outbox relay least privilege (§2.1, §2.8.1); RLS security boundary (§2.3.1); transaction lifecycle order (§2.7); email-task idempotency (§2.8.2). Amended in revision 2.2: canonical HMAC input, binding, key rotation and retirement, consumption and supersession (§2.8.2); email recipient resolution through narrowly scoped functions and the `nexus_mailer` role (§2.1, §2.8.1, §2.8.3). Amended in revision 2.3: relay/mailer process split agreed (`OQ-28`); mandatory mail-function controls, claim lease and exhaustive owner privileges (§2.8.3); key states, emergency invalidation and safeguard checklist (§2.8.2 g–h). Amended in revision 2.4: mail delivery protocol (§2.8.4): sequence and transaction boundaries, hash-persistence options, relay claim verification, fenced leases, crash behaviour. Amended in revision 2.5: security review of the protocol (§2.8.5): completion only for send-authorized generations, write-once provider identity, purpose and key checks, isolation-level and redispatch requirements, guard triggers. Amended in revision 2.7: mail-function owner split (§2.8.8.1, resolves `OQ-32`); proposed `auth_consume_token` (§2.8.8.2); identity-table grant review (§2.8.8.3); final privilege matrix (§2.8.8.4). Amended in revision 2.6: database security boundary review (§2.8.6: trigger hardening, insert/delete guards, role-versus-operation matrix, concurrency requirements) and email-provider capabilities (§2.8.7, clarifies `OQ-08`). Amended 2026-12-16 (project owner's decision, from G2 prototype evidence): order of the lease claim and the linked-record check in `mail_prepare`, and closure of an event without a valid record (§2.8.4.3; §2.8.6.4, requirement 2); the status stays Proposed. Amended 2026-12-19: development mail sink recorded (`OQ-25`, §2.8); the status stays Proposed. §2.5 and the §2.7 mechanism remain **Open**. 2026-12-22: **accepted by the project owner** for §2.1–§2.4 and §2.6–§2.8 (§6); §2.5 and the §2.7 mechanism remain **Open**. 2026-12-24: acceptance scope clarified by the project owner (§6, point 5); `auth_consume_token` stays **Proposed**. |
 | **Resolves** | `OQ-15` (RLS adoption), `OQ-17` (worker DB access), `C-03` |
 | **Related** | [TENANT_ISOLATION](../TENANT_ISOLATION.md) §5, [DATABASE_DESIGN](../DATABASE_DESIGN.md) §6, [SYSTEM_ARCHITECTURE](../SYSTEM_ARCHITECTURE.md) §4, §8, §9, [ADR-004](ADR-004-TENANT-RESOLUTION.md), [TESTING](../TESTING.md) |
 | **Blocks** | Phase 2 (§2.1–§2.4, §2.6–§2.8); Phase 3 (§2.5) |
@@ -436,7 +436,7 @@ Two separate processes, each with its own role and credentials:
 
 **Relay-to-mailer messages** (Celery messages on the mailer's dedicated queue) contain **only the event ID** and, since revision 2.4, the relay's **`dispatch_generation`** (an integer identifier of the dispatch, not a secret; §2.8.4.3), plus broker-level routing metadata. Never plaintext tokens, token hashes, recipient addresses, template values or any credentials. The mailer obtains everything else from the database through the functions.
 
-The two processes are deployed, scaled and credentialed independently. A compromised relay cannot derive tokens or send email; a compromised mailer cannot read beyond what the functions return for currently eligible email events. *ADR-005 as a whole remains Proposed until accepted; this records the agreed process structure within it.*
+The two processes are deployed, scaled and credentialed independently. A compromised relay cannot derive tokens or send email; a compromised mailer cannot read beyond what the functions return for currently eligible email events. *This process structure is accepted with §2.8, within the scope and exclusions in §6; A5-1 to A5-5 stay Open.*
 
 ##### Mail functions — Option A (Proposed), with mandatory controls (revision 2.3)
 
@@ -645,7 +645,7 @@ A review of §2.8.2–§2.8.4. Each property is mapped to what **actually** enfo
 - **Function**: the predicate in a function body;
 - **Trust**: an assumption about the `nexus_mailer` process that the database **cannot** verify.
 
-Where revision 2.4 relied only on a function body, or was incomplete, a change is specified and marked **Change**. ADR-005 remains **Proposed**.
+Where revision 2.4 relied only on a function body, or was incomplete, a change is specified and marked **Change**. This section is accepted within the scope and exclusions in §6; A5-1 to A5-5 stay **Open**.
 
 ##### 2.8.5.1 Findings summary
 
@@ -766,7 +766,7 @@ Under PostgreSQL's **READ COMMITTED**, a concurrent `UPDATE` of the same row wai
 
 > **Revision 2.7:** the matrix in §2.8.6.3 is superseded by §2.8.8.4; `OQ-32` is resolved (§2.8.8.1).
 
-**Scope:** the guard triggers (§2.8.5.5), the privileges of every database role, and the concurrency assumptions behind the delivery protocol. ADR-005 remains **Proposed**.
+**Scope:** the guard triggers (§2.8.5.5), the privileges of every database role, and the concurrency assumptions behind the delivery protocol. This section is accepted within the scope and exclusions in §6; A5-1 to A5-5 stay **Open**.
 
 **What this section does and does not establish.** It is a design review. It establishes what the design **requires**. It does **not** demonstrate that a running system meets those requirements. That evidence comes from the catalog, privilege and interleaving tests in [TESTING](../TESTING.md) §5.5 and §10, the G2 prototype, and the security review of the actual SQL (R-27).
 
@@ -918,7 +918,7 @@ Legend:
 
 #### 2.8.8 Privileged function ownership and application grants (revision 2.7)
 
-This section **supersedes** the single-owner specification of §2.8.3 (*Function owner `nexus_mail_definer`*) and the matrix in §2.8.6.3. Wherever §2.8.3–§2.8.6 mention `nexus_mail_definer` or "mail owner", read it as **the owner of the function concerned**, as defined below. ADR-005 remains **Proposed** until the G2 prototype and the security review of the actual SQL.
+This section **supersedes** the single-owner specification of §2.8.3 (*Function owner `nexus_mail_definer`*) and the matrix in §2.8.6.3. Wherever §2.8.3–§2.8.6 mention `nexus_mail_definer` or "mail owner", read it as **the owner of the function concerned**, as defined below. This section is accepted within the scope in §6, **excluding `auth_consume_token`** (§2.8.8.2 and its entries in §2.8.8.4), which stays **Proposed**; A5-1 to A5-5 stay **Open**.
 
 ##### 2.8.8.1 Split of the mail-function owner — resolves `OQ-32`
 
@@ -969,7 +969,7 @@ This section **supersedes** the single-owner specification of §2.8.3 (*Function
 4. **The caller cannot choose the identity.** `nexus_mailer` is not a member of any owner role. It holds only `EXECUTE`.
 5. **Guards still apply.** Guard triggers test `current_user` against the specific owner where a rule depends on the caller. For example, only `nexus_mail_token_owner` may move `invitations.token_hash` from NULL to a value; any other caller may only clear it.
 
-**`OQ-32`: Resolved (revision 2.7). Three owner roles, as specified above.** The decision is part of ADR-005, which remains Proposed.
+**`OQ-32`: Resolved (revision 2.7). Three owner roles, as specified above.** The decision is accepted with ADR-005 §2.8, within the scope and exclusions in §6.
 
 ##### 2.8.8.2 Application access to token hashes — evaluation
 
@@ -1166,3 +1166,13 @@ The business-table row (last line) is **provisional**. Column-level and `DELETE`
 | 27 *(2.7)* | `nexus_app` can read every user's email and every tenant's name (no RLS on `users`/`tenants`) | Accidental disclosure risk; candidate RLS refinement `OQ-33` |
 | 28 *(2.7)* | Arbitrary SQL as `nexus_app` can rewrite `user_credentials.secret_hash` and take over any account | Inherent to application-side password hashing; R-24; primary controls (§2.8.8.3) |
 | 12 *(2.1)* | Duplicate emails are still possible in the crash window after provider acceptance | Accepted. The duplicate carries the identical valid link; a provider idempotency key reduces it where available (`OQ-08`). |
+
+## 6. Acceptance record
+
+*Formal decision of the project owner, 2026-12-22; scope clarified by the project owner, 2026-12-24 (point 5).*
+
+1. **Accepted:** §2.1–§2.4 and §2.6–§2.8, based on the G2 database security prototype, its independent SQL security review and its results (prototype EVIDENCE §11, §14, §15). **Excluded:** `auth_consume_token` (§2.8.8.2, and its entries in §2.1, §2.8.2 and §2.8.8.4), which stays **Proposed** (point 5).
+2. **Not accepted, stays Open:** §2.5 (AsyncSession concurrency strategy; `OQ-22`, gate G3) and the §2.7 transaction-owner mechanism (proven by the §2.5.4 prototype, item 7).
+3. **A5-1 to A5-5 stay Open:** the roadmap ([DEVELOPMENT_ROADMAP](../DEVELOPMENT_ROADMAP.md) §1.1) asked for the open points A5-1 to A5-5 (prototype EVIDENCE §14.5) to be settled before this decision. They were not settled then and are still Open. On 2026-12-24 the project owner accepted the scope in point 1 with these points open (point 5). They are carried forward as required amendments to this ADR, each made before Phase 2 implements the mechanism it affects. They do not reopen the accepted decisions.
+4. This decision does not pass gate G1, does not authorize Phase 1 or Phase 2, and does not change any other ADR or gate. *(G1 was passed by a separate decision of the same date.)*
+5. **Clarification by the project owner, 2026-12-24.** *This is a decision of 2026-12-24, not of 2026-12-22.* The statement of 2026-12-22 was "first of all i accept the adr-005" (Claude Code session `5c1f0d09`); it named no sections. The project owner now states the scope: §2.1–§2.4 and §2.6–§2.8 are accepted, **excluding** `auth_consume_token` and the open §2.7 mechanism. §2.5 and A5-1 to A5-5 remain **Open**. `auth_consume_token` remains **Proposed**, because the acceptance did not explicitly include it. An earlier uncommitted draft of this section recorded its inclusion, and a deviation for A5-1 to A5-5, as decisions of 2026-12-22; both were wrong and are corrected here.

@@ -15,7 +15,7 @@ This document describes the proposed entities, their relationships and the conve
 | Convention | Rule | Reason |
 |---|---|---|
 | Naming | `snake_case`, plural table names (`tasks`), singular FK columns (`project_id`) | Consistency |
-| Primary keys | `id uuid`, **generated in the application**. **UUIDv7 if** the pinned runtimes support it (Python 3.14+, PostgreSQL 18+ for the DB-side fallback); **otherwise UUIDv4**. Proposed and **conditional** on `OQ-21` ([ADR-006](decisions/ADR-006-PRIMARY-KEYS.md)). | v7: time-ordered index locality. v4: reveals nothing. Either way IDs are never secrets and never proof of access. |
+| Primary keys | `id uuid`, **generated in the application**. **UUIDv7 if** the pinned runtimes support it (Python 3.14+, PostgreSQL 18+ for the DB-side fallback); **otherwise UUIDv4**. **UUIDv7 selected** by the project owner 2026-12-19; ADR-006 stays Proposed and **conditional** ([ADR-006](decisions/ADR-006-PRIMARY-KEYS.md)). | v7: time-ordered index locality. v4: reveals nothing. Either way IDs are never secrets and never proof of access. |
 | Tenant column | `tenant_id uuid NOT NULL` on **every tenant-owned table** | Shared-schema tenancy ([TENANT_ISOLATION](TENANT_ISOLATION.md)) |
 | Tenant-safe foreign keys | Every tenant-owned table has `UNIQUE (tenant_id, id)`. Foreign keys between tenant-owned tables are **composite**: `(tenant_id, x_id) → x(tenant_id, id)`. | The **database itself** prevents a row from pointing at another tenant's row (§3) |
 | Index order | Indexes used by tenant queries start with `tenant_id` | Query efficiency and noisy-neighbour control |
@@ -275,7 +275,7 @@ This is **product history** shown to users. It is distinct from `audit_events`, 
 
 ---
 
-## 6. Row-Level Security — Agreed (review), [ADR-005](decisions/ADR-005-RLS-AND-DATABASE-SESSIONS.md) (Proposed)
+## 6. Row-Level Security — Agreed (review), [ADR-005](decisions/ADR-005-RLS-AND-DATABASE-SESSIONS.md) (Accepted, §6 scope)
 
 For each tenant-owned table:
 

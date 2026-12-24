@@ -169,5 +169,5 @@ Each browser tab holds its own active tenant. Two tabs can work in two different
 1. **Accepted:** the established decisions in §2.1–§2.4, as submitted in §7.1, including the selected verification context (§2.3).
 2. **Open exceptions:** the four items in §7.2, unchanged, each to be decided by its stated gate. Acceptance selects no option for any of them.
 3. **Deferred:** membership caching and SSO/MFA policy enforcement (§7.1).
-4. **Dependency:** ADR-005 §2.2, §2.3, §2.7 and §2.8.8.4 (§7.1). ADR-005 remains **Proposed**; this sequence is revisited if any of those sections changes.
+4. **Dependency:** ADR-005 §2.2, §2.3, §2.7 and §2.8.8.4 (§7.1). ADR-005 was Proposed at this acceptance; those sections were accepted on 2026-12-22 (scope clarified 2026-12-24, ADR-005 §6), except the §2.7 transaction-owner mechanism, which stays Open, and the `auth_consume_token` entries of §2.8.8.4, which stay Proposed. This sequence is revisited if any of those sections changes.
 5. **Group B (§7.4):** implementation criteria, verified in their named phases. Acceptance does not mark any of them met.

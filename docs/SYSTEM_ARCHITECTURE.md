@@ -238,7 +238,7 @@ When SSO is added (its own ADR), the backend will run the OIDC Authorization Cod
 
 ---
 
-## 6. Tenant Resolution — Agreed (review), recorded in [ADR-004](decisions/ADR-004-TENANT-RESOLUTION.md) (Proposed)
+## 6. Tenant Resolution — Agreed (review), recorded in [ADR-004](decisions/ADR-004-TENANT-RESOLUTION.md) (Accepted, §7.5 scope)
 
 **Principle:** whatever identifier the client sends is only a *claim*. The server always **verifies membership** before it establishes the tenant context.
 

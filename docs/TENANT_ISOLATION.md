@@ -84,7 +84,7 @@ Details are in [ADR-004](decisions/ADR-004-TENANT-RESOLUTION.md) and [SYSTEM_ARC
 - **Known gaps:** Core `text()` and raw SQL, and some bulk `UPDATE`/`DELETE` paths. *Rule:* raw SQL on tenant tables is not allowed outside reviewed repository functions that include `tenant_id` explicitly. L5 covers these gaps.
 - **One reviewed exception:** the `myTenants` repository function reads `tenant_memberships` without the ORM tenant filter, relying on the `member_self_read` RLS policy (§5.2). No other code may opt out of the filter without a reviewed change to this document.
 
-### 5.2 L5: PostgreSQL Row-Level Security — Agreed (review), recorded in [ADR-005](decisions/ADR-005-RLS-AND-DATABASE-SESSIONS.md) (Proposed)
+### 5.2 L5: PostgreSQL Row-Level Security — Agreed (review), recorded in [ADR-005](decisions/ADR-005-RLS-AND-DATABASE-SESSIONS.md) (Accepted, §6 scope)
 
 **Adopt RLS.** It is a native PostgreSQL feature, not a new technology, and it makes the database refuse cross-tenant access when application code **accidentally** omits a tenant filter. Because the tenant context is a custom setting chosen by the application, RLS is **defence in depth, not a standalone defence** against arbitrary SQL executed as the trusted application role ([ADR-005](decisions/ADR-005-RLS-AND-DATABASE-SESSIONS.md) §2.3.1, revision 2.1). ADR-005 is authoritative; this is a summary.
 

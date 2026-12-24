@@ -2,12 +2,12 @@
 
 | | |
 |---|---|
-| **Status** | **Accepted** by the project owner, 2026-12-19, **strictly within the §6.1 scope and exclusions** (acceptance record in §6.4). The §6.2 verification items remain **Open** for Phase 1. Acceptance does not pass gate G1 and does not authorize Phase 1. |
+| **Status** | **Accepted** by the project owner, 2026-12-19, **strictly within the §6.1 scope and exclusions** (acceptance record in §6.4). The state of the §6.2 verification items is recorded there; some remain **Open** for Phase 1. Acceptance did not pass gate G1 (passed separately on 2026-12-22) and does not authorize Phase 1. |
 | **Date** | 2026-12-12 (revised 2026-12-19: project-owner decisions recorded; deciding party, acceptance scope and criteria added; stale references corrected. Accepted 2026-12-19 by the project owner within §6.1) |
 | **Deciders** | **Project owner** (deciding party). Formal acceptance of this ADR, in whole or in part, and every later amendment, is a project-owner decision; review comments from others are input to that decision, not approval. |
 | **Resolves** | `OQ-18`, `C-05` |
 | **Related** | [ADR-001](ADR-001-TECHNOLOGY-SELECTION.md) §4 and §8 (frontend tooling is excluded from ADR-001's acceptance and assigned here, ADR-001 §10.1 point 3), [TESTING](../TESTING.md), [SECURITY](../SECURITY.md) §4.2 |
-| **Blocks** | Phase 1 (gate G1 requires this ADR to be accepted — met 2026-12-19, §6.4; G1 remains NOT PASSED pending its verification part, and Phase 1 is not authorized) |
+| **Blocks** | Phase 1 (gate G1 requires this ADR to be accepted — met 2026-12-19, §6.4; G1 passed 2026-12-22; Phase 1 is not authorized) |
 
 ## 1. Context
 
@@ -120,7 +120,17 @@ Every pull request runs these **five gates**, in this order:
 
 ### 6.2 Remains open after acceptance (Phase 1, G1 verification part)
 
-**Status: Open.** None of the following is accepted or verified by the 2026-12-19 acceptance (§6.4).
+**Status: partly open.** None of the following was accepted or verified by the 2026-12-19 acceptance (§6.4). *State on 2026-12-24, from the G1 smoke run of 2026-12-22 ([DEVELOPMENT_ROADMAP](../DEVELOPMENT_ROADMAP.md) §1.1):*
+
+| Item | State |
+|---|---|
+| Node.js 26 compatibility | **Met at the G1 threshold.** On Node.js 26.15.1 Playwright and axe were only loaded; their browser tests ran on 26.13.1 |
+| Prettier conflict handling | **No conflict found** with the default `@nuxt/eslint` configuration on one scratch project. To be confirmed with the project's own rules |
+| Separate ESLint, `happy-dom` or `jsdom` | **Finding: ESLint and `happy-dom` were needed** in the scratch project. A finding, not an approval |
+| Exact pins | **Open.** TypeScript 7.1.2 failed with ESLint and `vue-tsc`; 6.0.3 passed |
+| ESLint rules for §2.1 | **Open**; needs the project owner's judgement |
+
+The items as accepted:
 
 - Compatibility of Nuxt and every approved and conditional tool with Node.js 26 LTS (ADR-001 §2.1 "Still to verify"; DEVELOPMENT_ROADMAP §1, G1 verification part (a)).
 - Whether `@nuxt/eslint` supports the Prettier conflict handling (§2); if it does not, adding `eslint-config-prettier` or another approach needs the project owner's approval.
@@ -137,6 +147,8 @@ The project owner accepts this ADR when satisfied that §2–§2.3 record the in
 ### 6.4 Acceptance record
 
 *Formal decision of the project owner, 2026-12-19.* ADR-002 is **Accepted strictly within the §6.1 scope**: the §6.1 point 1 items (§2 tool selections, §2.1 mandatory lint intents and their governance, §2.2 pull-request gates, §2.3 approved and conditional dependencies) are Accepted. The §6.1 point 2 exclusions are **not** accepted by this decision and stay with their own ADRs, gates, open questions and phases.
+
+*The next two points describe 2026-12-19. G1 was passed on 2026-12-22; the current state of the §6.2 items is in §6.2.*
 
 - The §6.2 verification items remain **Open** (Phase 1, G1 verification part).
 - **G1 is NOT PASSED.** This acceptance satisfies the G1 decision-part requirement "ADR-002 accepted" only; the G1 verification part remains outstanding ([DEVELOPMENT_ROADMAP](../DEVELOPMENT_ROADMAP.md) §1.1).

@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| **Status** | Proposed — **conditional**. Not approved. Revision 2.1: the condition was evaluated against the proposed runtimes (§2.2.1). The Python and PostgreSQL UUIDv7 capability conditions are met; full selected-toolchain compatibility remains open at G1. UUIDv7 was selected by the project owner on 2026-12-19 under §2.2. |
+| **Status** | Proposed — **conditional**. Not approved. Revision 2.1: the condition was evaluated against the proposed runtimes (§2.2.1). The Python and PostgreSQL UUIDv7 capability conditions are met; the rest of the toolchain was smoke-checked on 2026-12-22 (§2.2.1). This does not accept the ADR. UUIDv7 was selected by the project owner on 2026-12-19 under §2.2. |
 | **Date** | 2026-12-12 |
 | **Resolves** | `OQ-16` (once the condition in §2.2 is settled) |
 | **Related** | [DATABASE_DESIGN](../DATABASE_DESIGN.md) §1 and §9, [GRAPHQL_ARCHITECTURE](../GRAPHQL_ARCHITECTURE.md) §3 |
@@ -47,11 +47,11 @@ Runtime versions proposed in [ADR-001](ADR-001-TECHNOLOGY-SELECTION.md) §2.1 (`
 |---|---|
 | Python 3.14+ (`uuid.uuid7()` in the standard library) | **Met** by Python 3.14.11 |
 | PostgreSQL 18+ (`uuidv7()` for the database-side fallback) | **Met** by PostgreSQL 18.x |
-| The rest of the toolchain supports the pinned Python version | **Not yet confirmed.** Checked at gate G1 in Phase 1 ([ADR-001](ADR-001-TECHNOLOGY-SELECTION.md) §2.1). |
+| The rest of the toolchain supports the pinned Python version | **Smoke-checked at G1**, 2026-12-22 ([ADR-001](ADR-001-TECHNOLOGY-SELECTION.md) §2.1). The Mypy check is logged as `FAIL`. Whether this meets the condition is decided by the project owner with this ADR. |
 
 **Project-owner decision (2026-12-19): UUIDv7 selected**, subject to all requirements in §2.2. UUIDv7 is generated in the application with `uuid.uuid7()`, with PostgreSQL `uuidv7()` as the only allowed database-side fallback. No third-party UUID package is needed.
 
-The Python 3.14.11 `uuid.uuid7()` and PostgreSQL 18.7 `uuidv7()` capability checks passed in isolated G1 verification. Compatibility of the rest of the selected toolchain with Python 3.14.11 remains open at G1. This decision selects the UUID version only; it does **not** accept ADR-006 as a whole.
+The Python 3.14.11 `uuid.uuid7()` and PostgreSQL 18.7 `uuidv7()` capability checks passed in isolated G1 verification. The rest of the selected toolchain was smoke-checked on Python 3.14.11 on 2026-12-22. This decision selects the UUID version only; it does **not** accept ADR-006 as a whole.
 
 **Fallback stays in force.** If the G1 toolchain check fails and Python is pinned below 3.14 as a result, this ADR reverts to **UUIDv4** (§2.2), unless a UUIDv7 package is separately approved. The `tenants.id` variation in §2.4 remains **Open**.
 
@@ -85,5 +85,5 @@ Use UUIDv4 for `tenants.id` only, even if UUIDv7 is chosen for everything else, 
 | Risk | Status |
 |---|---|
 | ~~`OQ-21` pins a Python version below 3.14~~ | Revision 2.1: Python 3.14.11 is proposed, so this risk applies only if the G1 check forces a downgrade |
-| A dependency does not yet support Python 3.14 when Phase 1 starts | **Open.** Checked at gate G1. If so, either pin an earlier Python (→ UUIDv4) or wait for support. Recorded as an amendment. |
+| A dependency does not yet support Python 3.14 when Phase 1 starts | **Reduced.** No such dependency was found in the G1 smoke run of 2026-12-22. If one appears in Phase 1, either pin an earlier Python (→ UUIDv4) or wait for support. Recorded as an amendment. |
 | Creation-time leakage is unacceptable for a future compliance requirement (`OQ-11`) | Revisit; §2.4 limits the most sensitive case |

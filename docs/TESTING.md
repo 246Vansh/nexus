@@ -287,7 +287,7 @@ The five frontend merge gates of [ADR-002](decisions/ADR-002-FRONTEND-QUALITY-TO
 
 | Item | Status |
 |---|---|
-| Async Pytest plugin (AnyIO vs. `pytest-asyncio`) | Proposed: AnyIO |
+| Async Pytest plugin (AnyIO vs. `pytest-asyncio`) | Proposed: AnyIO. **Open.** The G2 prototype and the G1 smoke run used `pytest-asyncio`; that is not an approval |
 | Whether `httpx` is already available or needs approval | **Approved for one purpose** (project owner, 2026-12-19): `httpx` may be used **only** for the HIBP Pwned Passwords breach-check integration against the fixed, approved HIBP endpoint (`OQ-23`, [SECURITY](SECURITY.md) §3), and for that integration's local and CI tests. This does **not** authorize arbitrary outbound HTTP requests or any other endpoint. Other uses, including the ASGI-app testing in §2, are not covered by this approval and remain **Open** (Phase 1). `argon2-cffi` is also approved under `OQ-23`. *Documentation only: neither dependency has been installed.* |
 | Coverage tool and target | **Open** |
 | Parallel test runner | **Open** |
