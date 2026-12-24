@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| **Status** | Draft — pending review |
+| **Status** | **Approved as the Phase 1 baseline** by the project owner, 2026-12-24, as of commit `22452b7`. Items marked Open, Proposed or Deferred keep that status. Phase 1 is not authorized by this approval |
 | **Last updated** | 2026-12-12 (revision 2.7) |
 | **Related** | [TENANT_ISOLATION](TENANT_ISOLATION.md) §9, [SECURITY](SECURITY.md) §11, [GRAPHQL_ARCHITECTURE](GRAPHQL_ARCHITECTURE.md) §11, [ADR-002](decisions/ADR-002-FRONTEND-QUALITY-TOOLING.md), [ADR-005](decisions/ADR-005-RLS-AND-DATABASE-SESSIONS.md), [DEVELOPMENT_ROADMAP](DEVELOPMENT_ROADMAP.md) |
 
@@ -25,8 +25,8 @@ Status labels follow [PROJECT_REQUIREMENTS](PROJECT_REQUIREMENTS.md) (Agreed / P
 | Area | Tool | Status |
 |---|---|---|
 | Python tests | Pytest | Agreed |
-| Async tests | The AnyIO Pytest plugin (AnyIO is already a FastAPI dependency) | Proposed — avoids a new dependency. `pytest-asyncio` would be an alternative that needs approval. |
-| HTTP/ASGI testing | `httpx` `AsyncClient` against the ASGI app | Proposed — confirm whether `httpx` is already a transitive dependency. If not, it needs approval. |
+| Async tests | `pytest-asyncio` | Approved by the project owner, 2026-12-24 (instead of the proposed AnyIO plugin) |
+| HTTP/ASGI testing | `httpx2` against the ASGI app | Approved for API tests only by the project owner, 2026-12-24 (§14) |
 | Database | PostgreSQL service in Docker Compose (locally and in CI), same major version as production | Proposed. Testcontainers would be a new dependency and is not proposed. |
 | Coverage measurement | Not selected | **Open** (a coverage plugin is a new dependency) |
 | Property-based testing | Not selected | **Deferred** |
@@ -287,8 +287,9 @@ The five frontend merge gates of [ADR-002](decisions/ADR-002-FRONTEND-QUALITY-TO
 
 | Item | Status |
 |---|---|
-| Async Pytest plugin (AnyIO vs. `pytest-asyncio`) | Proposed: AnyIO. **Open.** The G2 prototype and the G1 smoke run used `pytest-asyncio`; that is not an approval |
-| Whether `httpx` is already available or needs approval | **Approved for one purpose** (project owner, 2026-12-19): `httpx` may be used **only** for the HIBP Pwned Passwords breach-check integration against the fixed, approved HIBP endpoint (`OQ-23`, [SECURITY](SECURITY.md) §3), and for that integration's local and CI tests. This does **not** authorize arbitrary outbound HTTP requests or any other endpoint. Other uses, including the ASGI-app testing in §2, are not covered by this approval and remain **Open** (Phase 1). `argon2-cffi` is also approved under `OQ-23`. *Documentation only: neither dependency has been installed.* |
+| Async Pytest plugin (AnyIO vs. `pytest-asyncio`) | **Answered** (project owner, 2026-12-24): `pytest-asyncio` |
+| Whether `httpx` is already available or needs approval | **Approved for one purpose** (project owner, 2026-12-19): `httpx` may be used **only** for the HIBP Pwned Passwords breach-check integration against the fixed, approved HIBP endpoint (`OQ-23`, [SECURITY](SECURITY.md) §3), and for that integration's local and CI tests. This does **not** authorize arbitrary outbound HTTP requests or any other endpoint. Other uses, including the ASGI-app testing in §2, are not covered by this approval *(ASGI tests use `httpx2`, next row)*. `argon2-cffi` is also approved under `OQ-23`. *Documentation only: neither dependency has been installed.* |
+| `httpx2` for ASGI tests | **Approved for API tests only** (project owner, 2026-12-24): `httpx2==2.18.2`, a development dependency. **Production application code must not use it** without a separate approval. Dependencies, as resolved in the compatibility check: `httpcore2` 2.18.2 and `truststore` 0.10.5 (new), `anyio` 4.16.0 and `idna` 3.22 (already locked). Pin these exact versions when it is added to `backend/pyproject.toml`. *Not installed yet.* |
 | Coverage tool and target | **Open** |
 | Parallel test runner | **Open** |
 | Load-testing tool | **Open** (Phase 7) |

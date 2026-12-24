@@ -1,0 +1,7 @@
+# Files that run in Linux containers keep LF on every platform.
+/backend/** text=auto eol=lf
+/frontend/** text=auto eol=lf
+/infra/** text=auto eol=lf
+/.github/** text=auto eol=lf
+/compose.yaml text eol=lf
+/.env.example text eol=lf

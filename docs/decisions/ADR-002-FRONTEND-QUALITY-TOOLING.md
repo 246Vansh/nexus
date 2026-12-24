@@ -7,7 +7,7 @@
 | **Deciders** | **Project owner** (deciding party). Formal acceptance of this ADR, in whole or in part, and every later amendment, is a project-owner decision; review comments from others are input to that decision, not approval. |
 | **Resolves** | `OQ-18`, `C-05` |
 | **Related** | [ADR-001](ADR-001-TECHNOLOGY-SELECTION.md) §4 and §8 (frontend tooling is excluded from ADR-001's acceptance and assigned here, ADR-001 §10.1 point 3), [TESTING](../TESTING.md), [SECURITY](../SECURITY.md) §4.2 |
-| **Blocks** | Phase 1 (gate G1 requires this ADR to be accepted — met 2026-12-19, §6.4; G1 passed 2026-12-22; Phase 1 is not authorized) |
+| **Blocks** | Phase 1 (gate G1 requires this ADR to be accepted — met 2026-12-19, §6.4; G1 passed 2026-12-22; Phase 1 authorized 2026-12-24) |
 
 ## 1. Context
 
@@ -52,7 +52,7 @@ Every pull request runs these **five gates**, in this order:
 
 **Every failure blocks the merge.** All merge gates run **before** merging. Checks run after a merge to the main branch are optional; they are not merge gates and cannot replace any of the five gates. ([TESTING](../TESTING.md))
 
-**Phase 1 exit:** all five gates are configured and operational in CI. Meaningful application-level Playwright and accessibility coverage expands in Phase 4 (frontend shell). The CI platform itself is Open ([DEVELOPMENT_ROADMAP](../DEVELOPMENT_ROADMAP.md) Phase 1).
+**Phase 1 exit:** all five gates are configured and operational in CI. Meaningful application-level Playwright and accessibility coverage expands in Phase 4 (frontend shell). The CI platform is GitHub Actions (project owner, 2026-12-24; [DEVELOPMENT_ROADMAP](../DEVELOPMENT_ROADMAP.md) Phase 1).
 
 ### 2.3 Approved dependencies (working rule 3)
 
@@ -114,7 +114,7 @@ Every pull request runs these **five gates**, in this order:
    - Rich-text format → [ADR-009](ADR-009-RICH-TEXT-FORMAT.md), Deferred (the `v-html` prohibition applies regardless).
    - Headless accessible UI primitives → `OQ-24`, gate G4.
    - Nuxt rendering mode → `OQ-04`, gate G4.
-   - CI platform → Open (DEVELOPMENT_ROADMAP Phase 1).
+   - CI platform → Open (DEVELOPMENT_ROADMAP Phase 1). *Decided 2026-12-24: GitHub Actions.*
    - Application-level Playwright and accessibility coverage → Phase 4; manual accessibility review → Phase 7.
    - `eslint-config-prettier` and any other unlisted dependency → separate project-owner approval.
 
@@ -124,11 +124,11 @@ Every pull request runs these **five gates**, in this order:
 
 | Item | State |
 |---|---|
-| Node.js 26 compatibility | **Met at the G1 threshold.** On Node.js 26.15.1 Playwright and axe were only loaded; their browser tests ran on 26.13.1 |
-| Prettier conflict handling | **No conflict found** with the default `@nuxt/eslint` configuration on one scratch project. To be confirmed with the project's own rules |
-| Separate ESLint, `happy-dom` or `jsdom` | **Finding: ESLint and `happy-dom` were needed** in the scratch project. A finding, not an approval |
-| Exact pins | **Open.** TypeScript 7.1.2 failed with ESLint and `vue-tsc`; 6.0.3 passed |
-| ESLint rules for §2.1 | **Open**; needs the project owner's judgement |
+| Node.js 26 compatibility | **Met at the G1 threshold.** On Node.js 26.15.1 Playwright and axe were only loaded; their browser tests ran on 26.13.1. *Phase 1, 2026-12-24: browser tests pass on 26.15.1* |
+| Prettier conflict handling | **No conflict found** with the default `@nuxt/eslint` configuration on one scratch project. *Phase 1, 2026-12-24: confirmed with the project's rules; Prettier and ESLint both pass* |
+| Separate ESLint, `happy-dom` or `jsdom` | **Finding: ESLint and `happy-dom` were needed** in the scratch project. *Phase 1, 2026-12-24: both are installed under the §2.3 condition* |
+| Exact pins | **Done, 2026-12-24** (project owner: the smoke-run versions). TypeScript 7.1.2 failed with ESLint and `vue-tsc`; 6.0.3 is pinned |
+| ESLint rules for §2.1 | **Approved** by the project owner, 2026-12-24 (`frontend/eslint.config.mjs`, proved by `frontend/tests/unit/lintRules.test.ts`). The GraphQL import intent stays deferred (ADR-007, G4) |
 
 The items as accepted:
 
