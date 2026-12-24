@@ -3,7 +3,7 @@
 | | |
 |---|---|
 | **Status** | **Approved as the Phase 1 baseline** by the project owner, 2026-12-24, as of commit `22452b7`. Items marked Open, Proposed or Deferred keep that status. Phase 1 is not authorized by this approval |
-| **Last updated** | 2026-12-12 (revision 2.7 — see [REVISION_SUMMARY](REVISION_SUMMARY.md)) |
+| **Last updated** | 2026-12-24 (`OQ-19` visibility clarified by the project owner, §9); before that 2026-12-12 (revision 2.7 — see [REVISION_SUMMARY](REVISION_SUMMARY.md)) |
 | **Related** | [TENANT_ISOLATION](TENANT_ISOLATION.md) (multi-tenant controls live there), [SYSTEM_ARCHITECTURE](SYSTEM_ARCHITECTURE.md) §5–§7, [GRAPHQL_ARCHITECTURE](GRAPHQL_ARCHITECTURE.md) §6–§9, [ADR-003](decisions/ADR-003-AUTHENTICATION-AND-SESSIONS.md), [ADR-007](decisions/ADR-007-GRAPHQL-CLIENT.md), [ADR-008](decisions/ADR-008-OBJECT-STORAGE.md), [ADR-009](decisions/ADR-009-RICH-TEXT-FORMAT.md), [TESTING](TESTING.md) |
 
 This document sets the security baseline for Nexus. The target is the **OWASP ASVS Level 2** controls that apply to the system (NFR-02). Tenant isolation is the most important security property and has its own document.
@@ -159,7 +159,7 @@ Sensitive operations need extra protection:
 | Log type | Content | Retention |
 |---|---|---|
 | Application logs | Structured: `request_id`, `tenant_id`, `user_id`, operation, latency, error code | **Open** |
-| Audit events | Security-relevant actions ([DATABASE_DESIGN](DATABASE_DESIGN.md) §4.6), MVP scope per `OQ-19` (Answered, project owner, 2026-12-19): successful and failed sign-ins; sign-outs and session revocations; password changes and resets; email verification; invitation creation, acceptance and revocation; membership activation, deactivation and removal; tenant role changes; important tenant settings changes; data exports; tenant deletion requests. Append-only. Visible to tenant Owners and Admins for their own tenant only; no cross-tenant visibility and no platform-operator access (`OQ-13`). | 12 months, **provisional** (`OQ-19`), subject to `OQ-11` and future compliance or customer requirements |
+| Audit events | Security-relevant actions ([DATABASE_DESIGN](DATABASE_DESIGN.md) §4.6), MVP scope per `OQ-19` (Answered, project owner, 2026-12-19): successful and failed sign-ins; sign-outs and session revocations; password changes and resets; email verification; invitation creation, acceptance and revocation; membership activation, deactivation and removal; tenant role changes; important tenant settings changes; data exports; tenant deletion requests. Append-only. Visible to tenant Owners and Admins for their own tenant only; no cross-tenant visibility and no platform-operator access (`OQ-13`). *Clarified by the project owner, 2026-12-24:* this visibility covers `audit_events` only; tenant Owners and Admins cannot read account-wide events in `global_security_events` ([DEVELOPMENT_ROADMAP](DEVELOPMENT_ROADMAP.md) §1.1, C14). `audit_events` records only the listed events that have verified tenant context; for those without it, see [DATABASE_DESIGN](DATABASE_DESIGN.md) §4.6.1. | `audit_events` only: 12 months, **provisional** (`OQ-19`), subject to `OQ-11` and future compliance or customer requirements. Retention of `global_security_events` is **unresolved** |
 | Security alerts | Bursts of failed logins, rate-limit spikes, repeated `NOT_FOUND` patterns that suggest ID enumeration | Tooling **Open** (`OQ-14`) |
 
 ## 10. Operational Security

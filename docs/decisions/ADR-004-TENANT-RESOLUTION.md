@@ -3,7 +3,7 @@
 | | |
 |---|---|
 | **Status** | **Accepted** (2026-12-19) for the scope in §7.5. The four gated exceptions in §7.2 remain **Open**. |
-| **Date** | 2026-12-12 (accepted by the project owner 2026-12-19, §7.5) |
+| **Date** | 2026-12-12 (accepted by the project owner 2026-12-19, §7.5; 2026-12-24: verification phases clarified in §7.4, and the phase of tenant-scoped GraphQL handling corrected to Phase 3 in §7.2; no decision changed, the four exceptions stay Open) |
 | **Resolves** | `OQ-03` |
 | **Related** | [SYSTEM_ARCHITECTURE](../SYSTEM_ARCHITECTURE.md) §6, [TENANT_ISOLATION](../TENANT_ISOLATION.md) §3, [ADR-003](ADR-003-AUTHENTICATION-AND-SESSIONS.md), [ADR-005](ADR-005-RLS-AND-DATABASE-SESSIONS.md) |
 | **Blocks** | Phase 2 |
@@ -140,7 +140,7 @@ Each browser tab holds its own active tenant. Two tabs can work in two different
 | Error code for an unexpected tenant header (GraphQL and `/auth/*`) | Phase 2 header handling |
 | Who can disable a user, and through what mechanism (`OQ-13`; `nexus_app` cannot update `users.status`) | Any user-disable feature |
 | How a top-level field is marked tenant-less, and how the server reads the marking (§2.1) | Phase 2 header handling |
-| Order of the authentication, verification and tenant-scoped transactions relative to GraphQL parsing and validation (§2.3). **Already decided, not part of this exception:** the three transactions run one after another, never nested (§2.3 steps 1–8), and step 3 runs once the operation document is known and before step 4. Only the broader ordering against parsing and validation is open | Decided and documented before Phase 2 tenant-scoped GraphQL handling |
+| Order of the authentication, verification and tenant-scoped transactions relative to GraphQL parsing and validation (§2.3). **Already decided, not part of this exception:** the three transactions run one after another, never nested (§2.3 steps 1–8), and step 3 runs once the operation document is known and before step 4. Only the broader ordering against parsing and validation is open | Decided and documented before Phase 3 tenant-scoped GraphQL handling |
 
 ### 7.3 Group A: criteria for accepting this ADR
 
@@ -161,6 +161,8 @@ Each browser tab holds its own active tenant. Two tabs can work in two different
 | 5 | A missing header, an unexpected header and a disabled user behave as §2.1 and §2.3 define | 2 |
 | 6 | Two tabs work in different tenants, and no old data appears after a switch, including late responses | 4 |
 | 7 | Verification uses only the session's `user_id`: a non-member claiming a tenant where another user is a member gets `TENANT_NOT_FOUND`, never that user's role | 2 |
+
+*Verification phases (clarified by the project owner, 2026-12-24, [DEVELOPMENT_ROADMAP](../DEVELOPMENT_ROADMAP.md) §1.1, C8).* For the criteria marked 2, Phase 2 verifies the tenant-context and service-level behaviour. Phase 3 verifies the GraphQL client-facing responses, including missing-header handling and tenant-less field marking, because the GraphQL operations are built then. A criterion with a GraphQL response is fully met only after both. This changes no requirement, no decision in §2, no acceptance scope (§7.5) and no open item or gate in §7.2.
 
 ### 7.5 Acceptance record
 

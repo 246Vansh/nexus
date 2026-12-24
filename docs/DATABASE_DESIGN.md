@@ -3,7 +3,7 @@
 | | |
 |---|---|
 | **Status** | **Approved as the Phase 1 baseline** by the project owner, 2026-12-24, as of commit `22452b7`. Items marked Open, Proposed or Deferred keep that status. Phase 1 is not authorized by this approval. **Conceptual design only: no migrations have been written or run.** |
-| **Last updated** | 2026-12-12 (revision 2.7 — see [REVISION_SUMMARY](REVISION_SUMMARY.md)) |
+| **Last updated** | 2026-12-24 (event classification and access for `global_security_events`, §4.6.1); earlier the same day (separate `global_security_events` table recorded, design not approved, §2 and §4.6.1); before that 2026-12-12 (revision 2.7 — see [REVISION_SUMMARY](REVISION_SUMMARY.md)) |
 | **Related** | [TENANT_ISOLATION](TENANT_ISOLATION.md), [SYSTEM_ARCHITECTURE](SYSTEM_ARCHITECTURE.md) §8, [PROJECT_REQUIREMENTS](PROJECT_REQUIREMENTS.md) §3, [ADR-003](decisions/ADR-003-AUTHENTICATION-AND-SESSIONS.md), [ADR-005](decisions/ADR-005-RLS-AND-DATABASE-SESSIONS.md), [ADR-006](decisions/ADR-006-PRIMARY-KEYS.md), [ADR-008](decisions/ADR-008-OBJECT-STORAGE.md), [ADR-009](decisions/ADR-009-RICH-TEXT-FORMAT.md) |
 
 This document describes the proposed entities, their relationships and the conventions that every table follows. The project-management entities follow the **proposed** MVP in [PROJECT_REQUIREMENTS](PROJECT_REQUIREMENTS.md) §3.2. That scope is not yet agreed (`OQ-01`), so this model will change.
@@ -30,7 +30,7 @@ This document describes the proposed entities, their relationships and the conve
 
 | Scope | Meaning | Tables |
 |---|---|---|
-| **Global** | Not owned by any tenant | `tenants`, `users`, `user_credentials`, `sessions`, `auth_tokens`, `outbox_events` |
+| **Global** | Not owned by any tenant | `tenants`, `users`, `user_credentials`, `sessions`, `auth_tokens`, `outbox_events`, `global_security_events` (design not approved, §4.6.1) |
 | **Tenant-owned** | Has `tenant_id`, isolated per tenant | Everything else |
 
 *Revision 2:* `sessions` is a PostgreSQL table, not Redis-only ([ADR-003](decisions/ADR-003-AUTHENTICATION-AND-SESSIONS.md)). `outbox_events` is global because the relay must read every tenant's events ([ADR-005](decisions/ADR-005-RLS-AND-DATABASE-SESSIONS.md) §2.8). Its payloads contain identifiers only.
@@ -141,11 +141,23 @@ Deactivating a member keeps the row, so historic authorship (`reporter`, `commen
 
 Platform-level events (such as an operator accessing a tenant) are also recorded here, using the target `tenant_id`.
 
-**MVP scope (`OQ-19`, Answered by the project owner, 2026-12-19):** the events recorded, Owner/Admin visibility for the tenant's own events only, append-only integrity and the provisional 12-month retention (subject to `OQ-11`) are listed in [SECURITY](SECURITY.md) §9. The answer sets the initial scope for G2; the full audit-log functionality is built in Phase 2.
+**MVP scope (`OQ-19`, Answered by the project owner, 2026-12-19):** the events recorded, Owner/Admin visibility for the tenant's own events only, append-only integrity and the provisional 12-month retention (subject to `OQ-11`) are listed in [SECURITY](SECURITY.md) §9. The answer sets the initial scope for G2; the full audit-log functionality is built in Phase 2. *Clarified 2026-12-24:* `audit_events` records only the `OQ-19` events that have verified tenant context. Those without it belong in `global_security_events` (§4.6.1), whose retention is unresolved.
 
 **Read authorization (Phase 2 requirement):** the application role's database `SELECT` on `audit_events`, scoped by RLS to the current tenant, does **not** by itself let every tenant member view audit events. Before any API or GraphQL path exposes tenant audit events, Phase 2 must enforce in the service layer that the caller is an Owner or Admin of that tenant, and deny everyone else.
 
 > **Operator access is not authorized in the MVP.** The `platform_operator` actor type and the operator-access example above are **proposed** schema provisions only. Under `OQ-13` there is no platform-operator access to tenant data in Phase 2 or the MVP, and under `OQ-19` audit events have no cross-tenant or operator visibility. Neither the actor type nor the example authorizes operator access; any future operator access needs the separate, security-reviewed approval described in [TENANT_ISOLATION](TENANT_ISOLATION.md) §8.
+
+#### 4.6.1 `global_security_events` (global) — separate table approved, design not approved
+
+*Project-owner decision, 2026-12-24 ([DEVELOPMENT_ROADMAP](DEVELOPMENT_ROADMAP.md) §1.1, C12).* Security events that occur **before a tenant is known** are stored in a separate `global_security_events` table. `audit_events` (§4.6) does not change: it stays tenant-owned, and its `tenant_id` stays mandatory and is not made nullable.
+
+**Classification (C13, C14).** An event belongs here when there is no verified tenant context at the time of the event; with verified tenant context it belongs in `audit_events`. A tenant that is only claimed does not count. Account-wide events belong here: successful and failed sign-ins, sign-outs, session revocations, password changes and resets, and email verification. Whether password-reset *requests* are recorded is **unresolved**.
+
+**Access (C16).** No runtime reader and no runtime writer is approved; each needs a separate project-owner approval. Tenant Owners and Admins cannot read this table. This neither creates nor implies a platform-admin role, operator access or any other privileged reader; `OQ-13` is unchanged.
+
+**Also not approved,** each needing approval before the migration that creates the table: the writer, the complete schema, retention, the event catalogue, grants, the RLS policy, the transaction mechanism and the implementation.
+
+The no-reader policy (C16) is sufficient for that migration and for Phase 2 exit criterion 8; neither needs a reader decision. `OQ-35` (**Open**) tracks the event catalogue, the remaining classification details and whether a reader should ever be approved. The catalogue question includes the audit event that the key-compromise runbook requires ([ADR-005](decisions/ADR-005-RLS-AND-DATABASE-SESSIONS.md) §2.8.2). The events that `OQ-19` requires are unchanged; its Owner/Admin visibility is clarified to cover `audit_events` only (C14). Phase 2 audit logging is not complete until the points listed as not approved above are approved and tested ([DEVELOPMENT_ROADMAP](DEVELOPMENT_ROADMAP.md), Phase 2 exit criterion 8).
 
 ### 4.7 `sessions` (global) — [ADR-003](decisions/ADR-003-AUTHENTICATION-AND-SESSIONS.md)
 

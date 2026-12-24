@@ -3,7 +3,7 @@
 | | |
 |---|---|
 | **Status** | **Accepted** (2026-12-17) for the scope in §6. §2.9 remains **Proposed**. |
-| **Date** | 2026-12-12 (amended in revision 2.1: §2.8 linking conditions; revision 2.5: §2.9 **proposed** email-link token transport, for review; revision 2.6: §2.9.1 Phase 2 verification criteria — §2.9 remains Proposed; 2026-12-17: acceptance scope §6, breached-password check and `OQ-26` gate clarified; 2026-12-19: `OQ-23` answered by the project owner — §2.1, §4, §5, §6 updated) |
+| **Date** | 2026-12-12 (amended in revision 2.1: §2.8 linking conditions; revision 2.5: §2.9 **proposed** email-link token transport, for review; revision 2.6: §2.9.1 Phase 2 verification criteria — §2.9 remains Proposed; 2026-12-17: acceptance scope §6, breached-password check and `OQ-26` gate clarified; 2026-12-19: `OQ-23` answered by the project owner — §2.1, §4, §5, §6 updated; 2026-12-24: §2.9.1 landing pages and invitation-link verification by phase (Phases 2, 3 and 4) stated — no criterion changed, §2.9 remains Proposed) |
 | **Resolves** | `OQ-02` (MVP part only). SSO, SAML, SCIM and MFA remain **Deferred**. |
 | **Related** | [SYSTEM_ARCHITECTURE](../SYSTEM_ARCHITECTURE.md) §5, [SECURITY](../SECURITY.md) §3–§4, [DATABASE_DESIGN](../DATABASE_DESIGN.md) §4.2–§4.3, [ADR-004](ADR-004-TENANT-RESOLUTION.md) |
 | **Blocks** | Phase 2 |
@@ -151,6 +151,10 @@ The MVP data model and session model include the following hooks, so that SSO an
 #### 2.9.1 Phase 2 verification criteria (revision 2.6)
 
 §2.9 stays **Proposed**. It may be accepted **only** after the real delivery path has been tested against the criteria below and the results have been recorded in a verification report linked from this section. That means a real email provider account (from the `OQ-08` evaluation), real mailboxes and real gateways. The development mail sink alone is **not** sufficient.
+
+*Landing pages (project owner, 2026-12-24, [DEVELOPMENT_ROADMAP](../DEVELOPMENT_ROADMAP.md) §1.1, C2 and C6):* in Phase 2 the landing routes below are minimal test-only HTML fixtures or a dedicated test harness, because the production authentication pages are built in Phase 4. The report states that fixtures were used. Fixture results do not prove the production pages, so Phase 4 repeats the landing-page checks on them. This changes no pass criterion and does not accept §2.9.
+
+*Invitation links (project owner, 2026-12-24, [DEVELOPMENT_ROADMAP](../DEVELOPMENT_ROADMAP.md) §1.1, C7):* invitation tokens are **not exempt** from any criterion below, including exactly-once consumption. Only the phase in which consumption is verified is split. Phase 2 verifies that the fragment of an invitation link is preserved, and that an invitation token is consumed exactly once at the service level. Phase 3 verifies that an actual invitation link is consumed exactly once through the GraphQL invitation-acceptance mutation, which does not exist in Phase 2; its landing page may be a test-only fixture or a dedicated harness (C9). Phase 4 builds the production invitation-acceptance page and repeats the landing-page checks on it. Every other check below applies to invitation links in Phase 2. Until the Phase 3 check passes, the criteria are not fully met for invitation links and §2.9 stays **Proposed**.
 
 Every test uses a **canary token**: a valid-format token that is unique per test run and is searched for afterwards.
 
