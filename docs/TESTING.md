@@ -3,7 +3,7 @@
 | | |
 |---|---|
 | **Status** | **Approved as the Phase 1 baseline** by the project owner, 2026-12-24, as of commit `22452b7`. Items marked Open, Proposed or Deferred keep that status. Phase 1 is not authorized by this approval |
-| **Last updated** | 2026-12-12 (revision 2.7) |
+| **Last updated** | 2026-12-24; before that 2026-12-12 (revision 2.7) |
 | **Related** | [TENANT_ISOLATION](TENANT_ISOLATION.md) §9, [SECURITY](SECURITY.md) §11, [GRAPHQL_ARCHITECTURE](GRAPHQL_ARCHITECTURE.md) §11, [ADR-002](decisions/ADR-002-FRONTEND-QUALITY-TOOLING.md), [ADR-005](decisions/ADR-005-RLS-AND-DATABASE-SESSIONS.md), [DEVELOPMENT_ROADMAP](DEVELOPMENT_ROADMAP.md) |
 
 This document defines how Nexus is tested. Its first goal is to prove **tenant isolation (NFR-01)** continuously. Its second goal is to keep the test suite fast enough that developers run it before every push.
