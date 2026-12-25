@@ -1,9 +1,9 @@
 """Alembic's version table is in `nexus_meta`, and only `nexus_migrator` reaches it.
 
-Nothing here runs an Alembic upgrade or stamp: no migration may run until the project owner has set
-its `lock_timeout` and the P2-1 comparison exists. The tests create the table by hand, as
-`nexus_migrator`, and let the read-only `alembic current` find it. That Alembic itself can create
-the table is not proven here.
+Nothing here runs an Alembic upgrade, downgrade or stamp. Those may run only on CI disposable test
+clusters, under the conditions in docs/DEVELOPMENT_ROADMAP.md §1.1. The tests create the table by
+hand, as `nexus_migrator`, and let the read-only `alembic current` find it. That Alembic itself can
+create the table is not proven here.
 """
 
 import os

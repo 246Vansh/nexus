@@ -45,11 +45,13 @@ the stack does not start (`docker compose logs bootstrap`).
   volume, and `bootstrap` never resets a role's password. After changing one in `.env`, run
   `docker compose down -v`, which deletes the local database.
 
-**Migrations are on hold,** `0001` included: `migrate` is behind the Compose profile `migrations` and
-does not start. Do not use that profile, and do not run `alembic upgrade`, until the project owner
-authorizes it. The migration `lock_timeout` (2 seconds, transaction-local;
+**Migrations are on hold on your machine,** `0001` included: `migrate` is behind the Compose profile
+`migrations` and does not start. Do not use that profile. Do not run `alembic upgrade`, `downgrade` or
+`stamp` on any local database, including the disposable test cluster of §3. The only exemption is for
+CI disposable test clusters, under the conditions in the [roadmap](DEVELOPMENT_ROADMAP.md) §1.1; it
+never covers your machine. The migration `lock_timeout` (2 seconds, transaction-local;
 [ADR-005](decisions/ADR-005-RLS-AND-DATABASE-SESSIONS.md) §2.6) is decided but not implemented yet, and
-the P2-1 comparison is outstanding ([roadmap](DEVELOPMENT_ROADMAP.md) §1.1).
+the P2-1 comparison is outstanding.
 
 ## 3. Checks before you push
 

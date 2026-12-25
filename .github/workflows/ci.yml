@@ -19,7 +19,8 @@ jobs:
     timeout-minutes: 15
     container: python:3.14.11-slim-trixie
     services:
-      # Disposable: the database tests refuse any cluster without this cluster_name.
+      # Disposable: the database tests refuse any cluster without this cluster_name. This job may not
+      # execute migrations (docs/DEVELOPMENT_ROADMAP.md §1.1).
       postgres:
         image: postgres:18.7-trixie
         env:

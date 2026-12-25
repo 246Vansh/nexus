@@ -37,7 +37,7 @@ Open <http://localhost:3000>. Setup, checks and common surprises: [Developer Onb
 
 ## Development Status
 
-Nexus is under active development. Phase 2 has started with the database bootstrap (roles, access and empty schemas) and is not complete. Database migrations are on hold. The application has no features yet and is not ready for production.
+Nexus is under active development. Phase 2 has started with the database bootstrap (roles, access and empty schemas) and is not complete. Database migrations are on hold; the only exemption, for CI disposable test clusters, is conditional ([roadmap](docs/DEVELOPMENT_ROADMAP.md) §1.1). The application has no features yet and is not ready for production.
 
 ## Repository Strategy
 
