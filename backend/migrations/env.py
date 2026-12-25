@@ -18,6 +18,11 @@ if context.is_offline_mode():
 
 engine = create_engine(get_settings().database_url, poolclass=pool.NullPool)
 with engine.connect() as connection:
-    context.configure(connection=connection, target_metadata=target_metadata)
+    context.configure(
+        connection=connection,
+        target_metadata=target_metadata,
+        # Created by the cluster bootstrap and owned by nexus_migrator (ADR-005 §2.1).
+        version_table_schema="nexus_meta",
+    )
     with context.begin_transaction():
         context.run_migrations()

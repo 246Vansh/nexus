@@ -187,6 +187,7 @@ With a pool deliberately limited to **one connection**:
 
 - `alembic upgrade head` on an empty database.
 - `alembic downgrade` one step and `upgrade` again for the newest revision.
+- *(2026-12-25; future requirement, neither the timeout nor this test is implemented)* The test must prove that `lock_timeout` is 2 seconds in every migration transaction before Alembic accesses its version table, and does not outlast the transaction; and that a migration that waits longer for a lock fails, rolls back completely and is not retried ([ADR-005](decisions/ADR-005-RLS-AND-DATABASE-SESSIONS.md) §2.6).
 - A drift check: the models and the migrated schema must match (Alembic's comparison). Objects Alembic cannot compare (policies, grants, functions) are covered by §5.1.
 
 ## 10. Worker Tests

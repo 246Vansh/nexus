@@ -90,7 +90,7 @@ constraint-dependencies = [
 [tool.ruff]
 line-length = 100
 target-version = "py314"
-src = ["src", "tests"]
+src = ["src", "tests", "bootstrap"]
 
 [tool.ruff.lint]
 select = ["E", "F", "W", "I", "B", "UP", "ASYNC", "S", "C4", "SIM", "RUF"]
@@ -103,7 +103,7 @@ strict = true
 python_version = "3.14"
 mypy_path = "src:tests"
 explicit_package_bases = true
-files = ["src", "tests", "migrations"]
+files = ["src", "tests", "migrations", "bootstrap"]
 plugins = ["pydantic.mypy"]
 
 # LIMITATION: Celery ships no type information, so everything imported from it is `Any` and calls
@@ -116,7 +116,9 @@ ignore_missing_imports = true
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 pythonpath = ["src"]
-addopts = ["--strict-markers", "--strict-config", "--tb=short"]
+# The database tests need a disposable cluster: `pytest -m database` (docs/ONBOARDING.md §3).
+addopts = ["--strict-markers", "--strict-config", "--tb=short", "-m", "not database"]
+markers = ["database: needs a disposable PostgreSQL cluster, which the test changes"]
 filterwarnings = ["error"]
 asyncio_mode = "strict"
 asyncio_default_fixture_loop_scope = "function"

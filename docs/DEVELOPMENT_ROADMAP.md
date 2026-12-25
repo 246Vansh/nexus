@@ -116,6 +116,7 @@ These decisions select no value and do not authorize Phase 2.
 
 - **P2-1a:** no Nexus role, including `nexus_migrator`, may create a schema (ADR-005 §2.8.8.4). The default-privilege check applies only to administrator roles that can create one. The comparison with the specification before commit (P2-1) still covers every role.
 - **P2-1b:** indexes and statistics that reference user-defined functions are rejected.
+- **Migration execution is NOT AUTHORIZED** (project owner, 2026-12-25), including `0001`. The migration `lock_timeout` is decided (2 seconds, ADR-005 §2.6) but not implemented, and the P2-1 comparison before commit is outstanding.
 
 #### `OQ-30` values (2026-12-25): `OQ-30` is **Closed** as a design decision
 
@@ -137,14 +138,19 @@ These decisions select no value and do not authorize Phase 2.
 | Resend rate limits, per rolling 24 hours | Invitation **3** sends per invitee per tenant; email verification **3** per account; password reset **3** per account. The initial send counts; a redispatch does not | Resend services |
 | Token-key rotation | Every **90 days**; immediately on suspected compromise | Token-key registry |
 | PostgreSQL `statement_timeout` | `nexus_app` default and API transactions **5 seconds**; ordinary worker transactions **30 seconds**, set transaction-locally so that a pooled connection cannot leak it; relay and mailer **30 seconds**; migrations and maintenance may have separately reviewed exceptions | Role settings; worker transactions |
-| PostgreSQL `lock_timeout` | API **3 seconds** (Batch 3; 5 seconds before); ordinary workers (transaction-local), the relay and the mailer **5 seconds**; same exceptions | Role settings; worker transactions |
+| PostgreSQL `lock_timeout` | API **3 seconds** (Batch 3; 5 seconds before); ordinary workers (transaction-local), the relay and the mailer **5 seconds**; migrations **2 seconds**, transaction-local *(project owner, 2026-12-25; ADR-005 §2.6)*; same exceptions | Role settings; worker transactions; migration transactions |
 | PostgreSQL `idle_in_transaction_session_timeout` | **60 seconds**; same exceptions | Cluster setting |
 | Celery task limits | Soft **120 seconds**, hard **180 seconds** | Worker configuration |
 | Celery visibility timeout | **240 seconds**; exceeds the hard task limit (180) and the lease plus the provider timeout (210) | Worker configuration |
 
 **Retention and `OQ-11`:** no automated deletion or purge of any Phase 2 data runs before `OQ-11` is resolved and retention is authorized. A later change of a retention value needs a reviewed migration.
 
-**Values still missing:** none that this review found. Every value listed for `OQ-30` in [PROJECT_REQUIREMENTS](PROJECT_REQUIREMENTS.md) §6 or assigned to it by ADR-005 is in the table. The project owner closed `OQ-30` on 2026-12-25; nothing is implemented or tested.
+**Values still missing:** none that this review found. Every value listed for `OQ-30` in [PROJECT_REQUIREMENTS](PROJECT_REQUIREMENTS.md) §6 or assigned to it by ADR-005 is in the table. The project owner closed `OQ-30` on 2026-12-25 as a design decision.
+
+**Implementation status of these values (2026-12-25):**
+
+- **Implemented and tested in the cluster bootstrap:** the role defaults for `statement_timeout` and `lock_timeout` of `nexus_app`, the relay and the mailer. The local stack sets `idle_in_transaction_session_timeout` for the cluster, and the bootstrap checks it.
+- **Not implemented:** every other value in the table, including the transaction-local worker timeouts and the migration `lock_timeout`.
 
 **Outbox terminal states (Batch 1, project owner, 2026-12-25).** Specified in ADR-005 §2.8.3 and §2.8.8.1:
 
@@ -164,7 +170,7 @@ These decisions select no value and do not authorize Phase 2.
 - **`OQ-36`:** a status change by a privileged action during acceptance is accepted, without extra locks; every later request enforces the current status.
 - **ADR-005 risk 2:** resolved for the API case only. P2-11 (workers), P2-7 (savepoints) and `OQ-22` (concurrent resolvers) stay required.
 - **A1:** three sequential, independent transactions (ADR-005 §2.7). **A4:** tenant slugs are immutable in the MVP. **ADR-006:** accepted within its verified §2.2 scope, UUIDv7 also for `tenants.id`.
-- **Lock waits** longer than the `lock_timeout` (API 3 seconds, others 5 seconds) are retried by the API, ordinary workers, the relay and the mailer.
+- **Lock waits** longer than the `lock_timeout` (API 3 seconds; ordinary workers, the relay and the mailer 5 seconds) are retried by the API, ordinary workers, the relay and the mailer. Migrations are the exception: 2 seconds, with no automatic retry (ADR-005 §2.6).
 
 **`global_security_events` (Batch 3, project owner, 2026-12-25):** a dedicated privileged writer function with its own owner role, forced RLS, an append-only guard for every role and 12 months provisional retention are decided, with the event types, fields, transaction rules and writer access ([DATABASE_DESIGN](DATABASE_DESIGN.md) §4.6.1). The key-compromise procedure is in ADR-005 §2.8.8.5.
 
@@ -367,7 +373,7 @@ This decision accepts these four runtime selections only. **G1 is not passed.** 
 
 ## Phase 2 — Identity, Tenancy, Isolation and Worker Core
 
-**Gate:** G2 — **passed 2026-12-19** by project-owner decision (§1.1). **Phase 2 is AUTHORIZED** (project owner, 2026-12-25, §1.1); implementation has not started. ADR-005 §2.1–§2.4, §2.6–§2.8 accepted by the project owner 2026-12-22, excluding `auth_consume_token` (adoption and contract decided 2026-12-25), scope clarified 2026-12-24 (ADR-005 §6); A5-1 to A5-5 are **Closed** as design decisions (2026-12-24 and 2026-12-25, documentation only; its implementation and tests remain Phase 2 work). **Blocked by (G2 open questions):** none remain. *This refers only to the open questions gating G2. Separate dependencies still apply within this phase: `OQ-26` blocked session implementation until it was closed on 2026-12-25, `OQ-09` governs the Argon2id parameter values, and `OQ-08` blocks production sign-up and email (see below).* *`OQ-25` answered by the project owner, 2026-12-19: Mailpit as the development and CI mail sink ([TESTING](TESTING.md) §14); the production provider stays `OQ-08`.* *`OQ-23` answered by the project owner, 2026-12-19 ([SECURITY](SECURITY.md) §3); Argon2id parameter values are still tuned against the production hardware (`OQ-09`).* *`OQ-19` (initial scope) answered by the project owner, 2026-12-19; the full audit-log functionality for that scope ([SECURITY](SECURITY.md) §9) is built in this phase.* `OQ-26` no longer blocks session implementation: the project owner signed off the security review on 2026-12-25 (ADR-003 §2.11). **Compliance:** `OQ-11` stays Open until Phase 8 and does not block this phase; until it is decided, Phase 2 makes no unsupported compliance claims and establishes no irreversible retention policies (C3, §1.1).
+**Gate:** G2 — **passed 2026-12-19** by project-owner decision (§1.1). **Phase 2 is AUTHORIZED** (project owner, 2026-12-25, §1.1) and **not complete**. Only the cluster bootstrap (roles, memberships, database access, role timeouts, empty schemas) is implemented. Migration execution is **NOT AUTHORIZED**, including `0001` (§1.1), so there are no Phase 2 tables, functions or policies. ADR-005 §2.1–§2.4, §2.6–§2.8 accepted by the project owner 2026-12-22, excluding `auth_consume_token` (adoption and contract decided 2026-12-25), scope clarified 2026-12-24 (ADR-005 §6); A5-1 to A5-5 are **Closed** as design decisions (2026-12-24 and 2026-12-25, documentation only; its implementation and tests remain Phase 2 work). **Blocked by (G2 open questions):** none remain. *This refers only to the open questions gating G2. Separate dependencies still apply within this phase: `OQ-26` blocked session implementation until it was closed on 2026-12-25, `OQ-09` governs the Argon2id parameter values, and `OQ-08` blocks production sign-up and email (see below).* *`OQ-25` answered by the project owner, 2026-12-19: Mailpit as the development and CI mail sink ([TESTING](TESTING.md) §14); the production provider stays `OQ-08`.* *`OQ-23` answered by the project owner, 2026-12-19 ([SECURITY](SECURITY.md) §3); Argon2id parameter values are still tuned against the production hardware (`OQ-09`).* *`OQ-19` (initial scope) answered by the project owner, 2026-12-19; the full audit-log functionality for that scope ([SECURITY](SECURITY.md) §9) is built in this phase.* `OQ-26` no longer blocks session implementation: the project owner signed off the security review on 2026-12-25 (ADR-003 §2.11). **Compliance:** `OQ-11` stays Open until Phase 8 and does not block this phase; until it is decided, Phase 2 makes no unsupported compliance claims and establishes no irreversible retention policies (C3, §1.1).
 
 **Not in this phase** (§1.1): GraphQL tenant-management mutations (Phase 3, C1); production authentication pages (Phase 4, C2) and the production invitation-acceptance page (Phase 4, C9); GraphQL audit queries (C11); product notifications, attachments and exports (Phase 6, C4).
 

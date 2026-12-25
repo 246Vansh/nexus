@@ -18,6 +18,20 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 15
     container: python:3.14.11-slim-trixie
+    services:
+      # Disposable: the database tests refuse any cluster without this cluster_name.
+      postgres:
+        image: postgres:18.7-trixie
+        env:
+          POSTGRES_USER: nexus_dev
+          POSTGRES_PASSWORD: throwaway
+          POSTGRES_DB: nexus
+          POSTGRES_INITDB_ARGS: >-
+            -c cluster_name=nexus-disposable-test
+            -c idle_in_transaction_session_timeout=60s
+        options: >-
+          --health-cmd "pg_isready -q -h 127.0.0.1 -U nexus_dev"
+          --health-interval 3s --health-timeout 3s --health-retries 20
     defaults:
       run:
         working-directory: backend
@@ -35,6 +49,10 @@ jobs:
         run: uv run --no-sync mypy
       - name: Tests
         run: uv run --no-sync pytest
+      - name: Database tests
+        run: uv run --no-sync pytest -m database
+        env:
+          NEXUS_TEST_ADMIN_URL: postgresql://nexus_dev:throwaway@postgres:5432/postgres
 
   # The five gates of ADR-002 §2.2, in order. A failed step stops the job.
   frontend:
@@ -74,8 +92,23 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - name: Create a throwaway password
-        run: echo "POSTGRES_PASSWORD=$(openssl rand -hex 24)" > .env
+      - name: Create throwaway passwords
+        run: |
+          for name in POSTGRES NEXUS_APP NEXUS_OUTBOX_RELAY NEXUS_MAILER NEXUS_MIGRATOR; do
+            echo "${name}_PASSWORD=$(openssl rand -hex 24)"
+          done > .env
+      - name: Each service gets only its own credentials
+        run: |
+          docker compose --profile migrations config --format json | python3 -c '
+          import json, sys
+          secrets = dict(line.strip().split("=", 1) for line in open(".env"))
+          app, migrator = {"NEXUS_APP_PASSWORD"}, {"NEXUS_MIGRATOR_PASSWORD"}
+          expected = {"postgres": {"POSTGRES_PASSWORD"}, "bootstrap": set(secrets), "redis": set(),
+                      "migrate": migrator, "api": app, "worker": app, "beat": app, "frontend": set()}
+          found = {name: {key for key, value in secrets.items() if value in json.dumps(service)}
+                   for name, service in json.load(sys.stdin)["services"].items()}
+          sys.exit(None if found == expected else f"credentials per service: {found}")
+          '
       - name: Build the images
         run: docker compose build
       - name: Start the stack and wait until it is healthy

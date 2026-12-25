@@ -364,7 +364,7 @@ Full details are in [TENANT_ISOLATION](TENANT_ISOLATION.md) §5 and [ADR-005](de
 - Alembic revisions are generated, **reviewed by hand**, and never edited after they are merged.
 - RLS policies, grants, triggers and `CHECK` constraints are written explicitly in migrations, because autogenerate does not detect them.
 - Backwards-compatible **expand → migrate → contract** changes, so a deployment never needs downtime (`R-13`).
-- `CREATE INDEX CONCURRENTLY` on large tables, and a `lock_timeout` set in migrations.
+- `CREATE INDEX CONCURRENTLY` on large tables, after a separate review of its lock handling, and a `lock_timeout` of **2 seconds** set transaction-locally at the start of every migration transaction, before Alembic accesses its version table *(project owner, 2026-12-25; decided, not implemented; [ADR-005](decisions/ADR-005-RLS-AND-DATABASE-SESSIONS.md) §2.6)*. A timeout rolls the migration back; there is no automatic retry.
 - Migrations run as `nexus_migrator`. The application runs as `nexus_app`.
 - Alembic's version table is in the `nexus_meta` schema, which the cluster administrator creates during bootstrap ([ADR-005](decisions/ADR-005-RLS-AND-DATABASE-SESSIONS.md) §2.1).
 - A backfill of historical values into a protected timestamp (§1) needs a separately reviewed migration procedure, because the guards apply to `nexus_migrator` too.
