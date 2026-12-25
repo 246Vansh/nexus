@@ -3,7 +3,7 @@
 | | |
 |---|---|
 | **Status** | **Approved as the Phase 1 baseline** by the project owner, 2026-12-24, as of commit `22452b7`. Items marked Open, Proposed or Deferred keep that status. Phase 1 is not authorized by this approval |
-| **Last updated** | 2026-12-12 (revision 2.1 — see [REVISION_SUMMARY](REVISION_SUMMARY.md)) |
+| **Last updated** | 2026-12-25 (error code `TENANT_HEADER_NOT_ALLOWED`, §6.2); before that 2026-12-12 (revision 2.1 — see [REVISION_SUMMARY](REVISION_SUMMARY.md)) |
 | **Related** | [SYSTEM_ARCHITECTURE](SYSTEM_ARCHITECTURE.md) §4, [TENANT_ISOLATION](TENANT_ISOLATION.md), [SECURITY](SECURITY.md), [ADR-005](decisions/ADR-005-RLS-AND-DATABASE-SESSIONS.md), [ADR-007](decisions/ADR-007-GRAPHQL-CLIENT.md), [TESTING](TESTING.md) |
 
 GraphQL is the main application API between the Nuxt frontend and the backend. It is built **code-first** with Strawberry and mounted in FastAPI at `POST /graphql`.
@@ -144,6 +144,7 @@ Examples: validation failures, version conflicts, `NOT_FOUND`, business-rule vio
 | `UNAUTHENTICATED` | No valid session |
 | `TENANT_REQUIRED` | A tenant-scoped field was requested without an `X-Nexus-Tenant` header |
 | `TENANT_NOT_FOUND` | Unknown tenant, inactive tenant, no active membership, or a malformed header. One code for all cases ([ADR-004](decisions/ADR-004-TENANT-RESOLUTION.md)). |
+| `TENANT_HEADER_NOT_ALLOWED` *(2026-12-25)* | A tenant-less operation was sent with an `X-Nexus-Tenant` header. `/auth/*` uses the same code |
 | `PERSISTED_QUERY_NOT_FOUND` | Production: the operation hash is not in the trusted-documents manifest (§9.1) |
 | `FORBIDDEN` | Coarse permission-class rejection (for example a non-admin calling admin-only fields) |
 | `RATE_LIMITED` | Rate limit exceeded |

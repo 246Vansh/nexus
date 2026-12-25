@@ -8,11 +8,11 @@ x-backend: &backend
   build:
     context: backend
     dockerfile: ../infra/docker/backend.Dockerfile
-  environment:
+  environment: &app-environment
     NEXUS_DB_HOST: postgres
     NEXUS_DB_NAME: nexus
-    NEXUS_DB_USER: nexus_dev
-    NEXUS_DB_PASSWORD: ${POSTGRES_PASSWORD:?copy .env.example to .env and set it}
+    NEXUS_DB_USER: nexus_app
+    NEXUS_DB_PASSWORD: ${NEXUS_APP_PASSWORD:?see .env.example}
     NEXUS_REDIS_URL: redis://redis:6379/0
   read_only: true
   tmpfs: [/tmp]
@@ -23,10 +23,11 @@ services:
     image: postgres:18.7-trixie
     environment:
       POSTGRES_DB: nexus
-      # A local superuser. Phase 2 adds the restricted roles of ADR-005; until then nothing here
-      # says anything about tenant isolation.
+      # The local cluster administrator, a superuser. Only `bootstrap` uses it; the other services
+      # use the restricted roles of ADR-005.
       POSTGRES_USER: nexus_dev
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?copy .env.example to .env and set it}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?see .env.example}
+    command: ["postgres", "-c", "idle_in_transaction_session_timeout=60s"]
     volumes:
       - postgres-data:/var/lib/postgresql
     healthcheck:
@@ -43,16 +44,43 @@ services:
       timeout: 3s
       retries: 20
 
-  migrate:
+  # Creates the roles and schemas once. On every later start it only checks them, and stops the
+  # stack if they differ. The script is mounted, not part of the image.
+  bootstrap:
     <<: *backend
-    command: ["alembic", "upgrade", "head"]
+    command: ["python", "/bootstrap/cluster.py"]
+    environment:
+      PGHOST: postgres
+      PGDATABASE: nexus
+      PGUSER: nexus_dev
+      PGPASSWORD: ${POSTGRES_PASSWORD:?see .env.example}
+      NEXUS_APP_PASSWORD: ${NEXUS_APP_PASSWORD:?see .env.example}
+      NEXUS_OUTBOX_RELAY_PASSWORD: ${NEXUS_OUTBOX_RELAY_PASSWORD:?see .env.example}
+      NEXUS_MAILER_PASSWORD: ${NEXUS_MAILER_PASSWORD:?see .env.example}
+      NEXUS_MIGRATOR_PASSWORD: ${NEXUS_MIGRATOR_PASSWORD:?see .env.example}
+    volumes:
+      - ./backend/bootstrap:/bootstrap:ro
     depends_on:
       postgres: { condition: service_healthy }
+
+  # On hold: never starts on its own. No migration may run, 0001 included, until the project owner has
+  # decided its lock_timeout and the P2-1 comparison exists. Then remove the profile, and make `api`
+  # and `worker` depend on `migrate` again.
+  migrate:
+    <<: *backend
+    profiles: [migrations]
+    command: ["alembic", "upgrade", "head"]
+    environment:
+      <<: *app-environment
+      NEXUS_DB_USER: nexus_migrator
+      NEXUS_DB_PASSWORD: ${NEXUS_MIGRATOR_PASSWORD:?see .env.example}
+    depends_on:
+      bootstrap: { condition: service_completed_successfully }
 
   api:
     <<: *backend
     depends_on:
-      migrate: { condition: service_completed_successfully }
+      bootstrap: { condition: service_completed_successfully }
       redis: { condition: service_healthy }
     healthcheck:
       test:
@@ -68,7 +96,7 @@ services:
     <<: *backend
     command: ["celery", "-A", "nexus.workers.app", "worker", "--loglevel=INFO", "--concurrency=1"]
     depends_on:
-      migrate: { condition: service_completed_successfully }
+      bootstrap: { condition: service_completed_successfully }
       redis: { condition: service_healthy }
     healthcheck:
       test: ["CMD-SHELL", "celery -A nexus.workers.app inspect ping -d celery@$$HOSTNAME"]

@@ -3,7 +3,7 @@
 | | |
 |---|---|
 | **Status** | **Approved as the Phase 1 baseline** by the project owner, 2026-12-24, as of commit `22452b7`. Items marked Open, Proposed or Deferred keep that status. Phase 1 is not authorized by this approval. **Conceptual design only: no migrations have been written or run.** |
-| **Last updated** | 2026-12-24 (invitation expiry, email and guard rules, §4.5); earlier the same day (event classification and access for `global_security_events`, §4.6.1); earlier the same day (separate `global_security_events` table recorded, design not approved, §2 and §4.6.1); before that 2026-12-12 (revision 2.7 — see [REVISION_SUMMARY](REVISION_SUMMARY.md)) |
+| **Last updated** | 2026-12-25 (**Phase 2 authorized** by the project owner, [DEVELOPMENT_ROADMAP](DEVELOPMENT_ROADMAP.md) §1.1); earlier the same day (Batches 1 to 5 and the design-decision closures, ADR-005 §6, points 9 and 10; Phase 2 not authorized); earlier the same day (project-owner decisions: `updated_at` and `created_at` per platform table, §1; invitation integrity, §4.5; `OQ-30` values, §4.8 and §4.9; ADR-005 §6, point 9; no open point closed); before that 2026-12-24 (project-owner decisions for A5-4: timestamps, `nexus_meta`, grants and guards, §1, §2, §4, §6 and §8; ADR-005 §6, point 8; A5-4 stays Open); earlier the same day (invitation expiry, email and guard rules, §4.5); earlier the same day (event classification and access for `global_security_events`, §4.6.1); earlier the same day (separate `global_security_events` table recorded, design not approved, §2 and §4.6.1); before that 2026-12-12 (revision 2.7 — see [REVISION_SUMMARY](REVISION_SUMMARY.md)) |
 | **Related** | [TENANT_ISOLATION](TENANT_ISOLATION.md), [SYSTEM_ARCHITECTURE](SYSTEM_ARCHITECTURE.md) §8, [PROJECT_REQUIREMENTS](PROJECT_REQUIREMENTS.md) §3, [ADR-003](decisions/ADR-003-AUTHENTICATION-AND-SESSIONS.md), [ADR-005](decisions/ADR-005-RLS-AND-DATABASE-SESSIONS.md), [ADR-006](decisions/ADR-006-PRIMARY-KEYS.md), [ADR-008](decisions/ADR-008-OBJECT-STORAGE.md), [ADR-009](decisions/ADR-009-RICH-TEXT-FORMAT.md) |
 
 This document describes the proposed entities, their relationships and the conventions that every table follows. The project-management entities follow the **proposed** MVP in [PROJECT_REQUIREMENTS](PROJECT_REQUIREMENTS.md) §3.2. That scope is not yet agreed (`OQ-01`), so this model will change.
@@ -15,11 +15,12 @@ This document describes the proposed entities, their relationships and the conve
 | Convention | Rule | Reason |
 |---|---|---|
 | Naming | `snake_case`, plural table names (`tasks`), singular FK columns (`project_id`) | Consistency |
-| Primary keys | `id uuid`, **generated in the application**. **UUIDv7 if** the pinned runtimes support it (Python 3.14+, PostgreSQL 18+ for the DB-side fallback); **otherwise UUIDv4**. **UUIDv7 selected** by the project owner 2026-12-19; ADR-006 stays Proposed and **conditional** ([ADR-006](decisions/ADR-006-PRIMARY-KEYS.md)). | v7: time-ordered index locality. v4: reveals nothing. Either way IDs are never secrets and never proof of access. |
+| Primary keys | `id uuid`, **generated in the application**. **UUIDv7 if** the pinned runtimes support it (Python 3.14+, PostgreSQL 18+ for the DB-side fallback); **otherwise UUIDv4**. **UUIDv7 selected** by the project owner 2026-12-19; ADR-006 accepted 2026-12-25 within its verified §2.2 scope, also for `tenants.id`; the fallback conditions stay in force ([ADR-006](decisions/ADR-006-PRIMARY-KEYS.md)). | v7: time-ordered index locality. v4: reveals nothing. Either way IDs are never secrets and never proof of access. |
 | Tenant column | `tenant_id uuid NOT NULL` on **every tenant-owned table** | Shared-schema tenancy ([TENANT_ISOLATION](TENANT_ISOLATION.md)) |
 | Tenant-safe foreign keys | Every tenant-owned table has `UNIQUE (tenant_id, id)`. Foreign keys between tenant-owned tables are **composite**: `(tenant_id, x_id) → x(tenant_id, id)`. | The **database itself** prevents a row from pointing at another tenant's row (§3) |
 | Index order | Indexes used by tenant queries start with `tenant_id` | Query efficiency and noisy-neighbour control |
-| Timestamps | `created_at timestamptz NOT NULL DEFAULT now()`, `updated_at timestamptz NOT NULL` | Auditing and sync |
+| Timestamps | `created_at timestamptz NOT NULL DEFAULT now()`, `updated_at timestamptz NOT NULL`. For the platform tables (§4), `updated_at` is decided **separately for each table** *(project owner, 2026-12-24)*; `users` has none (§4.2). *(Project owner, 2026-12-25)* `tenants` has it; `user_credentials`, `sessions`, `auth_tokens`, `tenant_memberships`, `invitations`, `audit_events` and `outbox_events` do not, each decided individually; a future platform table needs its own decision. `invitations` also has **no `created_at`**, an exception to this convention | Auditing and sync |
+| Protected timestamps *(project owner, 2026-12-24)* | `created_at` on `tenants`, `users`, `user_credentials`, `sessions`, `auth_tokens` and `outbox_events`, `joined_at` on `tenant_memberships` and `occurred_at` on `audit_events` are **generated by the database** (`DEFAULT now()`). `nexus_app` cannot supply them, and a guard refuses any other value on insert, for every role. No other table is covered ([ADR-005](decisions/ADR-005-RLS-AND-DATABASE-SESSIONS.md) §2.8.6.2) | An application clock or a faulty caller cannot falsify them |
 | Soft delete | `deleted_at timestamptz NULL` only where recovery or history is needed (projects, tasks, comments). Other tables use hard deletes. | Soft delete everywhere complicates uniqueness and queries |
 | Optimistic locking | `version integer NOT NULL` on rows people edit concurrently (tasks, projects) | Detects lost updates in collaborative editing |
 | Enumerations | `text` + `CHECK` constraint, rather than PostgreSQL `ENUM` types | Changing a `CHECK` is easier than `ALTER TYPE` in migrations |
@@ -30,12 +31,13 @@ This document describes the proposed entities, their relationships and the conve
 
 | Scope | Meaning | Tables |
 |---|---|---|
-| **Global** | Not owned by any tenant | `tenants`, `users`, `user_credentials`, `sessions`, `auth_tokens`, `outbox_events`, `global_security_events` (design not approved, §4.6.1) |
+| **Global** | Not owned by any tenant | `tenants`, `users`, `user_credentials`, `sessions`, `auth_tokens`, `outbox_events`, `global_security_events` (§4.6.1) |
 | **Tenant-owned** | Has `tenant_id`, isolated per tenant | Everything else |
+| **Tooling** *(2026-12-24)* | Migration tooling, outside the application schema | Alembic's migration version table, in the `nexus_meta` schema. Owned by `nexus_migrator`; no runtime role has any privilege on it ([ADR-005](decisions/ADR-005-RLS-AND-DATABASE-SESSIONS.md) §2.1) |
 
 *Revision 2:* `sessions` is a PostgreSQL table, not Redis-only ([ADR-003](decisions/ADR-003-AUTHENTICATION-AND-SESSIONS.md)). `outbox_events` is global because the relay must read every tenant's events ([ADR-005](decisions/ADR-005-RLS-AND-DATABASE-SESSIONS.md) §2.8). Its payloads contain identifiers only.
 
-Every table must appear in exactly one of these lists. An automated test fails the build if a table is neither tenant-scoped nor on the global allow-list ([TENANT_ISOLATION](TENANT_ISOLATION.md) §9).
+Every table must appear in exactly one of these lists. An automated test fails the build if a table is neither tenant-scoped nor on the global allow-list; the only exemption is the version table in `nexus_meta` ([TENANT_ISOLATION](TENANT_ISOLATION.md) §9).
 
 ---
 
@@ -77,7 +79,7 @@ erDiagram
 | Column | Type | Notes |
 |---|---|---|
 | `id` | uuid PK | |
-| `slug` | text UNIQUE NOT NULL | URL-safe, lowercase, 3–63 characters, a reserved-word blocklist (`admin`, `api`, `www`, …) |
+| `slug` | text UNIQUE NOT NULL | URL-safe, lowercase, 3–63 characters, reserved words are refused (*project owner, 2026-12-25*): `admin`, `api`, `www`, `auth`, `graphql`, `health`, `login`, `logout`, `register`, `invite`, `settings`, `support`, `static`, `assets`, `app`, `nexus`. The service enforces the list (P2-6) |
 | `name` | text NOT NULL | Display name |
 | `status` | text NOT NULL | `active` \| `suspended` \| `pending_deletion` |
 | `plan` | text NULL | Placeholder until `OQ-12` |
@@ -89,12 +91,15 @@ erDiagram
 | Column | Type | Notes |
 |---|---|---|
 | `id` | uuid PK | |
-| `email` | `text` UNIQUE NOT NULL | Stored lower-cased (or `citext`, which needs an extension). Globally unique because one person can belong to many tenants. |
+| `email` | `text` UNIQUE NOT NULL | Stored in lowercase, enforced by a `CHECK` (*project owner, 2026-12-25*; no `citext`). Globally unique because one person can belong to many tenants. |
 | `display_name` | text NOT NULL | |
 | `avatar_url` | text NULL | Depends on `OQ-07` |
 | `status` | text NOT NULL | `active` \| `disabled` |
 | `email_verified_at` | timestamptz NULL | |
 | `last_login_at` | timestamptz NULL | |
+| `created_at` | timestamptz NOT NULL DEFAULT `now()` | Generated by the database (§1) |
+
+`users` has **no `updated_at`** *(project owner, 2026-12-24)*. This is an exception to the timestamp convention in §1.
 
 ### 4.3 `user_credentials` (global) — [ADR-003](decisions/ADR-003-AUTHENTICATION-AND-SESSIONS.md)
 
@@ -122,16 +127,22 @@ One row per authentication method. It is kept separate from `users` so that addi
 | `user_id` | uuid NOT NULL FK → `users` | |
 | `role` | text NOT NULL | `owner` \| `admin` \| `member` \| `guest` |
 | `status` | text NOT NULL | `active` \| `deactivated` |
-| `joined_at` | timestamptz NOT NULL | |
+| `joined_at` | timestamptz NOT NULL DEFAULT `now()` | Generated by the database (§1); immutable |
 | **Constraints** | | `UNIQUE (tenant_id, user_id)` (target for the composite FKs); `UNIQUE (tenant_id, id)` |
 
 Deactivating a member keeps the row, so historic authorship (`reporter`, `comment author`) remains valid. A deactivated membership grants no access.
 
-**Invariant:** every tenant has at least one active `owner`. This is enforced in the service layer, with an optional deferred-constraint trigger.
+**Removal and return** (*project owner, 2026-12-25*): removing a member means deactivating the membership; there is no separate removal. When a user with a deactivated membership accepts a new invitation, the same row becomes active again with the invited role. Accepting an invitation never changes a membership that is already active. Owners can deactivate anyone; Admins can deactivate only Members and Guests.
+
+**Changes** *(project owner, 2026-12-24)*: `nexus_app` can update only `role` and `status`. A guard makes `id`, `tenant_id`, `user_id` and `joined_at` immutable for every role ([ADR-005](decisions/ADR-005-RLS-AND-DATABASE-SESSIONS.md) §2.8.6.2).
+
+**Invariant:** every tenant has at least one active `owner`. This is enforced in the service layer. *(Project owner, 2026-12-25)* A change that could remove an active Owner first locks the tenant's active Owner rows, so two Owners cannot remove each other at the same time. No database trigger is added.
 
 ### 4.5 `invitations` (tenant-owned)
 
 `tenant_id`, `email`, `role`, `token_hash` (the raw token is never stored; NULL until the email-delivery worker records it through `mail_record_token`), `current_send_event_id` (revision 2.1: the outbox event of the latest send or resend; only that event may set `token_hash`), `token_key_id` and `token_expires_at` (revision 2.2: fixed when the send is requested; inputs to the token derivation, [ADR-005](decisions/ADR-005-RLS-AND-DATABASE-SESSIONS.md) §2.8.2; revision 2.6: a `BEFORE INSERT` guard requires `token_hash` NULL, and a caller other than a mail-function owner may change `token_hash` only to NULL; revision 2.5: a guard trigger forbids changing `token_hash` from one value to another, forbids the mail-function owners (revision 2.7: `nexus_mail_prepare_owner`, `nexus_mail_token_owner`, `nexus_mail_complete_owner`) from clearing it or changing the send fields, and only `nexus_mail_token_owner` may set it from NULL to a value, and, as amended 2026-12-24, requires `current_send_event_id`, `token_key_id` and `token_expires_at` to be all set or all NULL, and `current_send_event_id` to change whenever any of them changes, §2.8.5.5), `invited_by_user_id`, `expires_at`, `accepted_at`, `revoked_at`. A partial unique index on `(tenant_id, lower(email))` WHERE `accepted_at IS NULL AND revoked_at IS NULL` prevents duplicate pending invitations. A unique index on `token_hash` supports the lookup.
+
+**Integrity** *(project owner, 2026-12-25; A5-2)*: a partial unique index on `current_send_event_id` WHERE it `IS NOT NULL`. A composite foreign key `(tenant_id, invited_by_user_id)` → `tenant_memberships (tenant_id, user_id)`, so the inviter has a membership in the same tenant. The key cannot check status, so the invitation-sending service verifies that the inviter's account is enabled and the membership is active. `mail_record_token` rejects an invitation whose `tenant_id` differs from its event's; its owner has column-level `SELECT` on only those two columns ([ADR-005](decisions/ADR-005-RLS-AND-DATABASE-SESSIONS.md) §2.8.5.3).
 
 **Rules decided by the project owner, 2026-12-24** ([ADR-005](decisions/ADR-005-RLS-AND-DATABASE-SESSIONS.md) §2.4, §2.8.2, §2.8.5.5 and §2.8.6.2, which give the complete guard):
 
@@ -144,27 +155,47 @@ Deactivating a member keeps the row, so historic authorship (`reporter`, `commen
 
 ### 4.6 `audit_events` (tenant-owned, append-only) — MVP scope per `OQ-19`
 
-`tenant_id`, `actor_user_id`, `actor_type` (`user` \| `system` \| `platform_operator`), `action` (e.g. `member.role_changed`), `entity_type`, `entity_id`, `metadata jsonb`, `ip`, `user_agent`, `request_id`, `occurred_at`. The application role has `INSERT` and `SELECT` only, with no `UPDATE` or `DELETE`. Candidate for time-based partitioning if volume is high.
+`tenant_id`, `actor_user_id`, `actor_type` (`user` \| `system` \| `platform_operator`), `action` (e.g. `member.role_changed`), `entity_type`, `entity_id`, `metadata jsonb`, `ip`, `user_agent`, `request_id`, `occurred_at` (`timestamptz NOT NULL DEFAULT now()`, generated by the database, §1; it records the start of the transaction that writes the row). The application role has `INSERT` (every column except `occurred_at`) and `SELECT` only, with no `UPDATE` or `DELETE`. A plain, non-partitioned table in Phase 2 (*project owner, 2026-12-25*); partitioning may be considered later, through a reviewed change, if measured volume justifies it.
 
 Platform-level events (such as an operator accessing a tenant) are also recorded here, using the target `tenant_id`.
 
-**MVP scope (`OQ-19`, Answered by the project owner, 2026-12-19):** the events recorded, Owner/Admin visibility for the tenant's own events only, append-only integrity and the provisional 12-month retention (subject to `OQ-11`) are listed in [SECURITY](SECURITY.md) §9. The answer sets the initial scope for G2; the full audit-log functionality is built in Phase 2. *Clarified 2026-12-24:* `audit_events` records only the `OQ-19` events that have verified tenant context. Those without it belong in `global_security_events` (§4.6.1), whose retention is unresolved.
+**MVP scope (`OQ-19`, Answered by the project owner, 2026-12-19):** the events recorded, Owner/Admin visibility for the tenant's own events only, append-only integrity and the provisional 12-month retention (subject to `OQ-11`) are listed in [SECURITY](SECURITY.md) §9. The answer sets the initial scope for G2; the full audit-log functionality is built in Phase 2. *Clarified 2026-12-24:* `audit_events` records only the `OQ-19` events that have verified tenant context. Those without it belong in `global_security_events` (§4.6.1), whose retention is also provisionally 12 months (project owner, 2026-12-25).
 
 **Read authorization (Phase 2 requirement):** the application role's database `SELECT` on `audit_events`, scoped by RLS to the current tenant, does **not** by itself let every tenant member view audit events. Before any API or GraphQL path exposes tenant audit events, Phase 2 must enforce in the service layer that the caller is an Owner or Admin of that tenant, and deny everyone else.
 
 > **Operator access is not authorized in the MVP.** The `platform_operator` actor type and the operator-access example above are **proposed** schema provisions only. Under `OQ-13` there is no platform-operator access to tenant data in Phase 2 or the MVP, and under `OQ-19` audit events have no cross-tenant or operator visibility. Neither the actor type nor the example authorizes operator access; any future operator access needs the separate, security-reviewed approval described in [TENANT_ISOLATION](TENANT_ISOLATION.md) §8.
 
-#### 4.6.1 `global_security_events` (global) — separate table approved, design not approved
+#### 4.6.1 `global_security_events` (global) — design approved 2026-12-25
 
 *Project-owner decision, 2026-12-24 ([DEVELOPMENT_ROADMAP](DEVELOPMENT_ROADMAP.md) §1.1, C12).* Security events that occur **before a tenant is known** are stored in a separate `global_security_events` table. `audit_events` (§4.6) does not change: it stays tenant-owned, and its `tenant_id` stays mandatory and is not made nullable.
 
-**Classification (C13, C14).** An event belongs here when there is no verified tenant context at the time of the event; with verified tenant context it belongs in `audit_events`. A tenant that is only claimed does not count. Account-wide events belong here: successful and failed sign-ins, sign-outs, session revocations, password changes and resets, and email verification. Whether password-reset *requests* are recorded is **unresolved**.
+**Classification (C13, C14).** An event belongs here when there is no verified tenant context at the time of the event; with verified tenant context it belongs in `audit_events`. A tenant that is only claimed does not count. Account-wide events belong here: successful and failed sign-ins, sign-outs, session revocations, password changes and resets, and email verification. Password-reset *requests* are recorded too (*project owner, 2026-12-25*).
 
-**Access (C16).** No runtime reader and no runtime writer is approved; each needs a separate project-owner approval. Tenant Owners and Admins cannot read this table. This neither creates nor implies a platform-admin role, operator access or any other privileged reader; `OQ-13` is unchanged.
+**Access (C16).** No runtime reader is approved. Writing is possible only through the approved function below. Tenant Owners and Admins cannot read this table. This neither creates nor implies a platform-admin role, operator access or any other privileged reader; `OQ-13` is unchanged.
 
-**Also not approved,** each needing approval before the migration that creates the table: the writer, the complete schema, retention, the event catalogue, grants, the RLS policy, the transaction mechanism and the implementation.
+**Decided** (*project owner, 2026-12-25*, Batch 3):
 
-The no-reader policy (C16) is sufficient for that migration and for Phase 2 exit criterion 8; neither needs a reader decision. `OQ-35` (**Open**) tracks the event catalogue, the remaining classification details and whether a reader should ever be approved. The catalogue question includes the audit event that the key-compromise runbook requires ([ADR-005](decisions/ADR-005-RLS-AND-DATABASE-SESSIONS.md) §2.8.2). The events that `OQ-19` requires are unchanged; its Owner/Admin visibility is clarified to cover `audit_events` only (C14). Phase 2 audit logging is not complete until the points listed as not approved above are approved and tested ([DEVELOPMENT_ROADMAP](DEVELOPMENT_ROADMAP.md), Phase 2 exit criterion 8).
+- **Writer:** a dedicated privileged function with its own `NOLOGIN` owner role is the only write path. No runtime role gets a privilege on the table itself.
+- **RLS:** enabled and forced, with an insert policy only for approved writers and no read policy.
+- **Append-only:** a guard rejects `UPDATE`, `DELETE` and `TRUNCATE` for every role.
+- **Retention:** 12 months, provisional. No purge runs before `OQ-11` is resolved and retention is authorized; a purge also needs a reviewed change of the guard.
+- **Event types:** successful and failed sign-ins, sign-outs, session revocations, password changes, completed password resets, password-reset requests, email verification, and token-key compromise. A reset request for an unknown account is recorded too; the caller sees no difference.
+- **Transactions:** a successful action records its event in the same transaction. A failed sign-in is recorded in a separate short transaction after the rollback; if that write fails, the user still gets the normal refusal and an alert is raised.
+- **Writer access:** the function's owner has `INSERT` only. `nexus_app` may execute the function. The key-compromise event is written only by the emergency procedure ([ADR-005](decisions/ADR-005-RLS-AND-DATABASE-SESSIONS.md) §2.8.8.5).
+
+| Column | Type | Notes |
+|---|---|---|
+| `id` | uuid PK | Generated in the application, like every other ID |
+| `event_type` | text NOT NULL | `CHECK` against the event types above |
+| `user_id` | uuid NULL | Only if an account matched. Not a foreign key |
+| `reason_code` | text NULL | Failed sign-ins only: `unknown_account`, `wrong_password`, `account_disabled` or `rate_limited`. NULL for every other event. Enforced by a `CHECK` |
+| `key_id` | text NULL | Token-key compromise only |
+| `ip`, `user_agent`, `request_id` | inet / text / text, NULL | |
+| `occurred_at` | timestamptz NOT NULL DEFAULT `now()` | Generated by the database; never supplied |
+
+The table never holds a submitted email address, a hash of one, or free text.
+
+The no-reader policy (C16) is sufficient for that migration and for Phase 2 exit criterion 8; neither needs a reader decision. `OQ-35` stays **Open** only for whether a reader should ever be approved. The events that `OQ-19` requires are unchanged; its Owner/Admin visibility is clarified to cover `audit_events` only (C14). Phase 2 audit logging is not complete until these rules are implemented and tested ([DEVELOPMENT_ROADMAP](DEVELOPMENT_ROADMAP.md), Phase 2 exit criterion 8).
 
 ### 4.7 `sessions` (global) — [ADR-003](decisions/ADR-003-AUTHENTICATION-AND-SESSIONS.md)
 
@@ -174,36 +205,37 @@ The no-reader policy (C16) is sufficient for that migration and for Phase 2 exit
 | `user_id` | uuid NOT NULL FK → `users` | Index `(user_id)` for "log out everywhere" and the device list |
 | `token_hash` | bytea UNIQUE NOT NULL | `sha256` of the cookie token. The raw token is never stored. |
 | `created_at`, `last_seen_at` | timestamptz NOT NULL | `last_seen_at` updates are throttled |
-| `idle_expires_at`, `absolute_expires_at` | timestamptz NOT NULL | Values **Open** (`OQ-26`) |
+| `idle_expires_at`, `absolute_expires_at` | timestamptz NOT NULL | 24 hours and 14 days (*project owner, 2026-12-25*; [ADR-003](decisions/ADR-003-AUTHENTICATION-AND-SESSIONS.md) §2.10; review signed off, `OQ-26` closed) |
 | `auth_methods` | text[] NOT NULL | e.g. `{password}`. Reserved for future MFA/SSO policy checks. |
 | `auth_tenant_id` | uuid NULL | NULL for password sessions. Reserved: a future SSO session is bound to the tenant whose identity provider authenticated it. |
 | `user_agent`, `ip` | text NULL / inet NULL | For the device list and audit |
 | `revoked_at` | timestamptz NULL | |
 
-Expired and revoked rows are deleted by a maintenance job. Sessions are **not** tenant-bound; tenant access is verified per request.
+Expired and revoked rows are deleted by a maintenance job, which does not run before `OQ-11` is resolved *(project owner, 2026-12-25)*. Sessions are **not** tenant-bound; tenant access is verified per request.
 
 *Revision 2.7 — grants on the identity tables (`tenants`, `users`, `user_credentials`, `sessions`) are column-level and listed in [ADR-005](decisions/ADR-005-RLS-AND-DATABASE-SESSIONS.md) §2.8.8.3–§2.8.8.4.* In summary:
 
 - `users.email`, `users.status`, `tenants.slug`, `tenants.status` and `tenants.plan` are not updatable by `nexus_app`;
 - `user_credentials` updates are limited to `secret_hash` and `last_used_at`;
 - `sessions` updates are limited to `last_seen_at`, `idle_expires_at` and `revoked_at`;
+- *(2026-12-24)* `created_at` is not insertable by `nexus_app` on any of the four tables; `sessions.revoked_at` must be NULL on insert, and the `id` of `sessions` and `user_credentials` is immutable, for every role;
 - `DELETE` is not granted on `users`, `tenants`, `user_credentials` or `tenant_memberships`.
 
-RLS on `users` and `tenants` is a recommended, **Open** refinement (`OQ-33`).
+There is **no RLS on `users` or `tenants` in Phase 2** *(project owner, 2026-12-25)*; grants and the existing security controls apply, and no cross-tenant access is allowed. RLS there stays an **Open** refinement for later (`OQ-33`).
 
 ### 4.8 `outbox_events` (global) — [ADR-005](decisions/ADR-005-RLS-AND-DATABASE-SESSIONS.md) §2.8
 
-`id`, `tenant_id` (uuid NULL — routing only, not a foreign key, so a tenant purge is not blocked), `event_type`, `payload jsonb` (**identifiers only**; no business content, no tokens or secrets), `created_at`, `dispatched_at`, `attempts`, `last_error`; *revision 2.3, revised 2.4, email events only:* `dispatch_generation bigint NOT NULL DEFAULT 0` (incremented by the relay on each committed dispatch or redispatch), `mail_lease_generation bigint NOT NULL DEFAULT 0` (monotonic fencing counter; never reset), `mail_lease_until`, `mail_lease_holder` (diagnostic only), `mail_completed_at`, `mail_outcome` (`sent` \| `skipped` \| `cancelled`). Revision 2.4 replaces `mail_lease_id` with `mail_lease_generation` ([ADR-005](decisions/ADR-005-RLS-AND-DATABASE-SESSIONS.md) §2.8.4). *Revision 2.5:* `mail_send_generations bigint[] NOT NULL DEFAULT '{}'` (generations authorized to send; cardinality `CHECK` bounded by the maximum attempts), `mail_provider_message_id text` (write-once; `CHECK` 1–255 printable ASCII), `mail_completed_generation bigint` (write-once). A `BEFORE UPDATE` guard trigger enforces column transitions: immutable identity columns, +1-only generation changes, write-once completion ([ADR-005](decisions/ADR-005-RLS-AND-DATABASE-SESSIONS.md) §2.8.5.5). *Revision 2.6:* guards also run `BEFORE INSERT` (initial state) and `BEFORE DELETE` (an email event may be deleted only after completion or after its delivery window); every guard trigger is `ENABLE ALWAYS`, named `zz_guard_<table>` so it fires last, owned by `nexus_migrator`, not `SECURITY DEFINER`; the relay cannot read `payload`; a redispatch resets `dispatched_at` ([ADR-005](decisions/ADR-005-RLS-AND-DATABASE-SESSIONS.md) §2.8.6). Partial index on `(created_at) WHERE dispatched_at IS NULL` for the relay. Dispatched rows are removed after a retention window (value Open).
+`id`, `tenant_id` (uuid NULL — routing only, not a foreign key, so a tenant purge is not blocked), `event_type`, `payload jsonb` (**identifiers only**; no business content, no tokens or secrets), `created_at`, `dispatched_at`, `attempts`, `last_error`; *revision 2.3, revised 2.4, email events only:* `dispatch_generation bigint NOT NULL DEFAULT 0` (incremented by the relay on each committed dispatch or redispatch), `mail_lease_generation bigint NOT NULL DEFAULT 0` (monotonic fencing counter; never reset), `mail_lease_until`, `mail_lease_holder` (diagnostic only), `mail_completed_at`, `mail_outcome` (`sent` \| `skipped` \| `cancelled`). Revision 2.4 replaces `mail_lease_id` with `mail_lease_generation` ([ADR-005](decisions/ADR-005-RLS-AND-DATABASE-SESSIONS.md) §2.8.4). *Revision 2.5:* `mail_send_generations bigint[] NOT NULL DEFAULT '{}'` (generations authorized to send; append-only, existing entries never changed, removed or reordered; cardinality `CHECK` enforces the authorized send-generation limit, `OQ-30`: **3**, independently for each outbox event, not per invitation), `mail_provider_message_id text` (`CHECK` 1–255 printable ASCII) and `mail_completed_generation bigint`, both immutable once `mail_completed_at` is set. A `BEFORE UPDATE` guard trigger enforces column transitions: immutable identity columns, +1-only generation changes, completion columns immutable once complete ([ADR-005](decisions/ADR-005-RLS-AND-DATABASE-SESSIONS.md) §2.8.5.5). *Revision 2.6:* guards also run `BEFORE INSERT` (initial state) and `BEFORE DELETE` (an email event may be deleted only after completion or after its delivery window); every guard trigger is `ENABLE ALWAYS`, named `zz_guard_<table>` so it fires last, owned by `nexus_migrator`, not `SECURITY DEFINER`; the relay cannot read `payload`; a redispatch resets `dispatched_at` ([ADR-005](decisions/ADR-005-RLS-AND-DATABASE-SESSIONS.md) §2.8.6). Partial index on `(created_at) WHERE dispatched_at IS NULL` for the relay. **Retention** (`OQ-30`; *project owner, 2026-12-25*): 720 hours, counted from `mail_completed_at` for completed email events, from `completed_at` for completed non-email events, and from `failed_at` for permanently failed events. **Three new columns** are approved: `completed_at timestamptz NULL` (non-email events only, set when the relay has successfully published the event) and `failed_at timestamptz NULL` (permanent failure), and *(2026-12-25)* `failure_code text NULL`, set exactly when `failed_at` is set, with one of `retries_exhausted`, `window_expired`, `rejected_recipient`, `rejected_content` or `rejected_other`. At most one of `mail_completed_at`, `completed_at` and `failed_at` is ever set. The new columns are NULL on insert, the timestamps are generated by the database, and all three are immutable once set and never supplied, backdated or changed by the application, so the `nexus_app` `INSERT` grant excludes them, and also `mail_completed_at`. They are written only through narrowly scoped privileged functions; the relay has no direct `UPDATE` on them ([ADR-005](decisions/ADR-005-RLS-AND-DATABASE-SESSIONS.md) §2.8.8.1). A retention change needs a reviewed migration. No automated deletion runs before `OQ-11` is resolved and retention is authorized.
 
-**Access (revision 2.1, [ADR-005](decisions/ADR-005-RLS-AND-DATABASE-SESSIONS.md) §2.8.1):** RLS enabled and forced, with role-specific policies. `nexus_app` has `INSERT` only, limited by a `WITH CHECK` policy to its current tenant context (or `tenant_id NULL` when there is none). Only `nexus_outbox_relay` can `SELECT`, `UPDATE` (`dispatched_at`, `dispatch_generation`, `attempts`, `last_error`) and `DELETE`. *Revision 2.4:* `nexus_app`'s `INSERT` check also requires the dispatch and lease columns to be in their initial state; only the relay can mark an event dispatched. *Revision 2.3, split in 2.7:* the three mail-function owners can read only their listed columns of email events and update only their own `mail_*` columns (lease columns: prepare owner; `mail_send_generations`: token owner; completion columns: complete owner and, when closing as skipped, prepare owner) ([ADR-005](decisions/ADR-005-RLS-AND-DATABASE-SESSIONS.md) §2.8.8.1); `nexus_mailer` has no direct access ([ADR-005](decisions/ADR-005-RLS-AND-DATABASE-SESSIONS.md) §2.8.3). Email events are not deleted before `mail_completed_at` is set or their delivery window has ended.
+**Access (revision 2.1, [ADR-005](decisions/ADR-005-RLS-AND-DATABASE-SESSIONS.md) §2.8.1):** RLS enabled and forced, with role-specific policies. `nexus_app` has `INSERT` only, limited by a `WITH CHECK` policy to its current tenant context (or `tenant_id NULL` when there is none). *2026-12-24:* it cannot supply `created_at`, `attempts` or `last_error`, nor *(2026-12-25)* `mail_completed_at`, `completed_at`, `failed_at` or `failure_code`; a guard requires `attempts` 0 and `last_error` NULL on insert, for every role. Only `nexus_outbox_relay` can `SELECT`, `UPDATE` (`dispatched_at`, `dispatch_generation`, `attempts`, `last_error`) and `DELETE`. *Revision 2.4:* `nexus_app`'s `INSERT` check also requires the dispatch and lease columns to be in their initial state; only the relay can mark an event dispatched. *Revision 2.3, split in 2.7:* the three mail-function owners can read only their listed columns of email events and update only their own `mail_*` columns (lease columns: prepare owner; `mail_send_generations`: token owner; completion columns: complete owner and, when closing as skipped, prepare owner) ([ADR-005](decisions/ADR-005-RLS-AND-DATABASE-SESSIONS.md) §2.8.8.1); `nexus_mailer` has no direct access ([ADR-005](decisions/ADR-005-RLS-AND-DATABASE-SESSIONS.md) §2.8.3). Email events are not deleted before `mail_completed_at` is set or their delivery window has ended.
 
 ### 4.9 `auth_tokens` (global) — revision 2.1, [ADR-005](decisions/ADR-005-RLS-AND-DATABASE-SESSIONS.md) §2.8.2
 
-Email-verification and password-reset tokens: `id`, `user_id` (FK → `users`), `purpose` (`email_verification` \| `password_reset`), `outbox_event_id` (unique), `token_hash` (unique; NULL until the email-delivery worker records it), `key_id` (identifier of the key active when the row was created), `created_at`, `expires_at` (fixed when the row is created), `sent_at`, `consumed_at`, `superseded_at`.
+Email-verification and password-reset tokens: `id`, `user_id` (FK → `users`), `purpose` (`email_verification` \| `password_reset`), `outbox_event_id` (unique), `token_hash` (unique; NULL until the email-delivery worker records it), `key_id` (identifier of the key active when the row was created), `created_at`, `expires_at` (fixed when the row is created), `sent_at`, `consumed_at`, `superseded_at`. *(Project owner, 2026-12-25)* Index `(user_id)`, for superseding a user's reset tokens; no documented or prototype index covers it, and this is checked again when the migration is written ([ADR-005](decisions/ADR-005-RLS-AND-DATABASE-SESSIONS.md) §2.8.8.2).
 
-*Revision 2.7 (Proposed):* consumption moves into `auth_consume_token` (owner `nexus_token_consume_owner`); `nexus_app` then has `SELECT (id, user_id, purpose, expires_at, consumed_at, superseded_at)`, `UPDATE (superseded_at)` and no access to `token_hash` ([ADR-005](decisions/ADR-005-RLS-AND-DATABASE-SESSIONS.md) §2.8.8.2). *Revision 2.6:* `nexus_app` has column-level `INSERT` (`id`, `user_id`, `purpose`, `outbox_event_id`, `key_id`, `created_at`, `expires_at`) and `UPDATE` (`consumed_at`, `superseded_at`) only; a `BEFORE INSERT` guard requires `token_hash`, `sent_at`, `consumed_at`, `superseded_at` NULL, so **no token can exist except through the mail path**; a `BEFORE DELETE` guard allows deleting only rows past the retention period ([ADR-005](decisions/ADR-005-RLS-AND-DATABASE-SESSIONS.md) §2.8.6.2–§2.8.6.3). *Revision 2.5:* `CHECK (octet_length(token_hash) = 32)`; a `BEFORE UPDATE` guard trigger makes `user_id`, `purpose`, `outbox_event_id`, `key_id`, `created_at`, `expires_at` immutable, allows `token_hash` only to go from NULL to a value (never changed or cleared), and makes `sent_at`, `consumed_at`, `superseded_at` write-once ([ADR-005](decisions/ADR-005-RLS-AND-DATABASE-SESSIONS.md) §2.8.5.5). *Revision 2.4:* `token_hash` is persisted and committed **before** the email is sent; the plaintext token is never stored ([ADR-005](decisions/ADR-005-RLS-AND-DATABASE-SESSIONS.md) §2.8.4.1). *Revision 2.2:* the token is derived from a canonical, domain-separated HMAC input binding purpose, event, tenant, user, subject and expiry (ADR-005 §2.8.2 b). Only the email-delivery worker can write `token_hash` and `sent_at`, and only through the `SECURITY DEFINER` mail functions (ADR-005 §2.8.3). `nexus_mailer` has no direct table access.
+*Revision 2.7 (adopted by the project owner, 2026-12-25; function contract approved the same day):* consumption moves into `auth_consume_token` (owner `nexus_token_consume_owner`); `nexus_app` then has `SELECT (id, user_id, purpose, expires_at, consumed_at, superseded_at)`, `UPDATE (superseded_at)` and no access to `token_hash` ([ADR-005](decisions/ADR-005-RLS-AND-DATABASE-SESSIONS.md) §2.8.8.2). *Revision 2.6 (grants now in [ADR-005](decisions/ADR-005-RLS-AND-DATABASE-SESSIONS.md) §2.8.8.4):* `nexus_app` has column-level `INSERT` (`id`, `user_id`, `purpose`, `outbox_event_id`, `key_id`, `expires_at`; *2026-12-24:* no longer `created_at`) and `UPDATE` (`consumed_at`, `superseded_at`) only; a `BEFORE INSERT` guard requires `token_hash`, `sent_at`, `consumed_at`, `superseded_at` NULL, so **no token can exist except through the mail path**; a `BEFORE DELETE` guard allows deleting only rows past the retention period (168 hours, `OQ-30`; no automated deletion before `OQ-11` is resolved) (guards: [ADR-005](decisions/ADR-005-RLS-AND-DATABASE-SESSIONS.md) §2.8.6.2). *Revision 2.5:* `CHECK (octet_length(token_hash) = 32)`; a `BEFORE UPDATE` guard trigger makes `user_id`, `purpose`, `outbox_event_id`, `key_id`, `created_at`, `expires_at` immutable, allows `token_hash` only to go from NULL to a value (never changed or cleared), and makes `sent_at`, `consumed_at`, `superseded_at` write-once; *2026-12-24:* `consumed_at` and `superseded_at`, when first set, are not earlier than the transaction start ([ADR-005](decisions/ADR-005-RLS-AND-DATABASE-SESSIONS.md) §2.8.5.5). *Revision 2.4:* `token_hash` is persisted and committed **before** the email is sent; the plaintext token is never stored ([ADR-005](decisions/ADR-005-RLS-AND-DATABASE-SESSIONS.md) §2.8.4.1). *Revision 2.2:* the token is derived from a canonical, domain-separated HMAC input binding purpose, event, tenant, user, subject and expiry (ADR-005 §2.8.2 b). Only the email-delivery worker can write `token_hash` and `sent_at`, and only through the `SECURITY DEFINER` mail functions (ADR-005 §2.8.3). `nexus_mailer` has no direct table access.
 
-The token is derived deterministically from the event, so a retried task reproduces the same token. Only its SHA-256 hash is stored. Consumption is a single conditional update. A new request supersedes the user's older unconsumed tokens of the same purpose. Lifetimes are **Open**.
+The token is derived deterministically from the event, so a retried task reproduces the same token. Only its SHA-256 hash is stored. Consumption locks the row, then makes a single conditional update (A5-5a, ADR-005 §2.8.2 f). A new request supersedes the user's older unconsumed tokens of the same purpose. Lifetimes (`OQ-30`; *project owner, 2026-12-25*): email verification 24 hours, password reset 30 minutes.
 
 ---
 
@@ -313,7 +345,7 @@ Additional policies (illustrative only):
 
 | Table | Policy | Purpose |
 |---|---|---|
-| `tenant_memberships` | `member_self_read`: `FOR SELECT USING (user_id = NULLIF(current_setting('app.user_id', true), '')::uuid)` | Tenant-less `myTenants` |
+| `tenant_memberships` | `member_self_read`: `FOR SELECT TO nexus_app USING (user_id = NULLIF(current_setting('app.user_id', true), '')::uuid)` | Tenant-less `myTenants` |
 | `invitations` | `invitation_lookup`: `FOR SELECT TO nexus_invitation_lookup USING (true)` | Used only by the secured lookup function |
 
 Full details are in [TENANT_ISOLATION](TENANT_ISOLATION.md) §5 and [ADR-005](decisions/ADR-005-RLS-AND-DATABASE-SESSIONS.md) §2.3–§2.4.
@@ -332,14 +364,16 @@ Full details are in [TENANT_ISOLATION](TENANT_ISOLATION.md) §5 and [ADR-005](de
 - Alembic revisions are generated, **reviewed by hand**, and never edited after they are merged.
 - RLS policies, grants, triggers and `CHECK` constraints are written explicitly in migrations, because autogenerate does not detect them.
 - Backwards-compatible **expand → migrate → contract** changes, so a deployment never needs downtime (`R-13`).
-- `CREATE INDEX CONCURRENTLY` on large tables, and a `lock_timeout` set in migrations.
+- `CREATE INDEX CONCURRENTLY` on large tables, after a separate review of its lock handling, and a `lock_timeout` of **2 seconds** set transaction-locally at the start of every migration transaction, before Alembic accesses its version table *(project owner, 2026-12-25; decided, not implemented; [ADR-005](decisions/ADR-005-RLS-AND-DATABASE-SESSIONS.md) §2.6)*. A timeout rolls the migration back; there is no automatic retry.
 - Migrations run as `nexus_migrator`. The application runs as `nexus_app`.
+- Alembic's version table is in the `nexus_meta` schema, which the cluster administrator creates during bootstrap ([ADR-005](decisions/ADR-005-RLS-AND-DATABASE-SESSIONS.md) §2.1).
+- A backfill of historical values into a protected timestamp (§1) needs a separately reviewed migration procedure, because the guards apply to `nexus_migrator` too.
 - `nexus_migrator` is `NOBYPASSRLS`. Because `FORCE ROW LEVEL SECURITY` applies to the owner, **data migrations that touch tenant rows loop over tenants**, setting `app.tenant_id` with `set_config(..., true)` in each tenant's transaction ([ADR-005](decisions/ADR-005-RLS-AND-DATABASE-SESSIONS.md) §2.1.1). A `BYPASSRLS` data-migration role is **Open** and needs an ADR amendment.
 - RLS policies, the invitation lookup function, roles and grants are written by hand. Any change to them needs security review.
 
 ## 9. Open Design Points
 
-1. Primary keys: `bigint` was rejected. UUIDv7 vs. UUIDv4 is **conditional** on `OQ-21` ([ADR-006](decisions/ADR-006-PRIMARY-KEYS.md)).
+1. Primary keys: `bigint` was rejected. UUIDv7 is decided (ADR-006, accepted 2026-12-25 within its §2.2 scope), with the UUIDv4 fallback conditions in force ([ADR-006](decisions/ADR-006-PRIMARY-KEYS.md)).
 2. The rich-text document schema for `tasks.description` and `comments.body`. Structured content is Agreed (review); the details are **Deferred** to [ADR-009](decisions/ADR-009-RICH-TEXT-FORMAT.md).
-3. Whether `audit_events` and `task_activity` are partitioned from the start.
-4. Whether email uniqueness uses `citext` (an extension) or a lower-cased unique index. A lower-cased index is proposed so that no extension is needed.
+3. Whether `task_activity` is partitioned from the start. *Decided (project owner, 2026-12-25):* `audit_events` is not partitioned in Phase 2.
+4. *Decided (project owner, 2026-12-25):* email uniqueness uses lowercase text with a unique constraint and a lowercase `CHECK`; `citext` is not used.

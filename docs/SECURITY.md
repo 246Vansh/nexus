@@ -3,7 +3,7 @@
 | | |
 |---|---|
 | **Status** | **Approved as the Phase 1 baseline** by the project owner, 2026-12-24, as of commit `22452b7`. Items marked Open, Proposed or Deferred keep that status. Phase 1 is not authorized by this approval |
-| **Last updated** | 2026-12-24 (`OQ-19` visibility clarified by the project owner, §9); before that 2026-12-12 (revision 2.7 — see [REVISION_SUMMARY](REVISION_SUMMARY.md)) |
+| **Last updated** | 2026-12-25 (**Phase 2 authorized** by the project owner, [DEVELOPMENT_ROADMAP](DEVELOPMENT_ROADMAP.md) §1.1); earlier the same day (Batches 1 to 5 and the design-decision closures, ADR-005 §6, points 9 and 10; Phase 2 not authorized); earlier the same day (`auth_consume_token` adoption recorded, §4.8); before that 2026-12-24 (`OQ-19` visibility clarified by the project owner, §9); before that 2026-12-12 (revision 2.7 — see [REVISION_SUMMARY](REVISION_SUMMARY.md)) |
 | **Related** | [TENANT_ISOLATION](TENANT_ISOLATION.md) (multi-tenant controls live there), [SYSTEM_ARCHITECTURE](SYSTEM_ARCHITECTURE.md) §5–§7, [GRAPHQL_ARCHITECTURE](GRAPHQL_ARCHITECTURE.md) §6–§9, [ADR-003](decisions/ADR-003-AUTHENTICATION-AND-SESSIONS.md), [ADR-007](decisions/ADR-007-GRAPHQL-CLIENT.md), [ADR-008](decisions/ADR-008-OBJECT-STORAGE.md), [ADR-009](decisions/ADR-009-RICH-TEXT-FORMAT.md), [TESTING](TESTING.md) |
 
 This document sets the security baseline for Nexus. The target is the **OWASP ASVS Level 2** controls that apply to the system (NFR-02). Tenant isolation is the most important security property and has its own document.
@@ -39,10 +39,10 @@ Trust boundaries: **browser ↔ API** (untrusted input), **API ↔ PostgreSQL/Re
 | Password storage | **Argon2id** using the **`argon2-cffi`** library (`OQ-23`, Answered by the project owner, 2026-12-19). Parameters are tuned against the production hardware; the values still depend on the hosting target (`OQ-09`). |
 | Password policy | Minimum 12 characters, no forced composition rules (following NIST SP 800-63B), checked against known-breached passwords (`OQ-23`, Answered, 2026-12-19) |
 | Breached-password check | **Have I Been Pwned Pwned Passwords API, k-anonymity.** Runs on registration, password change and password reset. The application computes the SHA-1 hash locally, sends **only its first five characters**, and compares the returned suffixes locally. The password and the full hash are **never** sent. **Fail closed:** if HIBP is unavailable, the password-setting operation is rejected. Outbound requests are permitted **only** to the fixed, approved HIBP endpoint, for this purpose (§4.6). |
-| Brute-force protection | Rate limits per account and per IP (Redis), with progressive delay. Responses look the same whether or not the email exists (`R-11`). |
+| Brute-force protection | Rate limits per account and per IP (Redis), with progressive delay; values, and refusal of sign-in while Redis is unavailable, in [ADR-003](decisions/ADR-003-AUTHENTICATION-AND-SESSIONS.md) §2.10 (*project owner, 2026-12-25*). Responses look the same whether or not the email exists (`R-11`). |
 | Email verification | **Required** before the user can create or join a tenant |
-| Sessions | Opaque token (≥ 256 bits), stored as a hash in **PostgreSQL**; cookie `__Host-nexus_session; Secure; HttpOnly; Path=/; SameSite=Lax`, no `Domain`; rotated on login, password change and authentication-strength change; idle plus absolute expiry (values **Open**, `OQ-26`) |
-| Logout | Server-side revocation. "Log out everywhere" is supported. A password reset ends all sessions. |
+| Sessions | Opaque token (≥ 256 bits), stored as a hash in **PostgreSQL**; cookie `__Host-nexus_session; Secure; HttpOnly; Path=/; SameSite=Lax`, no `Domain`; rotated on login, password change and authentication-strength change; idle expiry 24 hours, absolute expiry 14 days (*project owner, 2026-12-25*; security review signed off, `OQ-26` closed) |
+| Logout | Server-side revocation. "Log out everywhere" is supported. A password reset ends all sessions; *(2026-12-25)* a password change ends all other sessions. |
 | Tokens (invitations, password resets, email verification) | High-entropy, stored **hashed**, single-use, short expiry. Derived by the restricted email-delivery worker from a canonical, domain-separated HMAC input bound to purpose, event, tenant, user, subject and expiry; consumed atomically; superseded by newer requests (revision 2.2, [ADR-005](decisions/ADR-005-RLS-AND-DATABASE-SESSIONS.md) §2.8.2). Never placed in the outbox, Celery messages, Redis or logs. *Revision 2.4:* the plaintext token exists only in the email-delivery worker's memory and is transmitted only inside the email body to the provider; its hash is committed before sending; link rewriting and click tracking are disabled for these emails; *Revision 2.5:* the link carries the token in the **URL fragment** (Proposed, `OQ-31`, [ADR-003](decisions/ADR-003-AUTHENTICATION-AND-SESSIONS.md) §2.9): never sent to servers or in `Referer`; removed from the address bar immediately; held only in memory; no third-party scripts on landing routes. The database cannot verify that a stored hash matches the emailed token, or that a reported provider success is genuine; both are explicit trust boundaries on the email-delivery worker, narrowed by checks in [ADR-005](decisions/ADR-005-RLS-AND-DATABASE-SESSIONS.md) §2.8.5. |
 | MFA | **Deferred.** Data-model and session hooks exist (`user_credentials.kind`, `sessions.auth_methods`). Gate: first customer requirement or before the public beta. |
 | SSO (OIDC/SAML), SCIM | **Deferred**, same gate. Needs its own ADR. |
@@ -104,10 +104,11 @@ There are no user-supplied URLs fetched by the server in the MVP scope. The only
 
 The full role-versus-operation matrix, `PUBLIC` revocations and guard-trigger hardening are in [ADR-005](decisions/ADR-005-RLS-AND-DATABASE-SESSIONS.md) §2.8.6. In summary:
 - no runtime role is a superuser, has `BYPASSRLS`, owns a table, holds `TRUNCATE`, `TRIGGER` or `REFERENCES`, is a member of the migrator, owner or predefined roles, or may `SET session_replication_role`;
+- `PUBLIC` has no `CONNECT` or `TEMPORARY` on the application database or on `postgres`, `template1` and `template0`, so a Nexus login role reaches the application database only (project owner, 2026-12-25; [ADR-005](decisions/ADR-005-RLS-AND-DATABASE-SESSIONS.md) §2.1);
 - guard triggers are `ENABLE ALWAYS`;
 - every `SECURITY DEFINER` function is on a reviewed allow-list;
-- *(revision 2.7)* each `SECURITY DEFINER` function has its own `NOLOGIN` owner holding only that function's column privileges (three mail owners; proposed `nexus_token_consume_owner`);
-- token consumption is proposed to move into `auth_consume_token`, which removes `nexus_app`'s access to token hashes. This is justified by correctness, not as protection against a compromised `nexus_app`, which can still rewrite password hashes ([ADR-005](decisions/ADR-005-RLS-AND-DATABASE-SESSIONS.md) §2.8.8).
+- *(revision 2.7)* each `SECURITY DEFINER` function has its own `NOLOGIN` owner holding only that function's column privileges (three mail owners; `nexus_token_consume_owner`, adopted 2026-12-25; one owner for each of the three outbox terminal-state functions and one for the global security-event writer, 2026-12-25);
+- token consumption moves into `auth_consume_token` (adopted by the project owner, 2026-12-25; function contract approved the same day), which removes `nexus_app`'s access to token hashes. This is justified by correctness, not as protection against a compromised `nexus_app`, which can still rewrite password hashes ([ADR-005](decisions/ADR-005-RLS-AND-DATABASE-SESSIONS.md) §2.8.8).
 
 These are design requirements. They are demonstrated by the catalog and privilege tests ([TESTING](TESTING.md) §5.5), not by this document.
 
@@ -123,9 +124,10 @@ Sensitive operations need extra protection:
 
 | Operation | Extra control |
 |---|---|
-| Change a member's role to `owner`/`admin` | Owner only; audited |
-| Remove the last owner | Blocked |
-| Delete a tenant | Owner only; re-authentication (proposed); delayed purge; deletion request audited (`OQ-19`) |
+| Give or remove the `owner`/`admin` role, or invite, resend or revoke for these roles | Owner only; audited. All Phase 2 tenant permissions: [SYSTEM_ARCHITECTURE](SYSTEM_ARCHITECTURE.md) §7.1 |
+| Remove the last owner | Blocked, with a lock on the active Owner rows *(2026-12-25)* |
+| Deactivate a member *(2026-12-25)* | Owners: anyone. Admins: Members and Guests only |
+| Delete a tenant | *Not in Phase 2 (project owner, 2026-12-25).* Owner only; re-authentication (proposed); delayed purge; deletion request audited (`OQ-19`) |
 | Export tenant data | Admin+; audited; download link expires |
 
 ## 6. Data Protection
@@ -159,8 +161,8 @@ Sensitive operations need extra protection:
 | Log type | Content | Retention |
 |---|---|---|
 | Application logs | Structured: `request_id`, `tenant_id`, `user_id`, operation, latency, error code | **Open** |
-| Audit events | Security-relevant actions ([DATABASE_DESIGN](DATABASE_DESIGN.md) §4.6), MVP scope per `OQ-19` (Answered, project owner, 2026-12-19): successful and failed sign-ins; sign-outs and session revocations; password changes and resets; email verification; invitation creation, acceptance and revocation; membership activation, deactivation and removal; tenant role changes; important tenant settings changes; data exports; tenant deletion requests. Append-only. Visible to tenant Owners and Admins for their own tenant only; no cross-tenant visibility and no platform-operator access (`OQ-13`). *Clarified by the project owner, 2026-12-24:* this visibility covers `audit_events` only; tenant Owners and Admins cannot read account-wide events in `global_security_events` ([DEVELOPMENT_ROADMAP](DEVELOPMENT_ROADMAP.md) §1.1, C14). `audit_events` records only the listed events that have verified tenant context; for those without it, see [DATABASE_DESIGN](DATABASE_DESIGN.md) §4.6.1. | `audit_events` only: 12 months, **provisional** (`OQ-19`), subject to `OQ-11` and future compliance or customer requirements. Retention of `global_security_events` is **unresolved** |
-| Security alerts | Bursts of failed logins, rate-limit spikes, repeated `NOT_FOUND` patterns that suggest ID enumeration | Tooling **Open** (`OQ-14`) |
+| Audit events | Security-relevant actions ([DATABASE_DESIGN](DATABASE_DESIGN.md) §4.6), MVP scope per `OQ-19` (Answered, project owner, 2026-12-19): successful and failed sign-ins; sign-outs and session revocations; password changes and resets; email verification; invitation creation, acceptance and revocation; membership activation, deactivation and removal; tenant role changes; important tenant settings changes; data exports; tenant deletion requests. Append-only. Visible to tenant Owners and Admins for their own tenant only; no cross-tenant visibility and no platform-operator access (`OQ-13`). *Clarified by the project owner, 2026-12-24:* this visibility covers `audit_events` only; tenant Owners and Admins cannot read account-wide events in `global_security_events` ([DEVELOPMENT_ROADMAP](DEVELOPMENT_ROADMAP.md) §1.1, C14). `audit_events` records only the listed events that have verified tenant context; for those without it, see [DATABASE_DESIGN](DATABASE_DESIGN.md) §4.6.1. | `audit_events` only: 12 months, **provisional** (`OQ-19`), subject to `OQ-11` and future compliance or customer requirements. `global_security_events`: 12 months, **provisional** (project owner, 2026-12-25), no purge before `OQ-11` is resolved |
+| Security alerts | Bursts of failed logins, rate-limit spikes, repeated `NOT_FOUND` patterns that suggest ID enumeration; *(2026-12-25)* mail failures and failed security-event writes | *(Project owner, 2026-12-25)* Structured logs and counters with fixed codes now; a real alert channel before production. Tooling **Open** (`OQ-14`) |
 
 ## 10. Operational Security
 

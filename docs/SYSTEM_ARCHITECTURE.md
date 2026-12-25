@@ -3,7 +3,7 @@
 | | |
 |---|---|
 | **Status** | **Approved as the Phase 1 baseline** by the project owner, 2026-12-24, as of commit `22452b7`. Items marked Open, Proposed or Deferred keep that status. Phase 1 is not authorized by this approval |
-| **Last updated** | 2026-12-12 (revision 2.7 — see [REVISION_SUMMARY](REVISION_SUMMARY.md)) |
+| **Last updated** | 2026-12-25 (**Phase 2 authorized** by the project owner, [DEVELOPMENT_ROADMAP](DEVELOPMENT_ROADMAP.md) §1.1); earlier the same day (Batches 1 to 5 and the design-decision closures, ADR-005 §6, points 9 and 10; Phase 2 not authorized); earlier the same day (`auth_consume_token` adoption, Celery task limits and the `OQ-11` clean-up restriction recorded); before that 2026-12-12 (revision 2.7 — see [REVISION_SUMMARY](REVISION_SUMMARY.md)) |
 | **Related** | [ADR-001](decisions/ADR-001-TECHNOLOGY-SELECTION.md), [ADR-003](decisions/ADR-003-AUTHENTICATION-AND-SESSIONS.md), [ADR-004](decisions/ADR-004-TENANT-RESOLUTION.md), [ADR-005](decisions/ADR-005-RLS-AND-DATABASE-SESSIONS.md), [ADR-007](decisions/ADR-007-GRAPHQL-CLIENT.md), [GRAPHQL_ARCHITECTURE](GRAPHQL_ARCHITECTURE.md), [TENANT_ISOLATION](TENANT_ISOLATION.md), [SECURITY](SECURITY.md), [DATABASE_DESIGN](DATABASE_DESIGN.md), [TESTING](TESTING.md) |
 
 This document explains how the parts of Nexus fit together and how a request moves through them. Status labels (**Agreed**, **Agreed (review)**, **Proposed**, **Open**, **Deferred**) are defined in [PROJECT_REQUIREMENTS](PROJECT_REQUIREMENTS.md). Open questions refer to the register in [PROJECT_REQUIREMENTS](PROJECT_REQUIREMENTS.md) §6. Where an ADR covers a topic, the ADR is authoritative and this document summarizes it.
@@ -209,9 +209,9 @@ Key properties (details in [ADR-005](decisions/ADR-005-RLS-AND-DATABASE-SESSIONS
 | Aspect | Decision | Reason |
 |---|---|---|
 | Token type | Opaque random session token (≥ 256 bits), stored as `sha256(token)` | Revocable immediately; carries no data in the browser |
-| Transport | Cookie `__Host-nexus_session`: `Secure; HttpOnly; Path=/; SameSite=Lax`; no `Domain` | Not readable by JavaScript; cannot be set or overwritten by sibling subdomains. `Strict` is **Open** (`OQ-26`). |
+| Transport | Cookie `__Host-nexus_session`: `Secure; HttpOnly; Path=/; SameSite=Lax`; no `Domain` | Not readable by JavaScript; cannot be set or overwritten by sibling subdomains. `Lax` selected by the project owner, 2026-12-25; review signed off, `OQ-26` closed. |
 | Storage | **PostgreSQL `sessions` table** (global). A Redis cache is **Deferred** until measurements justify it. | No eviction risk; per-user listing for "log out everywhere" and a device list |
-| Lifetime | Idle timeout plus absolute timeout (values **Open**, `OQ-26`) | Limits the window in which a stolen session is useful |
+| Lifetime | Idle timeout plus absolute timeout (24 hours and 14 days, project owner, 2026-12-25; review signed off, `OQ-26` closed) | Limits the window in which a stolen session is useful |
 | Rotation | New token on login, on password change and on any change in authentication strength | Prevents session fixation |
 | Tenant binding | None. A session identifies a user. Tenant membership is verified on every request (§6). | Membership changes take effect immediately without touching sessions |
 | CSRF | Nexus middleware on `/auth/*` and `/graphql`: POST only, JSON only, `X-Nexus-Client` header, `Origin` check | See [SECURITY](SECURITY.md) §4.1 |
@@ -269,6 +269,23 @@ Two levels of role-based access control, with checks enforced in the **service l
 
 **Model:** permissions are named actions (`project.create`, `task.update`, `member.invite`, …). Each role maps to a fixed set of permissions defined in code. Custom, tenant-defined roles are out of scope until requested.
 
+#### 7.1 Tenant permissions in Phase 2 (project owner, 2026-12-25)
+
+| Action | Owner | Admin | Member | Guest |
+|---|---|---|---|---|
+| Invite, resend or revoke for the Member or Guest role | Yes | Yes | No | No |
+| Invite, resend or revoke for the Owner or Admin role | Yes | No | No | No |
+| Change a role between Member and Guest | Yes | Yes | No | No |
+| Give or remove the Owner or Admin role | Yes | No | No | No |
+| Deactivate an Owner or Admin | Yes | No | No | No |
+| Deactivate a Member or Guest | Yes | Yes | No | No |
+| Read the tenant's audit events | Yes | Yes | No | No |
+
+- Any signed-in user with a verified email may create a tenant and becomes its Owner.
+- Accepting an invitation never changes a membership that is already active.
+- The last active Owner can be neither deactivated nor given a lower role.
+- Everything not listed is denied. The permission map in code must match this table.
+
 **Enforcement points:**
 
 1. **Service layer (authoritative).** Every use case calls a policy, e.g. `authorize(ctx, "task.update", task)`. The default is deny.
@@ -288,13 +305,13 @@ Authorization failures on a resource that exists in another tenant return `NOT_F
 | Session factory | `expire_on_commit=False` for both |
 | Session scope | One `AsyncSession` per request; the connection is borrowed lazily on the first statement and the session is closed in `finally` |
 | **Concurrency** | **An `AsyncSession` must never be used by more than one asyncio task at a time.** graphql-core resolves sibling query fields concurrently, so the resolver and DataLoader design must prevent shared-session concurrency. A lock around `execute()` alone is **not** accepted. Strategy **Open** (`OQ-22`), chosen by a prototype before Phase 3 ([ADR-005](decisions/ADR-005-RLS-AND-DATABASE-SESSIONS.md) §2.5). |
-| Transactions | One per request (§4), owned by the operation boundary. Services never commit or roll back; they may flush. Domain errors mark the transaction rollback-only ([ADR-005](decisions/ADR-005-RLS-AND-DATABASE-SESSIONS.md) §2.7). |
+| Transactions | *(A1, project owner, 2026-12-25)* Up to three per request, sequential and independent: authentication, tenant verification, then the operation's own transaction (§4), owned by the operation boundary. Services never commit or roll back; they may flush. Domain errors mark the transaction rollback-only ([ADR-005](decisions/ADR-005-RLS-AND-DATABASE-SESSIONS.md) §2.7). |
 | Tenant context | `after_begin` hook sets `app.tenant_id` and `app.user_id` with `set_config(..., true)` on **every** transaction |
 | Tenant scoping | A session-level hook (`do_orm_execute` + `with_loader_criteria`) adds `tenant_id = :ctx` to every query against tenant-scoped models. RLS acts as the backstop (Agreed (review)). See [TENANT_ISOLATION](TENANT_ISOLATION.md) §5. |
 | Lazy loading | Disabled (`lazy="raise"`). Relationships load through explicit `selectinload` or DataLoader. |
-| Timeouts | `statement_timeout`, `lock_timeout` and `idle_in_transaction_session_timeout` per role (`R-05`, `R-06`) |
+| Timeouts | `statement_timeout`, `lock_timeout` and `idle_in_transaction_session_timeout` per role or connection (`R-05`, `R-06`). Values *(project owner, 2026-12-25)*: `statement_timeout` 5 seconds by default for `nexus_app` and the API, 30 seconds for ordinary worker transactions (transaction-local), the relay and the mailer; `lock_timeout` 3 seconds for the API and 5 seconds for ordinary workers (transaction-local), the relay and the mailer, and 2 seconds for migrations (transaction-local; decided, not implemented); `idle_in_transaction_session_timeout` 60 seconds ([ADR-005](decisions/ADR-005-RLS-AND-DATABASE-SESSIONS.md) §2.6) |
 | Pooling | The SQLAlchemy pool per process, `pool_pre_ping=True`, sized from the connection budget formula in [ADR-005](decisions/ADR-005-RLS-AND-DATABASE-SESSIONS.md) §2.6 (values Open until `OQ-09`/`OQ-10`). An external pooler (PgBouncer) is **not** in the stack. Adding one requires an ADR amendment and re-running the pool-reuse tests (`R-07`). |
-| Roles | `nexus_app` (DML only, owns nothing, `NOBYPASSRLS`); `nexus_migrator` (owns the schema, `NOBYPASSRLS`, used only by the migration pipeline); `nexus_invitation_lookup` (`NOLOGIN`, owns the invitation lookup function); `nexus_outbox_relay` (relay process only; the only role that can read the outbox); `nexus_mailer` (email-delivery worker only; no table privileges, executes the mail functions); three `NOLOGIN` owners, one per mail function (`nexus_mail_prepare_owner`, `nexus_mail_token_owner`, `nexus_mail_complete_owner`; revision 2.7), and the proposed `nexus_token_consume_owner` for `auth_consume_token`. See [ADR-005](decisions/ADR-005-RLS-AND-DATABASE-SESSIONS.md) §2.1. |
+| Roles | `nexus_app` (DML only, owns nothing, `NOBYPASSRLS`); `nexus_migrator` (owns the schema, `NOBYPASSRLS`, used only by the migration pipeline); `nexus_invitation_lookup` (`NOLOGIN`, owns the invitation lookup function); `nexus_outbox_relay` (relay process only; the only role that can read the outbox); `nexus_mailer` (email-delivery worker only; no table privileges, executes the mail functions); three `NOLOGIN` owners, one per mail function (`nexus_mail_prepare_owner`, `nexus_mail_token_owner`, `nexus_mail_complete_owner`; revision 2.7), and `nexus_token_consume_owner` for `auth_consume_token` (adopted and contract approved 2026-12-25); *(2026-12-25)* `nexus_outbox_complete_owner`, `nexus_outbox_fail_owner`, `nexus_mail_fail_owner` and `nexus_security_event_owner`, one `NOLOGIN` owner per function. The login roles can connect to the application database only; `PUBLIC` access to `postgres`, `template1` and `template0` is revoked *(2026-12-25)*. See [ADR-005](decisions/ADR-005-RLS-AND-DATABASE-SESSIONS.md) §2.1. |
 
 ---
 
@@ -311,17 +328,17 @@ Authorization failures on a resource that exists in another tenant return `NOT_F
 | Notification digest email | Beat schedule | `email` |
 | Tenant data export | User request | `long` |
 | Tenant deletion / data purge | Operator action (`OQ-11`) | `long` |
-| Expired invitation and session clean-up | Beat schedule | `maintenance` |
+| Expired invitation and session clean-up | Beat schedule; not before `OQ-11` is resolved *(project owner, 2026-12-25)* | `maintenance` |
 
 ### 9.2 Rules
 
 1. **Explicit tenant.** Every tenant-related task takes `tenant_id` as its first argument. A shared task base class sets up the same `TenantContext` and DB-session scoping as an API request. A task with no tenant is a platform task and is explicitly marked as one. See [TENANT_ISOLATION](TENANT_ISOLATION.md) §7.
 2. **IDs, not objects.** Tasks receive identifiers and reload the current state. Serialized ORM objects are never passed.
 3. **Idempotent.** Each task can run more than once safely (at-least-once delivery, `R-12`). Uniqueness keys or status checks prevent duplicate effects such as a second email.
-4. **Transactional outbox (Agreed (review); in Phase 2, confirmed by the project owner, 2026-12-24).** Services write domain events to the global `outbox_events` table **in the same transaction** as the business change. A dedicated relay process, connecting as the restricted `nexus_outbox_relay` role (the API role can only insert events), claims pending rows with `FOR UPDATE SKIP LOCKED`, enqueues the matching Celery task and marks the row dispatched. Payloads contain **identifiers only**, never business content or secrets ([ADR-005](decisions/ADR-005-RLS-AND-DATABASE-SESSIONS.md) §2.8). This replaces the earlier "enqueue after commit" rule, which could lose events.
+4. **Transactional outbox (Agreed (review); in Phase 2, confirmed by the project owner, 2026-12-24).** Services write domain events to the global `outbox_events` table **in the same transaction** as the business change. A dedicated standalone relay process *(2026-12-25: not a Celery worker; checks every 2 seconds)*, connecting as the restricted `nexus_outbox_relay` role (the API role can only insert events), claims pending rows with `FOR UPDATE SKIP LOCKED`, enqueues the matching Celery task and marks the row dispatched. Payloads contain **identifiers only**, never business content or secrets ([ADR-005](decisions/ADR-005-RLS-AND-DATABASE-SESSIONS.md) §2.8). This replaces the earlier "enqueue after commit" rule, which could lose events.
 5. **Token-bearing emails are sent by a restricted email-delivery worker (revision 2.2).** *Revision 2.3 (agreed, `OQ-28`):* the outbox relay and the email-delivery worker are **two separate processes**. The relay holds no token keys; relay-to-mailer messages carry identifiers only (event ID and, since revision 2.4, the dispatch generation). *Revision 2.4:* the mailer can claim only events the relay has committed as dispatched; leases are fenced by a monotonic generation; token hashes are committed before any email is sent (ADR-005 §2.8.4). *Revision 2.5:* completion is accepted only from a send-authorized lease generation and is write-once; guard triggers enforce token-record and outbox column transitions independently of function code (ADR-005 §2.8.5). *Revision 2.6:* guards also cover inserts and deletes, are `ENABLE ALWAYS`, and the full role-versus-operation matrix is in ADR-005 §2.8.6. The worker runs as `nexus_mailer`, a role with **no table privileges**. It resolves the recipient and minimal template data only through narrowly scoped `SECURITY DEFINER` functions, derives the token deterministically from the event (so retries reproduce the same link), and records only its hash. It alone holds the token keys and the email-provider credentials. Plaintext tokens never pass through the outbox, Celery messages, Redis or logs ([ADR-005](decisions/ADR-005-RLS-AND-DATABASE-SESSIONS.md) §2.8.2–§2.8.3). Notification and digest emails (Phase 6) are not covered by this design yet (`OQ-29`).
 6. **Retries.** Exponential backoff with jitter and a bounded number of retries. Permanent failures are logged with the tenant ID and task ID.
-7. **Settings (proposed):** `acks_late=True`, `task_reject_on_worker_lost=True`, a prefetch multiplier of 1 for long tasks, and a Redis visibility timeout longer than the longest task.
+7. **Settings (proposed):** `acks_late=True`, `task_reject_on_worker_lost=True`, a prefetch multiplier of 1 for long tasks, and a Redis visibility timeout longer than the longest task. Task time limits *(project owner, 2026-12-25)*: soft 120 seconds, hard 180 seconds; visibility timeout 240 seconds.
 8. **Sync DB access (Agreed (review), `OQ-17`).** Workers use the **prefork** pool and a separate sync engine created in `worker_process_init`, after the fork. `gevent`/`eventlet` pools and asyncio inside tasks are **not allowed**. Each task run gets its own `Session`; the `TenantTask`/`PlatformTask` base class owns its transaction, and the same `after_begin` hook sets the tenant context.
 9. **Result backend.** Disabled unless a use case needs it. Job status that users can see is stored in PostgreSQL.
 

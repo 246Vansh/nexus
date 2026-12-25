@@ -1,7 +1,9 @@
 # Developer Onboarding
 
 How to run Nexus locally and pass the checks. What may be built, and when, is in the
-[roadmap](DEVELOPMENT_ROADMAP.md). The repository is at Phase 1: an empty foundation, no features.
+[roadmap](DEVELOPMENT_ROADMAP.md). The repository has the empty foundation of Phase 1 and
+the database bootstrap of Phase 2, which is not complete. There are no features yet, and migrations are
+on hold (§2).
 
 ## 1. What you need
 
@@ -19,7 +21,7 @@ and running containers stop with it: keep a WSL terminal open.
 ## 2. Run the stack
 
 ```bash
-cp .env.example .env      # then set POSTGRES_PASSWORD, for example: openssl rand -hex 24
+cp .env.example .env      # then set five different passwords, each with: openssl rand -hex 24
 docker compose up --build --wait
 ```
 
@@ -32,8 +34,22 @@ docker compose logs -f api worker
 docker compose down       # add -v to delete the local database as well
 ```
 
-`migrate` runs once and exits; that is normal. PostgreSQL sets the password only when it creates the
-volume: after changing it in `.env`, run `docker compose down -v`.
+`bootstrap` runs once and exits; that is normal. It creates the database roles
+and schemas of [ADR-005](decisions/ADR-005-RLS-AND-DATABASE-SESSIONS.md) §2.1 on the first start. On
+later starts it only checks them: if anything differs, it lists the differences, changes nothing and
+the stack does not start (`docker compose logs bootstrap`).
+
+- **Updating from Phase 1:** keep your `POSTGRES_PASSWORD` and add the four `NEXUS_*_PASSWORD` values.
+  Your database is kept, including the old `public.alembic_version` table, which is no longer used.
+- **Changing a password:** PostgreSQL sets the administrator's password only when it creates the
+  volume, and `bootstrap` never resets a role's password. After changing one in `.env`, run
+  `docker compose down -v`, which deletes the local database.
+
+**Migrations are on hold,** `0001` included: `migrate` is behind the Compose profile `migrations` and
+does not start. Do not use that profile, and do not run `alembic upgrade`, until the project owner
+authorizes it. The migration `lock_timeout` (2 seconds, transaction-local;
+[ADR-005](decisions/ADR-005-RLS-AND-DATABASE-SESSIONS.md) §2.6) is decided but not implemented yet, and
+the P2-1 comparison is outstanding ([roadmap](DEVELOPMENT_ROADMAP.md) §1.1).
 
 ## 3. Checks before you push
 
@@ -43,6 +59,19 @@ CI (`.github/workflows/ci.yml`) runs the same commands.
 cd backend
 uv sync --locked
 uv run ruff format --check . && uv run ruff check . && uv run mypy && uv run pytest
+```
+
+The database tests drop and create roles and databases, so they need a disposable cluster and refuse
+any other (they check its `cluster_name`):
+
+```bash
+docker run --rm -d --name nexus-test-db --tmpfs /var/lib/postgresql -p 127.0.0.1:55440:5432 \
+  -e POSTGRES_USER=nexus_dev -e POSTGRES_PASSWORD=throwaway -e POSTGRES_DB=nexus \
+  -e POSTGRES_INITDB_ARGS="-c cluster_name=nexus-disposable-test -c idle_in_transaction_session_timeout=60s" \
+  postgres:18.7-trixie
+NEXUS_TEST_ADMIN_URL=postgresql://nexus_dev:throwaway@127.0.0.1:55440/postgres \
+  uv run pytest -m database
+docker stop nexus-test-db
 ```
 
 ```bash

@@ -15,7 +15,7 @@ This repository is the central monorepo for Nexus architecture, documentation, p
 ## Quick Start
 
 ```bash
-cp .env.example .env   # then set POSTGRES_PASSWORD
+cp .env.example .env   # then set the five passwords
 docker compose up --build --wait
 ```
 
@@ -37,7 +37,7 @@ Open <http://localhost:3000>. Setup, checks and common surprises: [Developer Onb
 
 ## Development Status
 
-Nexus is under active development. Phase 1, the empty foundation, is in progress: the application has no features yet and is not ready for production.
+Nexus is under active development. Phase 2 has started with the database bootstrap (roles, access and empty schemas) and is not complete. Database migrations are on hold. The application has no features yet and is not ready for production.
 
 ## Repository Strategy
 

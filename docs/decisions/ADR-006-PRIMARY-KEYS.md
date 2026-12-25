@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| **Status** | Proposed — **conditional**. Not approved. Revision 2.1: the condition was evaluated against the proposed runtimes (§2.2.1). The Python and PostgreSQL UUIDv7 capability conditions are met; the rest of the toolchain was smoke-checked on 2026-12-22 (§2.2.1). This does not accept the ADR. UUIDv7 was selected by the project owner on 2026-12-19 under §2.2. |
+| **Status** | **Accepted within the verified scope of §2.2** (project owner, 2026-12-25): UUIDv7, also for `tenants.id`; the UUIDv4 fallback conditions stay in force. *Before that:* Proposed, conditional. Revision 2.1: the condition was evaluated against the proposed runtimes (§2.2.1). The Python and PostgreSQL UUIDv7 capability conditions are met; the rest of the toolchain was smoke-checked on 2026-12-22 (§2.2.1). That check alone did not accept the ADR. UUIDv7 was selected by the project owner on 2026-12-19 under §2.2. |
 | **Date** | 2026-12-12 |
 | **Resolves** | `OQ-16` (once the condition in §2.2 is settled) |
 | **Related** | [DATABASE_DESIGN](../DATABASE_DESIGN.md) §1 and §9, [GRAPHQL_ARCHITECTURE](../GRAPHQL_ARCHITECTURE.md) §3 |
@@ -53,9 +53,11 @@ Runtime versions proposed in [ADR-001](ADR-001-TECHNOLOGY-SELECTION.md) §2.1 (`
 
 The Python 3.14.11 `uuid.uuid7()` and PostgreSQL 18.7 `uuidv7()` capability checks passed in isolated G1 verification. The rest of the selected toolchain was smoke-checked on Python 3.14.11 on 2026-12-22. This decision selects the UUID version only; it does **not** accept ADR-006 as a whole.
 
-**Fallback stays in force.** If the G1 toolchain check fails and Python is pinned below 3.14 as a result, this ADR reverts to **UUIDv4** (§2.2), unless a UUIDv7 package is separately approved. The `tenants.id` variation in §2.4 remains **Open**.
+**Fallback stays in force.** If the G1 toolchain check fails and Python is pinned below 3.14 as a result, this ADR reverts to **UUIDv4** (§2.2), unless a UUIDv7 package is separately approved. The `tenants.id` variation in §2.4 was Open until 2026-12-25; it is **not adopted**.
 
-This evaluation does not make the ADR Accepted. Acceptance of ADR-006 as a whole still requires a separate formal project-owner decision.
+This evaluation did not make the ADR Accepted.
+
+**Acceptance (project owner, 2026-12-25).** ADR-006 is accepted within the verified scope of §2.2. UUIDv7 is used for every primary key, including `tenants.id`. The fallback conditions above stay in force. The acceptance does not claim that the Mypy check of G1 passed.
 
 ### 2.3 Comparison
 
@@ -68,7 +70,7 @@ This evaluation does not make the ADR Accepted. Acceptance of ADR-006 as a whole
 | Sort order | None | Roughly creation order; usable as a cursor tie-breaker |
 | Runtime support | Everywhere | Python 3.14+ / PostgreSQL 18+, otherwise a package |
 
-### 2.4 Optional variation (Open)
+### 2.4 Optional variation (not adopted; project owner, 2026-12-25)
 
 Use UUIDv4 for `tenants.id` only, even if UUIDv7 is chosen for everything else, so tenant IDs do not reveal sign-up dates. Low cost, low benefit. Decided together with the condition.
 

@@ -3,7 +3,7 @@
 | | |
 |---|---|
 | **Status** | **Approved as the Phase 1 baseline** by the project owner, 2026-12-24, as of commit `22452b7`. Items marked Open, Proposed or Deferred keep that status. Phase 1 is not authorized by this approval |
-| **Last updated** | 2026-12-12 (revision 2.2 — see [REVISION_SUMMARY](REVISION_SUMMARY.md)) |
+| **Last updated** | 2026-12-24 (project-owner decisions for A5-4: role of `member_self_read`, §5.2, and the `nexus_meta` exemption, §9; ADR-005 §6, point 8); 2026-12-12 (revision 2.2 — see [REVISION_SUMMARY](REVISION_SUMMARY.md)) |
 | **Related** | [ADR-004](decisions/ADR-004-TENANT-RESOLUTION.md), [ADR-005](decisions/ADR-005-RLS-AND-DATABASE-SESSIONS.md), [SECURITY](SECURITY.md), [DATABASE_DESIGN](DATABASE_DESIGN.md), [SYSTEM_ARCHITECTURE](SYSTEM_ARCHITECTURE.md) §6–§9, [GRAPHQL_ARCHITECTURE](GRAPHQL_ARCHITECTURE.md), [TESTING](TESTING.md) |
 
 > **Isolation guarantee (NFR-01):** a user acting within tenant A can never read, infer, modify or delete tenant B's data, through any channel: API, background jobs, caches, files, search, logs, exports, notifications or error messages.
@@ -93,7 +93,7 @@ Details are in [ADR-004](decisions/ADR-004-TENANT-RESOLUTION.md) and [SYSTEM_ARC
 | Policy | `USING` and `WITH CHECK` `tenant_id = NULLIF(current_setting('app.tenant_id', true), '')::uuid` on every tenant-owned table, with `ENABLE` and `FORCE ROW LEVEL SECURITY` |
 | Why `NULLIF` | A transaction-local setting reads back as `''` (not NULL) in later transactions on the same connection. Without `NULLIF`, `''::uuid` raises an error. With it, "unset" behaves the same on every connection: no rows visible or writable. |
 | Setting the variables | `set_config('app.tenant_id', …, true)` and `set_config('app.user_id', …, true)` run by a SQLAlchemy **`after_begin` hook on every transaction**, from values on the session. Never plain `SET` or `set_config(..., false)`. |
-| Tenant-less reads | `tenant_memberships` has an extra **SELECT-only** policy `member_self_read`: `user_id = NULLIF(current_setting('app.user_id', true), '')::uuid`. It lets `myTenants` list the caller's own memberships, and nothing else. |
+| Tenant-less reads | `tenant_memberships` has an extra **SELECT-only** policy `member_self_read`, which applies only to `nexus_app` (`FOR SELECT TO nexus_app`): `user_id = NULLIF(current_setting('app.user_id', true), '')::uuid`. It lets `myTenants` list the caller's own memberships, and nothing else. |
 | Invitation acceptance | One `SECURITY DEFINER` lookup function, owned by a `NOLOGIN` role, exact token-hash match, pinned `search_path`, minimal result columns, `EXECUTE` granted only to `nexus_app` ([ADR-005](decisions/ADR-005-RLS-AND-DATABASE-SESSIONS.md) §2.4) |
 | Roles | `nexus_app`: owns nothing, `NOSUPERUSER`, `NOBYPASSRLS`. `nexus_migrator`: owns the schema, `NOBYPASSRLS`, used only by the migration pipeline; data migrations run tenant by tenant. `nexus_invitation_lookup`: `NOLOGIN`. `nexus_platform_admin`: **Deferred** (`OQ-13`, §8). |
 | Global tables | `tenants`, `users`, `user_credentials`, `sessions`, `outbox_events`: no tenant policy. Access is restricted by grants and by the service layer. |
@@ -160,7 +160,7 @@ The full strategy is in [TESTING](TESTING.md). **All database tests run as `nexu
 
 | Test | What it proves |
 |---|---|
-| **Table coverage check** | Every table either has `tenant_id` + the `NULLIF`-form RLS policy + `FORCE RLS`, or is on the global allow-list; `nexus_app` owns nothing and lacks `BYPASSRLS`. The build fails otherwise. |
+| **Table coverage check** | Every table either has `tenant_id` + the `NULLIF`-form RLS policy + `FORCE RLS`, or is on the global allow-list; the only exemption is Alembic's migration version table in the `nexus_meta` schema, on which no runtime role has any privilege ([ADR-005](decisions/ADR-005-RLS-AND-DATABASE-SESSIONS.md) §2.1); `nexus_app` owns nothing and lacks `BYPASSRLS`. The build fails otherwise. |
 | **Operation matrix (generated)** | For **every** GraphQL query and mutation: with two seeded tenants, the operation runs as tenant B using tenant A's IDs and must return `NOT_FOUND`, `TENANT_NOT_FOUND` or an empty result, with no side effects in A. **CI fails if an operation has no registered case.** |
 | **RLS without the ORM** | Raw SQL as `nexus_app`: no context → zero rows; context set in an earlier transaction on the same connection → zero rows and **no error**; tenant A set → only A's rows; `member_self_read` returns only the caller's memberships |
 | **Pool reuse** | Single-connection pool: A then B; failure mid-request; commit-then-continue; reconnect → no leakage, correct context |
