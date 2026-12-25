@@ -63,9 +63,10 @@ services:
     depends_on:
       postgres: { condition: service_healthy }
 
-  # On hold: never starts on its own. No migration may run, 0001 included, until the project owner has
-  # decided its lock_timeout and the P2-1 comparison exists. Then remove the profile, and make `api`
-  # and `worker` depend on `migrate` again.
+  # On hold: never starts on its own. Do not use this profile. Migrations on this database, 0001
+  # included, need a separate authorization by the project owner; the exemption for CI disposable
+  # test clusters does not cover it (docs/DEVELOPMENT_ROADMAP.md §1.1). Once authorized: remove the
+  # profile, and make `api` and `worker` depend on `migrate` again.
   migrate:
     <<: *backend
     profiles: [migrations]

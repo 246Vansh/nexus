@@ -3,7 +3,7 @@
 | | |
 |---|---|
 | **Status** | **Approved as the Phase 1 baseline** by the project owner, 2026-12-24, as of commit `22452b7`. Items marked Open, Proposed or Deferred keep that status. Phase 1 is not authorized by this approval |
-| **Last updated** | 2026-12-25 (**Phase 2 authorized** by the project owner, §1.1); earlier the same day (Batches 1 to 5 and the design-decision closures, ADR-005 §6, points 9 and 10; Phase 2 not authorized); earlier the same day (project-owner decisions for Phase 2 mechanisms and `OQ-30` values recorded, §1.1; `OQ-30` and all A5 points except A5-3 stay Open; Phase 2 not authorized); before that 2026-12-24 (`OQ-30` timing and the split of maximum attempts into two limits decided by the project owner, §1.1; `OQ-30` stays Open); earlier the same day (project-owner decisions for A5-4 recorded, §1.1 and ADR-005 §6, point 8; A5-4 stays Open; Phase 2 not authorized); earlier the same day (**A5-3 Closed** by the project owner, documentation only, ADR-005 §6, point 7; Phase 2 not authorized); earlier the same day (P2-5 and P2-7 aligned with the project-owner decisions on invitations, ADR-005 §6, point 6; A5-3 and A5-4 stay Open; Phase 2 not authorized); earlier the same day (**Phase 2 readiness decisions** by the project owner, §1.1; Phase 2 not authorized); earlier the same day (**Phase 1 closed** by the project owner, §1.1); earlier the same day (**Phase 1 authorized** by the project owner, §1.1; ADR-006 outcome moved to before the first Phase 2 migration); earlier the same day (documentation reconciliation: stale G1 and ADR status text aligned with the 2026-12-22 decisions, G1 evidence limitations recorded, §1.1; project-owner confirmation of G1 and clarification of the ADR-005 scope recorded, §1.1 and ADR-005 §6; `auth_consume_token` stays Proposed; Phase 1 not authorized); before that 2026-12-22 (G1 **PASSED** by project-owner decision after the isolated verification run, §1.1; `OD-5` proof threshold decided; ADR-005 §2.1–§2.4, §2.6–§2.8 accepted, ADR-005 §6; Phase 1 not yet authorized); before that 2026-12-19 (G2 **PASSED** by project-owner decision, §1.1; G1/G2 sequencing deviation accepted by the project owner, §1.1; ADR-001 §2.1 runtime versions accepted by the project owner — Python 3.14.11, Node.js 26 LTS, PostgreSQL 18.x (minimum 18.7), Redis 8.2.x, §1.1; Psycopg 3 accepted by the project owner as the single PostgreSQL driver, minimum 3.2.10, §1.1; `pydantic-settings` approved by the project owner as an additional dependency for configuration and settings validation, §1.1; ADR-001 accepted by the project owner within its §10.1 scope, §1.1; ADR-002 accepted by the project owner within its §6.1 scope, §1.1 — G1 NOT PASSED; Phase 1 not authorized); before that 2026-12-16 (conditions from the G2 prototype); before that 2026-12-12 (revision 2.7; G2 amended for the prototype plan — see [REVISION_SUMMARY](REVISION_SUMMARY.md)) |
+| **Last updated** | 2026-12-25 (conditional exemption for migration execution in CI, §1.1; prerequisites outstanding); earlier the same day (**Phase 2 authorized** by the project owner, §1.1); earlier the same day (Batches 1 to 5 and the design-decision closures, ADR-005 §6, points 9 and 10; Phase 2 not authorized); earlier the same day (project-owner decisions for Phase 2 mechanisms and `OQ-30` values recorded, §1.1; `OQ-30` and all A5 points except A5-3 stay Open; Phase 2 not authorized); before that 2026-12-24 (`OQ-30` timing and the split of maximum attempts into two limits decided by the project owner, §1.1; `OQ-30` stays Open); earlier the same day (project-owner decisions for A5-4 recorded, §1.1 and ADR-005 §6, point 8; A5-4 stays Open; Phase 2 not authorized); earlier the same day (**A5-3 Closed** by the project owner, documentation only, ADR-005 §6, point 7; Phase 2 not authorized); earlier the same day (P2-5 and P2-7 aligned with the project-owner decisions on invitations, ADR-005 §6, point 6; A5-3 and A5-4 stay Open; Phase 2 not authorized); earlier the same day (**Phase 2 readiness decisions** by the project owner, §1.1; Phase 2 not authorized); earlier the same day (**Phase 1 closed** by the project owner, §1.1); earlier the same day (**Phase 1 authorized** by the project owner, §1.1; ADR-006 outcome moved to before the first Phase 2 migration); earlier the same day (documentation reconciliation: stale G1 and ADR status text aligned with the 2026-12-22 decisions, G1 evidence limitations recorded, §1.1; project-owner confirmation of G1 and clarification of the ADR-005 scope recorded, §1.1 and ADR-005 §6; `auth_consume_token` stays Proposed; Phase 1 not authorized); before that 2026-12-22 (G1 **PASSED** by project-owner decision after the isolated verification run, §1.1; `OD-5` proof threshold decided; ADR-005 §2.1–§2.4, §2.6–§2.8 accepted, ADR-005 §6; Phase 1 not yet authorized); before that 2026-12-19 (G2 **PASSED** by project-owner decision, §1.1; G1/G2 sequencing deviation accepted by the project owner, §1.1; ADR-001 §2.1 runtime versions accepted by the project owner — Python 3.14.11, Node.js 26 LTS, PostgreSQL 18.x (minimum 18.7), Redis 8.2.x, §1.1; Psycopg 3 accepted by the project owner as the single PostgreSQL driver, minimum 3.2.10, §1.1; `pydantic-settings` approved by the project owner as an additional dependency for configuration and settings validation, §1.1; ADR-001 accepted by the project owner within its §10.1 scope, §1.1; ADR-002 accepted by the project owner within its §6.1 scope, §1.1 — G1 NOT PASSED; Phase 1 not authorized); before that 2026-12-16 (conditions from the G2 prototype); before that 2026-12-12 (revision 2.7; G2 amended for the prototype plan — see [REVISION_SUMMARY](REVISION_SUMMARY.md)) |
 | **Related** | [PROJECT_REQUIREMENTS](PROJECT_REQUIREMENTS.md) (open questions `OQ-xx` that gate each phase), [ADR-002](decisions/ADR-002-FRONTEND-QUALITY-TOOLING.md) to [ADR-009](decisions/ADR-009-RICH-TEXT-FORMAT.md), [TESTING](TESTING.md) |
 
 The roadmap is organized into **phases with exit criteria**, not dates. Durations depend on team size, which has not been stated. A phase may start only when its **blocking** open questions are resolved and its **architecture gates** (§1) are passed. Each resolution is recorded in an ADR.
@@ -116,7 +116,61 @@ These decisions select no value and do not authorize Phase 2.
 
 - **P2-1a:** no Nexus role, including `nexus_migrator`, may create a schema (ADR-005 §2.8.8.4). The default-privilege check applies only to administrator roles that can create one. The comparison with the specification before commit (P2-1) still covers every role.
 - **P2-1b:** indexes and statistics that reference user-defined functions are rejected.
-- **Migration execution is NOT AUTHORIZED** (project owner, 2026-12-25), including `0001`. The migration `lock_timeout` is decided (2 seconds, ADR-005 §2.6) but not implemented, and the P2-1 comparison before commit is outstanding.
+- **Migration execution is NOT AUTHORIZED** (project owner, 2026-12-25), including `0001`. The migration `lock_timeout` is decided (2 seconds, ADR-005 §2.6) but not implemented, and the P2-1 comparison before commit is outstanding. *Update, 2026-12-25: the only exemption is the conditional one for CI disposable test clusters (next record). Everywhere else, migration execution stays **NOT AUTHORIZED**, including `0001`.*
+
+#### Migration execution in CI (2026-12-25): **CONDITIONAL EXEMPTION, prerequisites outstanding**
+
+*Formal decision of the project owner, 2026-12-25.* Migration execution is limited to CI-created disposable PostgreSQL test clusters, under every condition below.
+
+**When it applies**
+
+1. The exemption becomes effective only when this decision is documented, approved and merged into `main`. Until then, migration execution stays **NOT AUTHORIZED** everywhere, including CI.
+2. **The merge alone permits no migration.** Even then, migration execution stays prohibited until every technical prerequisite below is implemented and independently verified.
+
+**Where it applies**
+
+| Environment | Migration execution |
+|---|---|
+| Qualifying cluster of the CI job `database-tests` | Only under this decision |
+| Any database on a developer's machine, even with the same cluster name | **NOT AUTHORIZED** |
+| The Compose database of the CI `stack` job | **NOT AUTHORIZED** |
+| Staging and production | **NOT AUTHORIZED** |
+
+- **Migration execution** means Alembic `upgrade`, `downgrade` and `stamp`, with identical restrictions.
+- **Qualifying cluster:** created by a CI job; reports `cluster_name` = `nexus-disposable-test`; contains only test data; is discarded when its CI job ends; and passes technical verification beyond its name.
+- **Migrations covered:** test-only and future Phase 2 migrations. `0001` is covered only as a prerequisite when an empty database is upgraded to one of these; it is not authorized to run by itself. The existing gates of each Phase 2 migration still apply.
+- **CI job:** the separate job `database-tests`, with its own qualifying cluster, is the only job that may execute migrations. The Compose profile `migrations` is not used for this exemption.
+
+**Technical prerequisites**
+
+1. **Safeguard:** it verifies both the CI execution environment and the qualifying disposable database. Both checks must pass before migration execution. Migration tests refuse to execute outside CI.
+2. **Migration `lock_timeout`,** as already approved (ADR-005 §2.6): 2 seconds, transaction-local, set before Alembic accesses its version table, no automatic retry.
+3. **P2-1:** the comparison of database objects and privileges.
+4. **The `database-tests` job,** with its own qualifying cluster and the pull-request rules below.
+
+**Verification in two stages**
+
+- **Stage 1:** the `lock_timeout` and P2-1 are verified without executing `upgrade`, `downgrade` or `stamp`. The evidence is independently reviewed.
+- **Stage 2:** only after Stage 1 passes, and with every other prerequisite independently verified, may migration-dependent CI tests execute. They are the first migrations executed under this decision.
+
+**Pull requests and `main`**
+
+| CI run | Migration tests |
+|---|---|
+| Trusted pull request: its source branch belongs to `246Vansh/nexus`, including branches created by automation or bots | May run. `database-tests` becomes a required check once the job exists |
+| Push to `main` after a merge | May run, under the same prerequisites and restrictions. `database-tests` becomes a required check once the job exists |
+| Pull request from a fork: not trusted | Must not run, unless a safe execution policy is approved separately |
+
+**Exception for pull requests from forks**
+
+- Isolation and authorization tests that require a migrated database may be skipped, because migration tests do not run there. This is a narrow exception to the "never skippable" rule in [TESTING](TESTING.md) §13.
+- All other applicable isolation and authorization tests stay mandatory wherever they can run without migrations.
+- A skipped migration job is not a failed required check. The pull request may merge if all other required CI checks pass.
+- A skipped test is never represented as passed.
+
+**Unresolved, not part of this decision:** where test-only migrations are stored. This is a technical matter for separate review.
+
+**Unchanged:** local development, staging and production stay excluded. P2-2 stays in force: hostile-object tests never run against a shared database. Risks 29 and 30 (ADR-005 §5) stay **Open**. No Phase 2 exit criterion is closed or changed, and no unrelated implementation is authorized.
 
 #### `OQ-30` values (2026-12-25): `OQ-30` is **Closed** as a design decision
 
@@ -373,7 +427,7 @@ This decision accepts these four runtime selections only. **G1 is not passed.** 
 
 ## Phase 2 — Identity, Tenancy, Isolation and Worker Core
 
-**Gate:** G2 — **passed 2026-12-19** by project-owner decision (§1.1). **Phase 2 is AUTHORIZED** (project owner, 2026-12-25, §1.1) and **not complete**. Only the cluster bootstrap (roles, memberships, database access, role timeouts, empty schemas) is implemented. Migration execution is **NOT AUTHORIZED**, including `0001` (§1.1), so there are no Phase 2 tables, functions or policies. ADR-005 §2.1–§2.4, §2.6–§2.8 accepted by the project owner 2026-12-22, excluding `auth_consume_token` (adoption and contract decided 2026-12-25), scope clarified 2026-12-24 (ADR-005 §6); A5-1 to A5-5 are **Closed** as design decisions (2026-12-24 and 2026-12-25, documentation only; its implementation and tests remain Phase 2 work). **Blocked by (G2 open questions):** none remain. *This refers only to the open questions gating G2. Separate dependencies still apply within this phase: `OQ-26` blocked session implementation until it was closed on 2026-12-25, `OQ-09` governs the Argon2id parameter values, and `OQ-08` blocks production sign-up and email (see below).* *`OQ-25` answered by the project owner, 2026-12-19: Mailpit as the development and CI mail sink ([TESTING](TESTING.md) §14); the production provider stays `OQ-08`.* *`OQ-23` answered by the project owner, 2026-12-19 ([SECURITY](SECURITY.md) §3); Argon2id parameter values are still tuned against the production hardware (`OQ-09`).* *`OQ-19` (initial scope) answered by the project owner, 2026-12-19; the full audit-log functionality for that scope ([SECURITY](SECURITY.md) §9) is built in this phase.* `OQ-26` no longer blocks session implementation: the project owner signed off the security review on 2026-12-25 (ADR-003 §2.11). **Compliance:** `OQ-11` stays Open until Phase 8 and does not block this phase; until it is decided, Phase 2 makes no unsupported compliance claims and establishes no irreversible retention policies (C3, §1.1).
+**Gate:** G2 — **passed 2026-12-19** by project-owner decision (§1.1). **Phase 2 is AUTHORIZED** (project owner, 2026-12-25, §1.1) and **not complete**. Only the cluster bootstrap (roles, memberships, database access, role timeouts, empty schemas) is implemented. Migration execution is **NOT AUTHORIZED**, including `0001`; the only exemption is the conditional one for CI disposable test clusters (project owner, 2026-12-25, §1.1). There are no Phase 2 tables, functions or policies yet. ADR-005 §2.1–§2.4, §2.6–§2.8 accepted by the project owner 2026-12-22, excluding `auth_consume_token` (adoption and contract decided 2026-12-25), scope clarified 2026-12-24 (ADR-005 §6); A5-1 to A5-5 are **Closed** as design decisions (2026-12-24 and 2026-12-25, documentation only; its implementation and tests remain Phase 2 work). **Blocked by (G2 open questions):** none remain. *This refers only to the open questions gating G2. Separate dependencies still apply within this phase: `OQ-26` blocked session implementation until it was closed on 2026-12-25, `OQ-09` governs the Argon2id parameter values, and `OQ-08` blocks production sign-up and email (see below).* *`OQ-25` answered by the project owner, 2026-12-19: Mailpit as the development and CI mail sink ([TESTING](TESTING.md) §14); the production provider stays `OQ-08`.* *`OQ-23` answered by the project owner, 2026-12-19 ([SECURITY](SECURITY.md) §3); Argon2id parameter values are still tuned against the production hardware (`OQ-09`).* *`OQ-19` (initial scope) answered by the project owner, 2026-12-19; the full audit-log functionality for that scope ([SECURITY](SECURITY.md) §9) is built in this phase.* `OQ-26` no longer blocks session implementation: the project owner signed off the security review on 2026-12-25 (ADR-003 §2.11). **Compliance:** `OQ-11` stays Open until Phase 8 and does not block this phase; until it is decided, Phase 2 makes no unsupported compliance claims and establishes no irreversible retention policies (C3, §1.1).
 
 **Not in this phase** (§1.1): GraphQL tenant-management mutations (Phase 3, C1); production authentication pages (Phase 4, C2) and the production invitation-acceptance page (Phase 4, C9); GraphQL audit queries (C11); product notifications, attachments and exports (Phase 6, C4).
 

@@ -3,7 +3,7 @@
 | | |
 |---|---|
 | **Status** | **Approved as the Phase 1 baseline** by the project owner, 2026-12-24, as of commit `22452b7`. Items marked Open, Proposed or Deferred keep that status. Phase 1 is not authorized by this approval |
-| **Last updated** | 2026-12-25 (**Phase 2 authorized** by the project owner, [DEVELOPMENT_ROADMAP](DEVELOPMENT_ROADMAP.md) §1.1); earlier the same day (Batches 1 to 5 and the design-decision closures, ADR-005 §6, points 9 and 10; Phase 2 not authorized); earlier the same day (tests for the project-owner decisions in ADR-005 §6, point 9: §5.5 and §10; result for a completed event corrected to `stale`); before that 2026-12-24 (project-owner decisions for A5-4, §5.1 and §5.5; ADR-005 §6, point 8; A5-4 stays Open); earlier the same day (invitation guard, acceptance and late-completion tests, §5.5 and §10, following the project-owner decisions in ADR-005 §6, point 6); earlier the same day (stale-worker rule in §10 aligned with ADR-005 §2.8.5.2; invitation links in Phase 2, Phase 3 and Phase 4, §12; Phase 2 audit and RBAC tests, §6); earlier the same day (testing split between Phase 2 and Phase 3, §5.5; landing pages for email-link tests, §12); earlier the same day; before that 2026-12-12 (revision 2.7) |
+| **Last updated** | 2026-12-25 (conditions for migration tests, §9; fork exception, §13); earlier the same day (**Phase 2 authorized** by the project owner, [DEVELOPMENT_ROADMAP](DEVELOPMENT_ROADMAP.md) §1.1); earlier the same day (Batches 1 to 5 and the design-decision closures, ADR-005 §6, points 9 and 10; Phase 2 not authorized); earlier the same day (tests for the project-owner decisions in ADR-005 §6, point 9: §5.5 and §10; result for a completed event corrected to `stale`); before that 2026-12-24 (project-owner decisions for A5-4, §5.1 and §5.5; ADR-005 §6, point 8; A5-4 stays Open); earlier the same day (invitation guard, acceptance and late-completion tests, §5.5 and §10, following the project-owner decisions in ADR-005 §6, point 6); earlier the same day (stale-worker rule in §10 aligned with ADR-005 §2.8.5.2; invitation links in Phase 2, Phase 3 and Phase 4, §12; Phase 2 audit and RBAC tests, §6); earlier the same day (testing split between Phase 2 and Phase 3, §5.5; landing pages for email-link tests, §12); earlier the same day; before that 2026-12-12 (revision 2.7) |
 | **Related** | [TENANT_ISOLATION](TENANT_ISOLATION.md) §9, [SECURITY](SECURITY.md) §11, [GRAPHQL_ARCHITECTURE](GRAPHQL_ARCHITECTURE.md) §11, [ADR-002](decisions/ADR-002-FRONTEND-QUALITY-TOOLING.md), [ADR-005](decisions/ADR-005-RLS-AND-DATABASE-SESSIONS.md), [DEVELOPMENT_ROADMAP](DEVELOPMENT_ROADMAP.md) |
 
 This document defines how Nexus is tested. Its first goal is to prove **tenant isolation (NFR-01)** continuously. Its second goal is to keep the test suite fast enough that developers run it before every push.
@@ -27,7 +27,7 @@ Status labels follow [PROJECT_REQUIREMENTS](PROJECT_REQUIREMENTS.md) (Agreed / P
 | Python tests | Pytest | Agreed |
 | Async tests | `pytest-asyncio` | Approved by the project owner, 2026-12-24 (instead of the proposed AnyIO plugin) |
 | HTTP/ASGI testing | `httpx2` against the ASGI app | Approved for API tests only by the project owner, 2026-12-24 (§14) |
-| Database | PostgreSQL service in Docker Compose (locally and in CI), same major version as production | Proposed. Testcontainers would be a new dependency and is not proposed. |
+| Database | PostgreSQL service in Docker Compose (locally and in CI), same major version as production | Proposed. Testcontainers would be a new dependency and is not proposed. *(2026-12-25)* Exception: migrations never run on a Compose database, only on the cluster of the CI job `database-tests` (§9). |
 | Coverage measurement | Not selected | **Open** (a coverage plugin is a new dependency) |
 | Property-based testing | Not selected | **Deferred** |
 | Frontend unit/component | Vitest + `@nuxt/test-utils` + `@vue/test-utils` | Agreed direction (ADR-002) |
@@ -41,7 +41,7 @@ Status labels follow [PROJECT_REQUIREMENTS](PROJECT_REQUIREMENTS.md) (Agreed / P
 |---|---|---|---|---|
 | 1 | **Unit (backend)** | Pure functions: permission maps, policies, rank calculation, task-key formatting, input validation | ms | Every commit |
 | 2 | **Database integration** | Repositories, constraints, composite FKs, triggers, RLS policies | ~10 ms per test | Every commit |
-| 3 | **Migration** | Alembic upgrade, downgrade, drift | seconds | Every commit that touches models or migrations |
+| 3 | **Migration** | Alembic upgrade, downgrade, drift | seconds | Every commit that touches models or migrations, in CI only, under the conditions in §9 |
 | 4 | **Service integration** | Use cases with authorization, transactions, outbox writes | ~10–50 ms | Every commit |
 | 5 | **GraphQL API** | Full ASGI stack: middleware, CSRF, tenant resolution, schema, limits, error model | ~20–100 ms | Every commit |
 | 6 | **Tenant isolation matrix** | Every operation × cross-tenant IDs | Generated, parallel | Every commit (**blocking**) |
@@ -58,7 +58,7 @@ Status labels follow [PROJECT_REQUIREMENTS](PROJECT_REQUIREMENTS.md) (Agreed / P
 
 | Purpose | Role |
 |---|---|
-| Running migrations to build the test schema | `nexus_migrator` |
+| Running migrations to build the test schema (only under the conditions in §9) | `nexus_migrator` |
 | Seeding fixture data across tenants | A **separate** seeding connection that sets `app.tenant_id` per tenant (as the migrator does in data migrations). It never shares a connection with the code under test. |
 | **The code under test** | **`nexus_app`** — always |
 | Catalog checks (§5.1) | Any role that can read `pg_catalog` |
@@ -184,6 +184,15 @@ With a pool deliberately limited to **one connection**:
 - **Cookies.** The session cookie has the `__Host-` prefix, `Secure`, `HttpOnly`, `Path=/`, `SameSite` as configured, and no `Domain`.
 
 ## 9. Migration Tests
+
+**Where and when these tests may run** *(project owner, 2026-12-25; all conditions: [DEVELOPMENT_ROADMAP](DEVELOPMENT_ROADMAP.md) §1.1)*. This applies to every test, in any section, that executes Alembic `upgrade`, `downgrade` or `stamp`, including to build a test schema:
+
+- Only in the CI job `database-tests`, on its own disposable cluster. Never on a developer's machine, even with the same cluster name, and never on a Compose, staging or production database.
+- Only for trusted pull requests and pushes to `main`, not for pull requests from forks, unless a safe execution policy is approved separately.
+- Only after every technical prerequisite is implemented and independently verified. In Stage 1, the migration `lock_timeout` and P2-1 are verified without executing a migration. The method for this is not yet proven.
+- Test-only migrations are included. Where they are stored is unresolved and needs a separate review. `0001` runs only as a prerequisite of a test-only or Phase 2 migration, never by itself.
+
+The tests below that execute a migration belong to Stage 2.
 
 - `alembic upgrade head` on an empty database.
 - `alembic downgrade` one step and `upgrade` again for the newest revision.
@@ -311,12 +320,18 @@ The five frontend merge gates of [ADR-002](decisions/ADR-002-FRONTEND-QUALITY-TO
 | 4. Vitest (frontend unit and component) | Every pull request | Yes |
 | 5. Playwright with axe (end-to-end and accessibility) | Every pull request | Yes |
 | Ruff, Mypy (strict) | Every pull request | Yes |
-| Unit, database, service, GraphQL, migration, worker (direct) | Every pull request | Yes |
-| Isolation catalog, RLS, pool-reuse, operation matrix, authorization matrix | Every pull request | **Yes — never skippable** |
+| Unit, database, service, GraphQL, migration, worker (direct) | Every pull request; tests that need a migrated database are subject to the fork exception (below) | Yes |
+| Isolation catalog, RLS, pool-reuse, operation matrix, authorization matrix | Every pull request | **Yes — never skippable**, with one narrow exception for pull requests from forks (below) |
 | Contract (codegen against SDL) | Every pull request | Yes |
 | Real-worker tests | Merge to main | Yes (main is fixed before other work continues) |
 | Dependency and secret scanning | Every pull request / daily | Tools **Open** |
 | Load tests | Phase 7 | Not a gate until `OQ-10` sets targets |
+
+**Tests that need a migrated database** run in the job `database-tests` *(project owner, 2026-12-25; the job does not exist yet)*:
+
+- **Trusted pull requests and `main`:** the job becomes a required check once it exists.
+- **Pull requests from forks:** the job is skipped, unless a safe execution policy is approved separately. This is the only exception to the rule that isolation and authorization tests are never skippable, and it also applies to the blocking rules in §3 and §5. It covers only tests that require a migrated database. All other applicable isolation and authorization tests stay mandatory wherever they can run without migrations.
+- **Meaning of a skip:** a skipped job is not a failed required check, so the pull request may merge if all other required checks pass. A skipped test is never represented as passed.
 
 ## 14. Open Items
 
