@@ -259,7 +259,7 @@ SELECT format('server: idle_in_transaction_session_timeout is %%s ms %%s', setti
                    THEN 'for the whole cluster' ELSE 'from: ' || source END)
 FROM pg_settings WHERE name = 'idle_in_transaction_session_timeout'
 UNION ALL
--- Server-wide values that would reach every role, nexus_migrator with its undecided timeouts too.
+-- Server-wide values that would reach every role, also nexus_migrator, which has none of its own.
 SELECT format('server: %%s is %%s', name, reset_val)
 FROM pg_settings
 WHERE name IN ('statement_timeout', 'lock_timeout', 'default_transaction_isolation',
