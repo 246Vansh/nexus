@@ -16,7 +16,7 @@ Every table needs a primary key. IDs are exposed to clients inside opaque Relay 
 
 ## 2. Decision
 
-> **Direction: Agreed (review, 2026-12-12)** — UUIDv7 is preferred but stays **conditional** on runtime and dependency compatibility, with **UUIDv4 as the documented fallback**. This ADR must not be treated as approved until the condition is settled.
+> **Direction: Agreed (review, 2026-12-12)** — UUIDv7 is preferred but stays **conditional** on runtime and dependency compatibility, with **UUIDv4 as the documented fallback**. This ADR must not be treated as approved until the condition is settled. *Settled: accepted by the project owner, 2026-12-25, within the verified scope of §2.2 (§2.2.1).*
 
 ### 2.1 Common rules (apply to either outcome)
 

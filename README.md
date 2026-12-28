@@ -32,6 +32,7 @@ Open <http://localhost:3000>. Setup, checks and common surprises: [Developer Onb
 - [Project Requirements](docs/PROJECT_REQUIREMENTS.md)
 - [System Architecture](docs/SYSTEM_ARCHITECTURE.md)
 - [Development Roadmap](docs/DEVELOPMENT_ROADMAP.md)
+- [Phase 2 Plan and Status](docs/PHASE_2_PLAN.md)
 - [Security](docs/SECURITY.md)
 - [Architecture Decision Records](docs/decisions/)
 

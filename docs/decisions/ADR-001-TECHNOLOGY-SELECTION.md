@@ -303,7 +303,7 @@ This gate is defined for commercial deployment. Whether the licence review shoul
 5. **Gaps that need their own decisions** before the phases they affect (list created in revision 2.1; statuses updated 2026-12-19; each entry states the status of the decision it tracks):
    - Frontend quality tooling (`OQ-18`) → [ADR-002](ADR-002-FRONTEND-QUALITY-TOOLING.md), Accepted 2026-12-19, §6.1 scope.
    - Authentication and identity (`OQ-02`) → [ADR-003](ADR-003-AUTHENTICATION-AND-SESSIONS.md), Accepted, §6 scope (§2.9 Proposed). SSO and MFA are Deferred.
-   - Tenant resolution (`OQ-03`) → [ADR-004](ADR-004-TENANT-RESOLUTION.md), Accepted 2026-12-19, §7.5 scope (four §7.2 gated exceptions Open).
+   - Tenant resolution (`OQ-03`) → [ADR-004](ADR-004-TENANT-RESOLUTION.md), Accepted 2026-12-19, §7.5 scope (four §7.2 gated exceptions; current state there).
    - RLS adoption (`OQ-15`) and worker database access (`OQ-17`) → [ADR-005](ADR-005-RLS-AND-DATABASE-SESSIONS.md), Accepted 2026-12-22 for §2.1–§2.4 and §2.6–§2.8, excluding `auth_consume_token` (adoption and contract decided 2026-12-25); scope clarified 2026-12-24. A5-1 to A5-5 are Closed as design decisions (2026-12-24 and 2026-12-25, ADR-005 §6, points 7 and 10). The AsyncSession concurrency strategy (§2.5) and the §2.7 mechanism are Open.
    - Primary keys (`OQ-16`) → [ADR-006](ADR-006-PRIMARY-KEYS.md), Proposed (conditional). **UUIDv7 selected by the project owner, 2026-12-19**, subject to ADR-006 §2.2. The Python 3.14.11 and PostgreSQL 18.7 UUIDv7 capabilities are verified; the rest of the selected toolchain was smoke-checked on 2026-12-22 (§2.1). The ADR-006 §2.2 UUIDv4 fallback stays in force. The selection does not accept ADR-006 as a whole.
    - GraphQL client and codegen (`OQ-05`) → [ADR-007](ADR-007-GRAPHQL-CLIENT.md), Proposed, conditional on a prototype.
@@ -353,7 +353,7 @@ The gaps listed in §9 item 5 are now tracked as follows. None of these ADRs rep
 |---|---|---|
 | Frontend quality tooling (`OQ-18`) | [ADR-002](ADR-002-FRONTEND-QUALITY-TOOLING.md) | Accepted 2026-12-19, §6.1 scope |
 | Authentication and identity (`OQ-02`) | [ADR-003](ADR-003-AUTHENTICATION-AND-SESSIONS.md) | Accepted, §6 scope (§2.9 Proposed); SSO/MFA Deferred |
-| Tenant resolution (`OQ-03`) | [ADR-004](ADR-004-TENANT-RESOLUTION.md) | Accepted 2026-12-19, §7.5 scope (four §7.2 gated exceptions Open) |
+| Tenant resolution (`OQ-03`) | [ADR-004](ADR-004-TENANT-RESOLUTION.md) | Accepted 2026-12-19, §7.5 scope (four §7.2 gated exceptions; current state there) |
 | RLS adoption (`OQ-15`), worker DB access (`OQ-17`) | [ADR-005](ADR-005-RLS-AND-DATABASE-SESSIONS.md) | Accepted 2026-12-22 for §2.1–§2.4, §2.6–§2.8, excluding `auth_consume_token` (adoption and contract decided 2026-12-25); scope clarified 2026-12-24; §2.5 and the §2.7 mechanism stay Open; A5-1 to A5-5 Closed as design decisions (2026-12-24, 2026-12-25) |
 | Primary keys (`OQ-16`) | [ADR-006](ADR-006-PRIMARY-KEYS.md) | Proposed (conditional); UUIDv7 selected by the project owner 2026-12-19, subject to ADR-006 §2.2; Python 3.14.11 and PostgreSQL 18.7 UUIDv7 capabilities verified; rest of the toolchain smoke-checked 2026-12-22; ADR-006 accepted 2026-12-25 within its verified §2.2 scope; UUIDv4 fallback per §2.2 |
 | GraphQL client and codegen (`OQ-05`) | [ADR-007](ADR-007-GRAPHQL-CLIENT.md) | Proposed, conditional on a prototype |
