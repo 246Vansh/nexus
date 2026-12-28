@@ -41,7 +41,7 @@ REVOKE ALL ON DATABASE nexus FROM PUBLIC;
 REVOKE CONNECT, TEMPORARY ON DATABASE postgres, template1, template0 FROM PUBLIC;
 GRANT CONNECT ON DATABASE nexus TO nexus_app, nexus_outbox_relay, nexus_mailer, nexus_migrator;
 
--- nexus_migrator has no timeouts here: its lock_timeout is not decided.
+-- nexus_migrator has no timeouts here: each migration transaction sets its own lock_timeout (§2.6).
 -- The cluster sets idle_in_transaction_session_timeout (compose.yaml).
 ALTER ROLE nexus_app          IN DATABASE nexus SET statement_timeout = '5s';
 ALTER ROLE nexus_app          IN DATABASE nexus SET lock_timeout = '3s';

@@ -2,8 +2,8 @@
 
 | | |
 |---|---|
-| **Status** | Status record and **proposed** work order. It authorizes nothing. The only owner decision recorded here is the one on the dependencies of package 11 (§3). Phase 2 is authorized ([DEVELOPMENT_ROADMAP](DEVELOPMENT_ROADMAP.md) §1.1) and **not complete** |
-| **State as of** | 2026-12-28, `main` at `97fe9e1`. The current state of Q1 Step 1 is recorded in the roadmap, §1.1 |
+| **Status** | Status record and **proposed** work order. It authorizes nothing. The only owner decisions recorded here are the one on the dependencies of package 11 (§3) and the acceptance of Q1 Step 1 (§2.1), whose authoritative record is in the roadmap, §1.1. Phase 2 is authorized ([DEVELOPMENT_ROADMAP](DEVELOPMENT_ROADMAP.md) §1.1) and **not complete** |
+| **State as of** | 2026-12-28, `main` at `36a1498`. The current state of Q1 Step 1 is recorded in the roadmap, §1.1 |
 | **Related** | [DEVELOPMENT_ROADMAP](DEVELOPMENT_ROADMAP.md) (authoritative for gates, scope and exit criteria), [ADR-005](decisions/ADR-005-RLS-AND-DATABASE-SESSIONS.md), [TESTING](TESTING.md) |
 
 > **Exit criteria met: 0 of 9. Stage 1: NOT PASSED. Migration execution: NOT AUTHORIZED everywhere,** including `0001` and CI.
@@ -35,7 +35,7 @@ If this document and the roadmap or an ADR differ, the roadmap or the ADR applie
 | ADR-005 (RLS, sessions, outbox) | Owner-approved: §2.1–§2.4, §2.6–§2.8. `auth_consume_token` was adopted by a separate decision, outside that acceptance. **Open:** §2.5 and the GraphQL mechanism of §2.7 (`OQ-22`, G3). **Proposed:** §2.1.1 | Phase 2 needs neither open item: its REST handlers and tasks have their own owners in §2.7. |
 | ADR-006 (UUIDv7) | Owner-approved within §2.2, also for `tenants.id`. Python and PostgreSQL capability technically verified at G1 | Fallback conditions stay in force |
 | A5-1 to A5-5 | Owner-approved; all **Closed** as design decisions | DOCUMENTED. Proof: work packages 4 to 10 |
-| `OQ-30` values, `OQ-36`, `OQ-37` | Owner-approved; **Closed** as design decisions | On `main`, only the role timeouts and the cluster idle timeout are implemented. The migration `lock_timeout` exists only in the uncommitted Q1 Step 1 work (roadmap §1.1) |
+| `OQ-30` values, `OQ-36`, `OQ-37` | Owner-approved; **Closed** as design decisions | On `main`, only the role timeouts and the cluster idle timeout are implemented. The migration `lock_timeout` is part of Q1 Step 1: accepted with limitations, not yet merged (roadmap §1.1) |
 | Invitation lifecycle | Owner-approved (ADR-005 §2.4, §2.8.2, §2.8.5.5; A5-2, A5-3) | DOCUMENTED. End to end only in Phase 3 (C7) |
 | Outbox, relay, mail protocol | Owner-approved (ADR-005 §2.8). Relay and mailer are two processes | DOCUMENTED. The G2 prototype proves the database part on its own schema only |
 | Tenant RBAC, audit events | Owner-approved ([SYSTEM_ARCHITECTURE](SYSTEM_ARCHITECTURE.md) §7.1; [DATABASE_DESIGN](DATABASE_DESIGN.md) §4.6) | DOCUMENTED |
@@ -55,10 +55,10 @@ If this document and the roadmap or an ADR differ, the roadmap or the ADR applie
 | **Schema separation:** `nexus`, `nexus_meta` | Both created empty, owned by `nexus_migrator` | As above | **VERIFIED in CI**, empty only | `USAGE`, default privileges, tables, grants, RLS: by migrations | Migration execution | Each migration |
 | **PostgreSQL security defaults** | `PUBLIC` loses `CONNECT` and `TEMPORARY` on the other databases and everything on `nexus`; no `CREATE` on `public` | As above | **VERIFIED in CI**, bootstrap part | Default function `EXECUTE`, large-object rights and start-up check of role settings (P2-6); `track_functions = 'pl'` with an alert (P2-3) | Packages 4, 5, 8 | Phase 2 implementation |
 | **Connection and transaction timeouts** | Role defaults for `nexus_app`, relay, mailer; cluster idle timeout 60 s | As above | Partly implemented | Transaction-local worker timeouts; Celery limits 120/180 s and visibility 240 s. Accepted when tests read each effective value | Packages 5, 7 | Phase 2 implementation |
-| **Migration `lock_timeout` and guard (Q1 Step 1)** | Not on `main`; state in the roadmap, §1.1. `env.py`, `platform/db/migrations.py`, tests, two comments in the bootstrap | Author's local runs: 20 guard tests passed; every one of 11 deliberate breakages was detected. Hashes of the five files equal the archived ones. **No CI run** | **OWNER ACCEPTED with limitations** (below). Not VERIFIED | Owner's review (SOLO-1); CI; Stage 1 | — | Owner |
+| **Migration `lock_timeout` and guard (Q1 Step 1)** | Accepted, not yet merged into `main`; state in the roadmap, §1.1. `env.py`, `platform/db/migrations.py`, tests, two comments in the bootstrap | Author's local runs: 20 guard tests passed; every one of 11 deliberate breakages was detected. Hashes of the five files equal the archived ones. **No CI run** | **OWNER ACCEPTED with limitations**, 2026-12-28 (§2.1). Not VERIFIED | Merge; CI; Stage 1 | — | Owner merges |
 | **Alembic configuration** | Version table in `nexus_meta`; offline mode refused; empty `0001` | `test_version_table.py`, in CI | **VERIFIED in CI** for `alembic current` | Behaviour with real revisions | Stage 2 | Migration execution |
-| **Migration execution restriction** | The rule in the roadmap, §1.1, and the Compose profile. Step 1 adds a refusal of every command not marked read-only | As Step 1 | Rule in force. The refusal has the state of Step 1 | As Step 1 | — | Owner |
-| **Q1 CI exemption** | Decision only, on `main` since `3e8dcd2` | — | DOCUMENTED. The merge condition is met; **all four technical prerequisites are outstanding** | Safeguard, verified `lock_timeout`, P2-1, job `database-tests` | Packages 1 to 3 | Per prerequisite |
+| **Migration execution restriction** | The rule in the roadmap, §1.1, and the Compose profile. Step 1 adds a refusal of every command not marked read-only, in every environment including CI | As Step 1 | Rule in force. The refusal has the state of Step 1 | As Step 1 | — | Owner |
+| **Q1 CI exemption** | Decision only, on `main` since `3e8dcd2` | — | DOCUMENTED, **not yet usable**. The merge condition is met; **all four technical prerequisites are outstanding** | Safeguard, verified `lock_timeout`, P2-1, job `database-tests` | Packages 1 to 3 | Per prerequisite |
 | **P2-1 comparison** | None | None | **BLOCKED** | Implementation; Stage 1 evidence, owner review, owner acceptance | Package 0 | **Separate**, not given |
 | **Job `database-tests`** | None | — | **BLOCKED** | Own qualifying cluster; not run for forks; required check | Q1 safeguard | Owner |
 | **Docker Compose stack** | PostgreSQL, Redis, bootstrap, API, worker, beat, frontend; one published port, on localhost | CI job `stack`, runs above | **VERIFIED in CI** for the empty project | Mailpit with STARTTLS; relay and mailer services. Image digests: **Open** (roadmap §1.1) | Packages 7, 8 | With each package |
@@ -70,11 +70,15 @@ If this document and the roadmap or an ADR differ, the roadmap or the ADR applie
 
 ### 2.1 Accepted limitations of Q1 Step 1
 
-- The read-only session default protects against accidental writes. **It is not a security barrier:** code on the connection can switch it off.
+**Q1 Step 1: ACCEPTED WITH LIMITATIONS — 2026-12-28** (project owner; roadmap §1.1). The implementation is not yet merged into `main`.
+
+- `default_transaction_read_only` protects by default against accidental writes. **It is not a write barrier that cannot be bypassed:** code can switch it off, and it does not prevent every possible database write operation.
 - The refusal trusts Alembic's `dont_mutate` mark, which is not proof.
-- `autocommit_block()` is separately restricted. The 2-second `lock_timeout` does not apply to statements inside such a block.
+- `autocommit_block()` does not receive the transaction-local 2-second `lock_timeout`. It remains unsuitable for migration execution under the current implementation. The unbounded lock wait must be resolved before Stage 2 permits migration execution.
+- `upgrade`, `downgrade` and `stamp` remain refused in every environment, including CI. The conditional CI exemption is not yet usable, and its approval does not itself authorize migration execution.
+- Step 1 does not implement the disposable-cluster safeguard of the CI exemption. The CI-only execution path requires package 3, which needs its own authorization.
 - The evidence is the author's own. It is not an independent verification.
-- Acceptance of Step 1 passes no part of Stage 1. The P2-1 comparison is outstanding, and risks 29 and 30 stay **Open**.
+- Acceptance of Step 1 passes no part of Stage 1 and no exit criterion. The P2-1 comparison is outstanding, and risks 29 and 30 stay **Open**.
 
 ## 3. Work packages in dependency order
 
@@ -148,7 +152,7 @@ Only questions that the owner must answer. Recommendations are not decisions.
 
 | # | Decision | Options and consequences | Recommendation |
 |---|---|---|---|
-| 1 | **Step 1:** merge it, after your review (SOLO-1)? | *Merge:* the refusal and the timeout protect `main`; CI tests them for the first time with the pull request. *Wait:* `main` is protected by the written rule and the Compose profile only | Merge after your review |
+| 1 | **Step 1:** merge it? Your review (SOLO-1) and acceptance are recorded (§2.1); the merge is a separate step | *Merge:* the refusal and the timeout protect `main`; CI tests them for the first time with the pull request. *Wait:* `main` is protected by the written rule and the Compose profile only | Merge after CI passes on the pull request. *Recommendation only: the owner has not yet decided on or authorized the merge* |
 | 2 | **Package 1:** authorize the implementation of P2-1? | *Yes:* the way to the first Phase 2 table. *No:* all nine exit criteria stay blocked | Yes |
 
 ### 5.2 Needed before package 3 or 4
