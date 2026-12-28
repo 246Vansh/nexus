@@ -3,7 +3,7 @@
 | | |
 |---|---|
 | **Status** | **Approved as the Phase 1 baseline** by the project owner, 2026-12-24, as of commit `22452b7`. Items marked Open, Proposed or Deferred keep that status. Phase 1 is not authorized by this approval |
-| **Last updated** | 2026-12-25 (conditional exemption for migration execution in CI, §1.1; prerequisites outstanding); earlier the same day (**Phase 2 authorized** by the project owner, §1.1); earlier the same day (Batches 1 to 5 and the design-decision closures, ADR-005 §6, points 9 and 10; Phase 2 not authorized); earlier the same day (project-owner decisions for Phase 2 mechanisms and `OQ-30` values recorded, §1.1; `OQ-30` and all A5 points except A5-3 stay Open; Phase 2 not authorized); before that 2026-12-24 (`OQ-30` timing and the split of maximum attempts into two limits decided by the project owner, §1.1; `OQ-30` stays Open); earlier the same day (project-owner decisions for A5-4 recorded, §1.1 and ADR-005 §6, point 8; A5-4 stays Open; Phase 2 not authorized); earlier the same day (**A5-3 Closed** by the project owner, documentation only, ADR-005 §6, point 7; Phase 2 not authorized); earlier the same day (P2-5 and P2-7 aligned with the project-owner decisions on invitations, ADR-005 §6, point 6; A5-3 and A5-4 stay Open; Phase 2 not authorized); earlier the same day (**Phase 2 readiness decisions** by the project owner, §1.1; Phase 2 not authorized); earlier the same day (**Phase 1 closed** by the project owner, §1.1); earlier the same day (**Phase 1 authorized** by the project owner, §1.1; ADR-006 outcome moved to before the first Phase 2 migration); earlier the same day (documentation reconciliation: stale G1 and ADR status text aligned with the 2026-12-22 decisions, G1 evidence limitations recorded, §1.1; project-owner confirmation of G1 and clarification of the ADR-005 scope recorded, §1.1 and ADR-005 §6; `auth_consume_token` stays Proposed; Phase 1 not authorized); before that 2026-12-22 (G1 **PASSED** by project-owner decision after the isolated verification run, §1.1; `OD-5` proof threshold decided; ADR-005 §2.1–§2.4, §2.6–§2.8 accepted, ADR-005 §6; Phase 1 not yet authorized); before that 2026-12-19 (G2 **PASSED** by project-owner decision, §1.1; G1/G2 sequencing deviation accepted by the project owner, §1.1; ADR-001 §2.1 runtime versions accepted by the project owner — Python 3.14.11, Node.js 26 LTS, PostgreSQL 18.x (minimum 18.7), Redis 8.2.x, §1.1; Psycopg 3 accepted by the project owner as the single PostgreSQL driver, minimum 3.2.10, §1.1; `pydantic-settings` approved by the project owner as an additional dependency for configuration and settings validation, §1.1; ADR-001 accepted by the project owner within its §10.1 scope, §1.1; ADR-002 accepted by the project owner within its §6.1 scope, §1.1 — G1 NOT PASSED; Phase 1 not authorized); before that 2026-12-16 (conditions from the G2 prototype); before that 2026-12-12 (revision 2.7; G2 amended for the prototype plan — see [REVISION_SUMMARY](REVISION_SUMMARY.md)) |
+| **Last updated** | 2026-12-28 (project-wide solo review, SOLO-1, §1.1 and P2-12); before that 2026-12-25 (conditional exemption for migration execution in CI, §1.1; prerequisites outstanding); earlier the same day (**Phase 2 authorized** by the project owner, §1.1); earlier the same day (Batches 1 to 5 and the design-decision closures, ADR-005 §6, points 9 and 10; Phase 2 not authorized); earlier the same day (project-owner decisions for Phase 2 mechanisms and `OQ-30` values recorded, §1.1; `OQ-30` and all A5 points except A5-3 stay Open; Phase 2 not authorized); before that 2026-12-24 (`OQ-30` timing and the split of maximum attempts into two limits decided by the project owner, §1.1; `OQ-30` stays Open); earlier the same day (project-owner decisions for A5-4 recorded, §1.1 and ADR-005 §6, point 8; A5-4 stays Open; Phase 2 not authorized); earlier the same day (**A5-3 Closed** by the project owner, documentation only, ADR-005 §6, point 7; Phase 2 not authorized); earlier the same day (P2-5 and P2-7 aligned with the project-owner decisions on invitations, ADR-005 §6, point 6; A5-3 and A5-4 stay Open; Phase 2 not authorized); earlier the same day (**Phase 2 readiness decisions** by the project owner, §1.1; Phase 2 not authorized); earlier the same day (**Phase 1 closed** by the project owner, §1.1); earlier the same day (**Phase 1 authorized** by the project owner, §1.1; ADR-006 outcome moved to before the first Phase 2 migration); earlier the same day (documentation reconciliation: stale G1 and ADR status text aligned with the 2026-12-22 decisions, G1 evidence limitations recorded, §1.1; project-owner confirmation of G1 and clarification of the ADR-005 scope recorded, §1.1 and ADR-005 §6; `auth_consume_token` stays Proposed; Phase 1 not authorized); before that 2026-12-22 (G1 **PASSED** by project-owner decision after the isolated verification run, §1.1; `OD-5` proof threshold decided; ADR-005 §2.1–§2.4, §2.6–§2.8 accepted, ADR-005 §6; Phase 1 not yet authorized); before that 2026-12-19 (G2 **PASSED** by project-owner decision, §1.1; G1/G2 sequencing deviation accepted by the project owner, §1.1; ADR-001 §2.1 runtime versions accepted by the project owner — Python 3.14.11, Node.js 26 LTS, PostgreSQL 18.x (minimum 18.7), Redis 8.2.x, §1.1; Psycopg 3 accepted by the project owner as the single PostgreSQL driver, minimum 3.2.10, §1.1; `pydantic-settings` approved by the project owner as an additional dependency for configuration and settings validation, §1.1; ADR-001 accepted by the project owner within its §10.1 scope, §1.1; ADR-002 accepted by the project owner within its §6.1 scope, §1.1 — G1 NOT PASSED; Phase 1 not authorized); before that 2026-12-16 (conditions from the G2 prototype); before that 2026-12-12 (revision 2.7; G2 amended for the prototype plan — see [REVISION_SUMMARY](REVISION_SUMMARY.md)) |
 | **Related** | [PROJECT_REQUIREMENTS](PROJECT_REQUIREMENTS.md) (open questions `OQ-xx` that gate each phase), [ADR-002](decisions/ADR-002-FRONTEND-QUALITY-TOOLING.md) to [ADR-009](decisions/ADR-009-RICH-TEXT-FORMAT.md), [TESTING](TESTING.md) |
 
 The roadmap is organized into **phases with exit criteria**, not dates. Durations depend on team size, which has not been stated. A phase may start only when its **blocking** open questions are resolved and its **architecture gates** (§1) are passed. Each resolution is recorded in an ADR.
@@ -48,6 +48,27 @@ A gate is a decision or a throw-away prototype with **pass criteria**. Prototype
 ### 1.1 Gate decisions
 
 This section is the authoritative project-level record of gate decisions. Where another document states a gate's status differently, this section applies.
+
+#### Project-wide solo review (SOLO-1, 2026-12-26)
+
+*Formal decision of the project owner, 2026-12-26; point 7 and the authorization to record it here, 2026-12-28.* It takes effect when merged into `main`. Until then, the previous review rules apply.
+
+1. The project owner personally reviews implementation changes, code, test results and verification evidence.
+2. The owner retains final approval authority for project decisions and acceptance gates.
+3. Fresh Claude sessions or other AI-assisted reviews may give supplemental scrutiny. They are not independent human approval.
+4. No second human reviewer is required anywhere in Nexus.
+5. The policy applies project-wide: design, implementation and verification reviews, and all future phases.
+6. Technical verification requirements, evidence requirements, security holds, migration restrictions and explicit owner-authorization boundaries are unchanged.
+7. Owner review and owner acceptance are separate recorded steps wherever an acceptance gate requires both. A review alone does not imply acceptance.
+
+**How existing wording is read**
+
+- **Superseded:** the number of reviewers in P2-12 (Phase 2 below).
+- **"Independent review" as a requirement still to be met** (Stage 1 below; ADR-005 §6, point 11): the owner's personal review.
+- **"Independently verified"** (migration execution below; ADR-005 §6, point 12; [TESTING](TESTING.md) §9): the technical verification and its evidence stay required in full. The owner reviews the evidence.
+- **Historical:** records of past reviews, and the reviewer rules in the plans and evidence of the G2 prototype (`docs/superpowers/plans/`, `prototypes/g2-db-security/`). They stay unchanged and are not active rules.
+
+This decision passes no gate and authorizes no implementation. Stage 1 of the migration verification has **not passed**, and migration execution stays **NOT AUTHORIZED**, including `0001`, under the conditions below.
 
 #### Phase 2: **AUTHORIZED** (2026-12-25)
 
@@ -150,7 +171,7 @@ These decisions select no value and do not authorize Phase 2.
 
 **Verification in two stages**
 
-- **Stage 1:** the `lock_timeout` and P2-1 are verified without executing `upgrade`, `downgrade` or `stamp`. The evidence is independently reviewed.
+- **Stage 1:** the `lock_timeout` and P2-1 are verified without executing `upgrade`, `downgrade` or `stamp`. The evidence is independently reviewed. *Update, 2026-12-28 (SOLO-1, above): the project owner makes this review personally, and then records acceptance or rejection as a separate step.*
 - **Stage 2:** only after Stage 1 passes, and with every other prerequisite independently verified, may migration-dependent CI tests execute. They are the first migrations executed under this decision.
 
 **Pull requests and `main`**
@@ -236,7 +257,7 @@ These decisions select no value and do not authorize Phase 2.
 - **Alerts:** structured logs and counters with fixed codes; a real alert channel before production.
 - **Mail:** Python's built-in SMTP and email modules behind a small provider interface; no new dependency.
 - **`OQ-31`:** the project owner supplies trial accounts and test mailboxes during Phase 2; gateways that cannot be tested are listed as unverified. This blocks Phase 2 exit.
-- **Reviewers (P2-12):** changed as listed below.
+- **Reviewers (P2-12):** changed as listed below. *Superseded by SOLO-1 (above).*
 - **Unchanged:** the SQLAlchemy restriction keeps its approved G1 scope, and `auth_consume_token` stays outside the ADR-005 acceptance scope.
 
 **Closed as design decisions (project owner, 2026-12-25):** A5-1, A5-2, A5-4, A5-5, `OQ-30`, `OQ-36`, `OQ-37`. **Still Open:** `OQ-35`, only for a possible future reader. Closed does not mean implemented or tested.
@@ -453,7 +474,7 @@ This decision accepts these four runtime selections only. **G1 is not passed.** 
   - **P2-9:** before password reset is public, an unknown reset hash must not read all of `auth_tokens`, with a query plan as proof; *(2026-12-25)* also a query plan for a valid password reset, which uses the index on `user_id`.
   - **P2-10:** the relay's initial dispatch is tested with `FOR UPDATE SKIP LOCKED` and two relays.
   - **P2-11:** the `after_begin` hook is tested on a synchronous worker `Session`.
-  - **P2-12:** each task has a fresh implementer. *Changed in advance by the project owner, 2026-12-25:* two independent reviewers for SQL, grants, authentication and mail; one reviewer for other work.
+  - **P2-12:** each task has a fresh implementer. The project owner personally reviews all work, including SQL, grants, authentication and mail (SOLO-1, §1.1). *Superseded rule of the project owner, 2026-12-25, kept as history: two independent reviewers for SQL, grants, authentication and mail; one reviewer for other work.*
 - Tenant RBAC (tenant level).
 - **The isolation test harness is built here, before any domain feature exists**, running as `nexus_app`: catalog checks, RLS-without-ORM, connection-pool reuse, invitation lookup, job isolation ([TESTING](TESTING.md) §5).
 
