@@ -3,7 +3,7 @@
 | | |
 |---|---|
 | **Status** | **Approved as the Phase 1 baseline** by the project owner, 2026-12-24, as of commit `22452b7`. Items marked Open, Proposed or Deferred keep that status. Phase 1 is not authorized by this approval |
-| **Last updated** | 2026-12-24 (project-owner decisions for A5-4: role of `member_self_read`, §5.2, and the `nexus_meta` exemption, §9; ADR-005 §6, point 8); 2026-12-12 (revision 2.2 — see [REVISION_SUMMARY](REVISION_SUMMARY.md)) |
+| **Last updated** | 2026-12-28 (result of the G2 prototype for the `after_begin` hook, §5); before that 2026-12-24 (project-owner decisions for A5-4: role of `member_self_read`, §5.2, and the `nexus_meta` exemption, §9; ADR-005 §6, point 8); 2026-12-12 (revision 2.2 — see [REVISION_SUMMARY](REVISION_SUMMARY.md)) |
 | **Related** | [ADR-004](decisions/ADR-004-TENANT-RESOLUTION.md), [ADR-005](decisions/ADR-005-RLS-AND-DATABASE-SESSIONS.md), [SECURITY](SECURITY.md), [DATABASE_DESIGN](DATABASE_DESIGN.md), [SYSTEM_ARCHITECTURE](SYSTEM_ARCHITECTURE.md) §6–§9, [GRAPHQL_ARCHITECTURE](GRAPHQL_ARCHITECTURE.md), [TESTING](TESTING.md) |
 
 > **Isolation guarantee (NFR-01):** a user acting within tenant A can never read, infer, modify or delete tenant B's data, through any channel: API, background jobs, caches, files, search, logs, exports, notifications or error messages.
@@ -101,7 +101,7 @@ Details are in [ADR-004](decisions/ADR-004-TENANT-RESOLUTION.md) and [SYSTEM_ARC
 **Risks and how they are handled (`R-07`, `R-19`, `R-22`):**
 
 - *Variable leaking between requests on pooled connections.* Prevented by transaction-local settings applied on every transaction. Pool-reuse tests ([TESTING](TESTING.md) §5.3) prove it with a single-connection pool, including commit-then-continue and reconnect cases.
-- *Context missing in a later transaction (T12).* Covered by the `after_begin` hook. That the hook behaves correctly through the `AsyncSession` greenlet bridge is **Open** until the Phase 2 prototype confirms it.
+- *Context missing in a later transaction (T12).* Covered by the `after_begin` hook. The G2 prototype confirmed that the hook works through the `AsyncSession` greenlet bridge, for one session at a time (G2 passed 2026-12-19). The Phase 2 code does not exist yet and must prove it again, also for a synchronous worker session (P2-11). Concurrent resolvers stay **Open** (`OQ-22`, G3).
 - *Migrations.* `FORCE ROW LEVEL SECURITY` applies to the owner, so data migrations set `app.tenant_id` per tenant. A `BYPASSRLS` data-migration role is **Open** and needs an ADR-005 amendment.
 - *External poolers.* None is in the stack. If PgBouncer is added later, it must use **transaction** pooling, and the design and tests must be re-validated.
 - *Performance.* The policy predicate is `tenant_id = constant`, which uses the tenant-leading indexes. It will be verified with `EXPLAIN` during Phase 2.

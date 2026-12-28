@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| **Status** | **Accepted** (2026-12-19) for the scope in §7.5. The four gated exceptions in §7.2 remain **Open**. |
+| **Status** | **Accepted** (2026-12-19) for the scope in §7.5. Of the four gated exceptions in §7.2, two were decided on 2026-12-25 (error code, field marking) and user disabling is not part of Phase 2. The order relative to GraphQL parsing and validation stays **Open** until before Phase 3. |
 | **Date** | 2026-12-12 (accepted by the project owner 2026-12-19, §7.5; 2026-12-24: verification phases clarified in §7.4, and the phase of tenant-scoped GraphQL handling corrected to Phase 3 in §7.2; no decision changed, the four exceptions stay Open; 2026-12-25: error code and field marking decided, user disabling not in Phase 2, slugs immutable in the MVP (§2.1, §7.2); 2026-12-24: effect of the ADR-005 A5-4 decisions checked, §2.3, no decision changed) |
 | **Resolves** | `OQ-03` |
 | **Related** | [SYSTEM_ARCHITECTURE](../SYSTEM_ARCHITECTURE.md) §6, [TENANT_ISOLATION](../TENANT_ISOLATION.md) §3, [ADR-003](ADR-003-AUTHENTICATION-AND-SESSIONS.md), [ADR-005](ADR-005-RLS-AND-DATABASE-SESSIONS.md) |
@@ -169,7 +169,7 @@ Each browser tab holds its own active tenant. Two tabs can work in two different
 *Accepted by the project owner on 2026-12-19 for exactly the scope below. Within that scope, this acceptance supersedes the "Proposed" labels in §2. It does not pass gate G2 and does not accept ADR-005.*
 
 1. **Accepted:** the established decisions in §2.1–§2.4, as submitted in §7.1, including the selected verification context (§2.3).
-2. **Open exceptions:** the four items in §7.2, unchanged, each to be decided by its stated gate. Acceptance selects no option for any of them.
+2. **Open exceptions:** the four items in §7.2, unchanged, each to be decided by its stated gate. Acceptance selects no option for any of them. *Update, 2026-12-25: the error code and the field marking were decided separately (§7.2).*
 3. **Deferred:** membership caching and SSO/MFA policy enforcement (§7.1).
 4. **Dependency:** ADR-005 §2.2, §2.3, §2.7 and §2.8.8.4 (§7.1). ADR-005 was Proposed at this acceptance; those sections were accepted on 2026-12-22 (scope clarified 2026-12-24, ADR-005 §6), except the §2.7 transaction-owner mechanism, which stays Open, and the `auth_consume_token` entries of §2.8.8.4 (adoption and contract decided 2026-12-25). This sequence is revisited if any of those sections changes.
 5. **Group B (§7.4):** implementation criteria, verified in their named phases. Acceptance does not mark any of them met.

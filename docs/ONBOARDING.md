@@ -50,8 +50,8 @@ the stack does not start (`docker compose logs bootstrap`).
 `stamp` on any local database, including the disposable test cluster of §3. The only exemption is for
 CI disposable test clusters, under the conditions in the [roadmap](DEVELOPMENT_ROADMAP.md) §1.1; it
 never covers your machine. The migration `lock_timeout` (2 seconds, transaction-local;
-[ADR-005](decisions/ADR-005-RLS-AND-DATABASE-SESSIONS.md) §2.6) is decided but not implemented yet, and
-the P2-1 comparison is outstanding.
+[ADR-005](decisions/ADR-005-RLS-AND-DATABASE-SESSIONS.md) §2.6) is decided; its implementation status is
+in the roadmap, §1.1. The P2-1 comparison is outstanding.
 
 ## 3. Checks before you push
 
