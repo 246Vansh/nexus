@@ -86,7 +86,7 @@ SOLO-1 supersedes D-12, N-1 and N-7, which required two independent human review
 | **N** | 2026-12-26, 14:13: N-1 to N-7 |
 | **K-18, K-19** | 2026-12-28, 08:36 and 08:49 |
 | **R** | 2026-12-28, 16:19: D-11a and D-11b. 16:30: correction on default privileges and on unknown superusers (risk 29). 16:35: exact default-privilege entry; eligible clusters and their provenance |
-| **U** | 2026-12-29, 04:04: provenance decisions P-1 to P-5. These numbers are decisions and have nothing to do with mark **P**. 04:17: complete scope of package BP; first and later bootstrap runs; requirements for the log position and the P2-1 interface; order before and in Stage 1. 04:28: access design and closure criteria of D-22b, which stays Conditional. 04:30: D-22b is decided after the Stage 1 CI evidence and before Stage 1 acceptance. 04:33: owner review and independent reproduction (T-8) come before the decision on D-22b. 05:00: exact order, T-8 before the owner review and the resolution of findings |
+| **U** | 2026-12-29, 04:04: provenance decisions P-1 to P-5. These numbers are decisions and have nothing to do with mark **P**. 04:17: complete scope of package BP; first and later bootstrap runs; requirements for the log position and the P2-1 interface; order before and in Stage 1. 04:28: access design and closure criteria of D-22b, which stays Conditional. 04:30: D-22b is decided after the Stage 1 CI evidence and before Stage 1 acceptance. 04:33: owner review and independent reproduction (T-8) come before the decision on D-22b. 05:00: exact order, T-8 before the owner review and the resolution of findings. 11:03: L-1a and L-1b, states of the version table (section 5.7.2); L-4a to L-4f, evidence and D-22b (section 5.3.2) |
 
 "S1-" and "S2-0" name planned tests and a planned gate of the revision 11 Stage 1 plan. None has run.
 
@@ -103,7 +103,7 @@ SOLO-1 supersedes D-12, N-1 and N-7, which required two independent human review
 | **D-9** Expected states | Approved | Python data in the backend, no new dependency; one complete state per revision; named states B0, R-0001 and B0-V. The approval covers this form | P | Decision: nothing. Implementation, outstanding: that the contents of the states are correct (S1-02) |
 | **D-10** Old `public.alembic_version` | Approved, verification pending | Option A: "No state contains a relation named public.alembic_version. If one exists, of any kind, owner or definition, the comparison fails and names it." | Q | S1-02, S1-03 |
 | **D-11a** Cluster roles and administrator | Approved, verification pending | Every role is the administrator (OID 10), one of the 13 Nexus roles or an allowlisted predefined role. Anything else is a difference. The bootstrap and P2-1 each enforce this, on an eligible cluster only. Section 5.7.1 | R | The five prerequisites in section 5.7.1 |
-| **D-11b** Bootstrap and P2-1 | Approved, verification pending | P2-1 keeps its whole scope. After the first table migration, the bootstrap leaves the contents of `nexus` to it. The bootstrap sets and verifies one exact default-privilege entry. Section 5.7.2 | R | The tests listed in section 5.7.2 |
+| **D-11b** Bootstrap and P2-1 | Approved, verification pending | P2-1 keeps its whole scope. Once the version table contains exactly one valid, known revision other than `0001`, the bootstrap hands the application-object state of `nexus` to it (L-1b). The bootstrap sets and verifies one exact default-privilege entry. Section 5.7.2 | R, U | The tests listed in section 5.7.2 |
 | **P-1 to P-5** Provenance of a cluster | Approved, verification pending | Threat model, use by P2-1, updates of the record, digest first, separate package BP for the whole bootstrap part of D-11. Section 5.7.4 | U | The unresolved details in section 5.7.4 |
 | **D-13a** No commit in Stage 1 | Approved, verification pending | "The connection of a guarded operation never commits. Test fixtures may commit on separate administrator connections to prepare, inspect and clean up a disposable cluster." Not extended to `nexus_migrator` or runtime roles; conflicting fixtures are not exempt (N-2) | Q, N | S1-20 to S1-22 |
 | **D-13b** `alembic current` | Approved, verification pending | It may fail when the database differs | P | S1-02, S1-03 |
@@ -131,7 +131,7 @@ SOLO-1 supersedes D-12, N-1 and N-7, which required two independent human review
 | Decision | What is accepted | Condition, **not met** |
 |---|---|---|
 | **D-16c** Five starting settings (Q, N-3) | `statement_timeout` = `0`, `transaction_timeout` = `0`, `idle_in_transaction_session_timeout` = `60s`, `row_security` = `on`, `session_replication_role` = `origin`. "Refuse operations with mismatched initial values and detect/refuse unauthorized changes during the operation wherever technically possible." | Approval is "subject to verification of their exact mapping and effective values" (S1-06). If verification does not confirm them, the owner decides again |
-| **D-22b** Catalog inventory (Q, U) | The proposed inventory design: 64 catalogs, of which 59 are compared and 5 left out, read with PostgreSQL's default privileges and two views. Complete catalog coverage is not claimed. Section 5.3.1 | Evidence for every catalog that the comparison needs, and every inaccessible or unexamined catalog recorded: S1-13 and S1-19 pass in the qualifying Stage 1 CI run. Then the independent manifest reproduction (T-8), then the owner review and the resolution of findings, then an explicit owner decision, before formal Stage 1 acceptance. Missing permissions must not be concealed |
+| **D-22b** Catalog inventory (Q, U) | The proposed inventory design: 64 catalogs, of which 59 are compared and 5 left out, read with PostgreSQL's default privileges and two views. Complete catalog coverage is not claimed. Section 5.3.1 | Evidence for every catalog that the comparison needs, and every inaccessible or unexamined catalog recorded: S1-13 and S1-19 pass in the qualifying Stage 1 CI run. Then the independent manifest reproduction (T-8), then the owner review and the resolution of findings, then an explicit owner decision, before formal Stage 1 acceptance, which requires that D-22b is approved (section 5.3.2). Missing permissions must not be concealed |
 
 #### 5.3.1 D-22b: catalog access and closure criteria
 
@@ -167,7 +167,7 @@ SOLO-1 supersedes D-12, N-1 and N-7, which required two independent human review
 4. The explicit owner decision on D-22b.
 5. The separate formal acceptance of Stage 1.
 
-**Effect on Stage 1.** Stage 1 cannot be accepted or marked PASSED while D-22b is Conditional. The decision on D-22b is recorded separately: accepting Stage 1 does not decide D-22b, and deciding D-22b does not accept Stage 1.
+**Effect on Stage 1.** Stage 1 cannot be accepted or marked PASSED unless the project owner has explicitly **approved** D-22b (L-4a, section 5.3.2). That D-22b is no longer Conditional is not enough. The decision on D-22b is recorded separately: accepting Stage 1 does not decide D-22b, and deciding D-22b does not accept Stage 1.
 
 - **Preparation checks** (section 5.7.4, step 4) may establish the identity of the role, access to catalogs and columns, visible rows, execution of the functions that the comparison uses, and visibility of settings. They do not close D-22b, and they need their own authorization.
 - **If a check fails,** privileges are not widened and nothing is repaired automatically. The project owner decides.
@@ -181,6 +181,38 @@ SOLO-1 supersedes D-12, N-1 and N-7, which required two independent human review
 All other requirements of S1-19 stay. Revision 11 itself stays unchanged as archived evidence; the next version of the specification and of the Stage 1 plan must include this section.
 
 **Order.** Revision 11 places the decision on D-22b before the complete run that counts. The final order above places it after that run, T-8, the owner review and the resolution of findings, and before formal Stage 1 acceptance. This section applies.
+
+#### 5.3.2 L-4: evidence when D-22b is approved, changed, left Conditional or rejected
+
+*Approved by the project owner, 2026-12-29 (mark **U**, 11:03).* This is a policy for evidence. It decides nothing about D-22b, which stays **Conditional**, and authorizes no run, implementation or change of access. Stage 1 has **not passed**, and no Stage 1 evidence exists yet.
+
+| Rule | Situation | What applies |
+|---|---|---|
+| **L-4a** | D-22b approved | Stage 1 acceptance requires an explicit owner decision that approves D-22b. Merely changing its status from Conditional is not enough. The approval does not accept Stage 1 |
+| **L-4b** | Editorial change | Does not invalidate evidence, but only if it changes nothing in the list below. The owner records why the change is editorial. If uncertain, it is material |
+| **L-4c** | D-22b remains Conditional | Existing evidence stays valid for its original commit while no relevant material change occurs. Stage 1 stays **NOT PASSED**: the status Conditional cannot satisfy its acceptance |
+| **L-4d** | Material change | The previous CI, T-8 and owner-review evidence becomes historical only and cannot support Stage 1 acceptance. The complete sequence below is repeated |
+| **L-4e** | D-22b rejected | Stage 1 stays **NOT PASSED** and cannot be accepted. No access is widened. Any replacement requires its own owner decision and then follows L-4d |
+| **L-4f** | In general | Stage 1 acceptance requires D-22b explicitly approved. If resolving a finding changes anything material, L-4d applies. D-22c is unchanged, including its status and requirements |
+
+**Material** is every change to one of these:
+
+- the compared catalogs or columns;
+- access paths or privileges;
+- the handling of rows, or the fail-closed behaviour;
+- pass criteria;
+- code, expected state, manifest, package version or image.
+
+**After a material change** (L-4d), and only after separate authorization and implementation:
+
+1. The complete qualifying CI run is repeated, with all required checks on one commit.
+2. T-8 is repeated against that same commit and implementation.
+3. The full owner review is repeated.
+4. All findings are resolved.
+5. The project owner makes a new explicit decision on D-22b.
+6. Formal Stage 1 acceptance is sought separately.
+
+**Relationship to revision 11.** L-4d is deliberately stricter. Section 5 of the revision 11 Stage 1 plan also requires a new run after a change of the guard, the comparison, an expected state, the manifest, `env.py`, a package version or the image. But it repeats only the affected parts of the owner review, and T-8 only if the image, the generator, a manifest rule or the manifest changed. L-4d requires the complete CI run, T-8 and the full owner review after every material change. This section applies. Revision 11 itself stays unchanged as archived evidence; the next version of the Stage 1 plan must include this section.
 
 ### 5.4 Rejected, deferred and superseded
 
@@ -196,7 +228,7 @@ All other requirements of S1-19 stay. Revision 11 itself stays unchanged as arch
 A mandatory technical verification, not a second human reviewer. **Not performed.**
 
 - The owner runs it personally in the local WSL2 Ubuntu environment with Docker, on `linux/amd64`.
-- It uses two separate, freshly created, disposable clusters and the same repository commit and implementation, after the complete CI run and before the owner review (order: section 5.3.1).
+- It uses two separate, freshly created, disposable clusters and the same repository commit and implementation, after the complete CI run and before the owner review (order: section 5.3.1). After every material change it is repeated against the commit of the new CI run (L-4d, section 5.3.2).
 - No development, staging or production data is used. Both clusters are discarded afterwards.
 - Environment details, commands, cluster identities, results, manifest comparisons and discrepancies are recorded.
 - The record is valid evidence for the manifest reproducibility requirement only.
@@ -323,15 +355,28 @@ Revision 11 of the specification predates this decision and stays unchanged as a
 | Schema ownership | Yes | Yes |
 | Default privileges | Yes: sets the exact entry below on the first run, verifies it on every later run | Yes, independently: the complete approved state |
 | Objects outside the Nexus schemas | Yes. Must also refuse an old `public.alembic_version`, as D-10 does | Yes |
-| `nexus_meta` | Yes: exactly the permitted contents, with the required definition and privileges of Alembic's version table | Yes |
+| `nexus_meta` | Yes: exactly the permitted contents, with the required definition and privileges of Alembic's version table, a valid row count and a valid, known revision (L-1, below) | Yes |
 | Contents of `nexus`, and grants, policies and privileges there that migrations manage | Only until the boundary below | **Yes, completely** |
 | Provenance (section 5.7.4) | Yes, on every invocation | Uses the bootstrap's record, checked against the running cluster. Interface unresolved |
 | `pg_hba.conf` | **Not validated.** It is reviewed with the deployment configuration | Not validated |
 
 **When the boundary applies**
 
-- **The version table is absent or records only `0001`:** `nexus` must be empty, as today.
-- **Migrations have created application objects, and the version table records a revision other than `0001`:** the bootstrap no longer treats application objects, or the grants, policies and privileges that migrations manage inside `nexus`, as its own expected state. Its other checks stay.
+- **The version table is absent, exists without a row, or records only `0001`:** `nexus` must be empty.
+- **The version table is valid and contains exactly one valid, known revision other than `0001`:** the bootstrap no longer treats application objects, or the grants, policies and privileges that migrations manage inside `nexus`, as its own expected state. This applies even if no application objects exist. Its other checks stay.
+- **Anything else,** such as a malformed table, an invalid row count or an unknown revision, is refused.
+
+**L-1: two states of the version table.** *Approved by the project owner, 2026-12-29 (mark **U**, 11:03). Not implemented or tested.*
+
+- **L-1a, empty version table.** An existing `nexus_meta.alembic_version` without rows is the approved state **B0-V** (D-9). Alembic is expected to leave it after a complete downgrade; this is known from its source only.
+  - If `nexus` is empty and all other bootstrap checks pass, the bootstrap accepts B0-V.
+  - If `nexus` contains any objects, the bootstrap refuses, reports the differences and makes no changes. It does not repair the state.
+- **L-1b, later revision without application objects.** If a valid version table contains exactly one valid, known revision other than `0001`, the bootstrap hands the application-object state of `nexus` to P2-1, even if no application objects currently exist.
+  - The bootstrap still validates the structure of the version table, its row count and the validity of its revision. Malformed tables, invalid row counts and unknown revisions fail closed.
+  - The handover is no statement that `nexus` is correct, and the bootstrap must not claim that it is.
+  - P2-1 independently compares the complete state with the expected state of that revision.
+  - No other bootstrap check, and nothing else in this boundary, is weakened.
+- **Not decided:** from which source the bootstrap knows the valid revisions. Today `0001` is the only one. This belongs to the design of package BP, which is **not authorized**.
 
 **Default privileges: one exact entry.** `pg_default_acl` of database `nexus` contains exactly one entry, `{nexus_migrator=X/nexus_migrator}`. Any other entry, for any role, is a difference.
 
@@ -359,8 +404,12 @@ Revision 11 of the specification predates this decision and stays unchanged as a
 
 | Situation | Expected |
 |---|---|
-| Application objects, grants and policies in `nexus`; revision other than `0001` | Success, nothing changed |
+| Application objects, grants and policies in `nexus`; known revision other than `0001` | Success, nothing changed |
 | The same objects; version table absent or at `0001` | Refused |
+| Version table without rows; `nexus` empty (B0-V, L-1a) | Accepted if all other checks pass, nothing changed |
+| Version table without rows; any object in `nexus` (L-1a) | Refused and named, nothing changed or repaired |
+| Exactly one known revision other than `0001`; no application objects (L-1b) | Handed to P2-1 if all other checks pass, nothing changed. The output does not claim that `nexus` is correct |
+| Malformed version table, more than one row, or an unknown revision; with and without application objects (L-1b) | Refused and named, nothing changed |
 | In the first situation, additionally one difference in each subject that stays with the bootstrap: role (including an additional superuser), membership, password, database privilege, server setting, `pg_catalog`, schema owner, default privilege, an object outside the Nexus schemas, an extra object in `nexus_meta`, a changed version table | Refused and named, nothing changed |
 | An unknown superuser, on a first and on a later run; also one that owns the database, has a Nexus-like name, or runs the bootstrap itself | Refused and named, nothing changed |
 | The administrator (OID 10) under another name | Not a difference |
@@ -374,7 +423,7 @@ Revision 11 of the specification predates this decision and stays unchanged as a
 | Default privileges after a first run | Exactly the approved entry exists |
 | Default privileges on a later run: the entry missing; each deviation from it (role, scope, object type, grantee, privilege, grant option); any further entry | Refused and named, not repaired |
 | An old `public.alembic_version`, on a first and on a later run | Refused |
-| Drift inside `nexus`; revision other than `0001` | Not reported by the bootstrap. The test records this limit |
+| Drift inside `nexus`; known revision other than `0001` | Not reported by the bootstrap. The test records this limit |
 
 #### 5.7.3 Risks 29 and 30
 
@@ -471,7 +520,7 @@ A repeated run is never a new initialization and never replaces the provenance. 
 4. Verify on a fresh project cluster: OID 10, the administrator's attributes, the predefined roles, and the catalog access of this project's `nexus_migrator` (section 5.7.1).
 5. Only then collect formal P2-1 comparison evidence, in the qualifying Stage 1 CI run.
 
-D-11a is required before package 1 as a decision, and that decision is made. The implementation of P2-1 (package 1) may be authorized separately and earlier. Its results before step 5 are not formal evidence. Each step needs its own authorization; none is given.
+D-11a is required before package 1 as a decision, and that decision is made. **Package 1: NOT AUTHORIZED.** The implementation of P2-1 (package 1) may be authorized separately and earlier. Its results before step 5 are not formal evidence. Each step needs its own authorization; none is given.
 
 **Before Stage 1 and in Stage 1.** S1-18 and S1-19 stay complete Stage 1 tests; nothing in them is removed or weakened. Section 5.3.1 corrects the wording of S1-19. The earlier checks are preparation. They never count as formal Stage 1 evidence and never replace a Stage 1 test.
 
@@ -497,6 +546,7 @@ Recorded, not resolved. Changing tests, code or configuration needs separate aut
 | `test_migration_guard.py`, `test_a_locked_version_table_fails_once` | Sets `statement_timeout` = `10s` for `nexus_migrator`. D-16c would refuse that starting value |
 | Bootstrap; `test_bootstrap.py`, `test_phase_1_database_keeps_its_version_table` | The bootstrap accepts an old `public.alembic_version`, and the test expects that. The comparison (D-10) and the bootstrap (D-11b) must refuse it |
 | Bootstrap, `cluster.py` | Reports every object in `nexus`, and the grants there, as a difference, so a run after the first table migration would fail. D-11b requires the boundary of section 5.7.2 |
+| Bootstrap, `cluster.py` | Checks the owner, definition and privileges of `nexus_meta.alembic_version`, but does not read its rows. More than one row or an unknown revision is therefore not reported. L-1b requires that both are refused |
 | Bootstrap, `cluster.py` | Leaves out the administrator by comparing with `current_user`. The comparison runs as `nexus_migrator` and cannot do that: `nexus_dev`, the administrator of today's CI and local clusters, would count as an unknown Nexus role. D-11a gives the rule for both |
 | Bootstrap, `cluster.py` | Does not report an unknown superuser or any other extra role without a Nexus name (risk 29). It accepts whichever superuser runs it as the administrator. D-11a requires the full role inventory and OID 10 |
 | Bootstrap, `cluster.sql` and `cluster.py` | Does not set the default-privilege entry of section 5.7.2, and reports every entry of `pg_default_acl` as a difference. A comment in `cluster.sql` leaves these privileges to migrations. D-11b requires the bootstrap to set and verify the entry |
