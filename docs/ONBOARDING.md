@@ -31,7 +31,7 @@ and forwards `/auth/*` and `/graphql` to the API, so the browser sees one origin
 ```bash
 curl http://localhost:3000/graphql -H 'content-type: application/json' -d '{"query":"{ ping }"}'
 docker compose logs -f api worker
-docker compose down       # add -v to delete the local database as well
+docker compose down       # stops and removes the containers; the local database is kept
 ```
 
 `bootstrap` runs once and exits; that is normal. It creates the database roles
@@ -41,9 +41,24 @@ the stack does not start (`docker compose logs bootstrap`).
 
 - **Updating from Phase 1:** keep your `POSTGRES_PASSWORD` and add the four `NEXUS_*_PASSWORD` values.
   Your database is kept, including the old `public.alembic_version` table, which is no longer used.
+  *Decided on 2026-12-28, not yet implemented:* `bootstrap` will refuse a database that still has this
+  table (D-11b, [owner decisions](decisions/P2-1-CONSOLIDATED-OWNER-DECISIONS.md) §5.7.2).
+- **Extra database roles:** *decided on 2026-12-28, not yet implemented:* `bootstrap` will refuse every
+  role that it does not expect, including an additional superuser (D-11a, same document, §5.7.1).
+- **Keeping or copying the local database:** *decided on 2026-12-28 and 2026-12-29, not yet implemented:*
+  a volume that you keep stays usable only together with a record that is stored outside it. `bootstrap`
+  will refuse a restored, copied or replaced volume, and a missing or damaged record. It never creates
+  the record again for an existing database (same document, §5.7.4).
+- **Your present local database will not be accepted** once this is implemented: it has no such record and
+  lacks a default privilege that `bootstrap` will require. This does not authorize you to delete or
+  recreate it.
+- **Do not delete an existing local database.** `docker compose down -v` removes its volume and all its
+  data. This is not a routine step and is not currently authorized. It requires an explicitly approved
+  data-preservation/backup plan beforehand (same document, §5.7.4).
 - **Changing a password:** PostgreSQL sets the administrator's password only when it creates the
-  volume, and `bootstrap` never resets a role's password. After changing one in `.env`, run
-  `docker compose down -v`, which deletes the local database.
+  volume, and `bootstrap` never resets a role's password. Changing one only in `.env` therefore does not
+  change it in an existing database, and the two no longer match. If you have done so, put the previous
+  value back in `.env`. Do not delete the volume to change a password. No other procedure is documented yet.
 
 **Migrations are on hold on your machine,** `0001` included: `migrate` is behind the Compose profile
 `migrations` and does not start. Do not use that profile. Do not run `alembic upgrade`, `downgrade` or
