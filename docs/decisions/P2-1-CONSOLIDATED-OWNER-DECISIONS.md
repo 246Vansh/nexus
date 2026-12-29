@@ -86,7 +86,7 @@ SOLO-1 supersedes D-12, N-1 and N-7, which required two independent human review
 | **N** | 2026-12-26, 14:13: N-1 to N-7 |
 | **K-18, K-19** | 2026-12-28, 08:36 and 08:49 |
 | **R** | 2026-12-28, 16:19: D-11a and D-11b. 16:30: correction on default privileges and on unknown superusers (risk 29). 16:35: exact default-privilege entry; eligible clusters and their provenance |
-| **U** | 2026-12-29, 04:04: provenance decisions P-1 to P-5. These numbers are decisions and have nothing to do with mark **P**. 04:17: complete scope of package BP; first and later bootstrap runs; requirements for the log position and the P2-1 interface; order before and in Stage 1. 04:28: access design and closure criteria of D-22b, which stays Conditional. 04:30: D-22b is decided after the Stage 1 CI evidence and before Stage 1 acceptance. 04:33: owner review and independent reproduction (T-8) come before the decision on D-22b. 05:00: exact order, T-8 before the owner review and the resolution of findings. 11:03: L-1a and L-1b, states of the version table (section 5.7.2); L-4a to L-4f, evidence and D-22b (section 5.3.2). 13:30: D-28a to D-28f, PostgreSQL image digest (section 5.8). 13:37: its preparation gate and its later full verification, and the planned digest tests (section 5.7.2) |
+| **U** | 2026-12-29, 04:04: provenance decisions P-1 to P-5. These numbers are decisions and have nothing to do with mark **P**. 04:17: complete scope of package BP; first and later bootstrap runs; requirements for the log position and the P2-1 interface; order before and in Stage 1. 04:28: access design and closure criteria of D-22b, which stays Conditional. 04:30: D-22b is decided after the Stage 1 CI evidence and before Stage 1 acceptance. 04:33: owner review and independent reproduction (T-8) come before the decision on D-22b. 05:00: exact order, T-8 before the owner review and the resolution of findings. 11:03: L-1a and L-1b, states of the version table (section 5.7.2); L-4a to L-4f, evidence and D-22b (section 5.3.2). 13:30: D-28a to D-28f, PostgreSQL image digest (section 5.8). 13:37: its preparation gate and its later full verification, and the planned digest tests (section 5.7.2). 14:07: D-28g, preparation-time verification (section 5.8.1). 14:11: its rule for the qualifying CI run and its evidence archive (section 5.8.1) |
 
 "S1-" and "S2-0" name planned tests and a planned gate of the revision 11 Stage 1 plan. None has run.
 
@@ -123,7 +123,7 @@ SOLO-1 supersedes D-12, N-1 and N-7, which required two independent human review
 | **D-23a** Guard statements | Approved, verification pending | A closed list of control statements, separate from the allowlist A-3, and the first four corrections to the scratch guard (contract, section 5) | P | S1-04, S1-08 |
 | **D-23b** `SET LOCAL search_path` | Approved narrowly | Sent by the guard in step 7 only, before the comparison and never before migration SQL | P, Q | S1-04 |
 | **D-25a to D-25d** Comparison rules | Approved, verification pending | (a) Unreadable or unclassifiable means different. (b) `PUBLIC` and types are included in the check of effective privileges. (c) The SEC-L4 check is separate and runs for every operation. (d) The code rules of the specification, CS-17, apply, and the comparison repairs nothing | P | S1-10, S1-12, S1-13, S1-16 |
-| **D-28** Image digest | Approved in principle, verification pending. **Not carried out** | The approved design permits the PostgreSQL image in `compose.yaml`, `ci.yml` and `docs/ONBOARDING.md` to be referenced by its index digest, with the `linux/amd64` digest recorded. This approval does not authorize implementation. **Not pinned today:** these three files name the image by its tag, `postgres:18.7-trixie`, without a digest. The roadmap status stays **Open**. Prerequisite of D-22c, and of completing the provenance implementation (P-4). Rules D-28a to D-28f: section 5.8. **No digest value is approved** | P, U | Image digest: the preparation gate, then, after package BP, S1-18 (section 5.8). Neither is performed |
+| **D-28** Image digest | Approved in principle, verification pending. **Not carried out** | The approved design permits the PostgreSQL image in `compose.yaml`, `ci.yml` and `docs/ONBOARDING.md` to be referenced by its index digest, with the `linux/amd64` digest recorded. This approval does not authorize implementation. **Not pinned today:** these three files name the image by its tag, `postgres:18.7-trixie`, without a digest. The roadmap status stays **Open**. Prerequisite of D-22c, and of completing the provenance implementation (P-4). Rules D-28a to D-28g: section 5.8. **No digest value is approved** | P, U | Image digest: the preparation gate, then, after package BP, S1-18 (section 5.8). Neither is performed |
 | **N-4** Names and kinds | Approved, verification pending | "Retain constraint and index names and kinds in the object inventory." No full definitions, column types or detailed structural comparison | N | S1-12 |
 
 ### 5.3 Conditional
@@ -525,7 +525,7 @@ A repeated run is never a new initialization and never replaces the provenance. 
 
 **Order**
 
-1. D-28: digest design and the preparation gate (section 5.8). The gate must pass before the implementation of package BP begins (D-28e), and so before the provenance implementation is considered complete (P-4).
+1. D-28: digest design and the preparation gate (section 5.8; pass criteria: D-28g, section 5.8.1). The gate must pass before the implementation of package BP begins (D-28e), and so before the provenance implementation is considered complete (P-4).
 2. Resolve the ctime experiment and the interface for P2-1.
 3. Complete package BP. Its design includes the definition of the log position (detail 2 above).
 4. Verify on a fresh project cluster: OID 10, the administrator's attributes, the predefined roles, and the catalog access of this project's `nexus_migrator` (section 5.7.1).
@@ -537,7 +537,7 @@ D-11a is required before package 1 as a decision, and that decision is made. **P
 
 | Subject | Preparation, before formal evidence | Qualifying Stage 1 CI run |
 |---|---|---|
-| Image digest (D-28) | Step 1: the index digest and the `linux/amd64` digest are recorded, pinned and verified as PostgreSQL 18.7 | S1-18 in full, on two new clusters of the pinned digest. A wrong pinned value stops the comparison |
+| Image digest (D-28) | Step 1: the index digest and the `linux/amd64` digest are recorded, pinned and verified as PostgreSQL 18.7, before and after pinning (D-28g, section 5.8.1) | S1-18 in full, on two new clusters of the pinned digest. A wrong pinned value stops the comparison |
 | Catalog access (D-22b) | Step 4: this project's `nexus_migrator` can read every catalog column that the comparison needs, and sees the same rows as an administrator | S1-13 and S1-19 in full, with a real login as `nexus_migrator`: including the rows that the comparison handles and the refused direct reads (section 5.3.1) |
 | OID 10, administrator, predefined roles | Step 4: read on a fresh cluster | Again, through the comparison itself (S1-02, S1-03) |
 | Bootstrap: provenance, roles, default privilege, boundary | Step 3: the tests of package BP, for first and later runs | The Stage 1 clusters are set up by the completed package BP. P2-1's own provenance check is new and has no S1 number yet |
@@ -546,7 +546,7 @@ This agrees with revision 11, which also takes measurements first and only then 
 
 ### 5.8 D-28: PostgreSQL image digest
 
-*Approved by the project owner, 2026-12-29 (mark **U**, 13:30).* These are approvals of design and policy only. The status of D-28 does not change: **approved in principle, verification pending, not carried out.** **No digest value is approved.** A value in revision 11 or in any other archived record is not automatically approved.
+*Approved by the project owner, 2026-12-29 (mark **U**, 13:30; D-28g: section 5.8.1).* These are approvals of design and policy only. The status of D-28 does not change: **approved in principle, verification pending, not carried out.** **No digest value is approved.** A value in revision 11 or in any other archived record is not automatically approved.
 
 | Decision | Content |
 |---|---|
@@ -556,16 +556,17 @@ This agrees with revision 11, which also takes measurements first and only then 
 | **D-28d** Two verifications | **Preparation:** establishes the digest values for the owner's approval, and satisfies P-4. **S1-18:** a separate, later verification in Stage 1, on two fresh clusters with the pinned image. The preparation does not mean that Stage 1 has passed. D-28 stays verification pending until all its required evidence is complete |
 | **D-28e** Package BP | The preparation gate of D-28, below, must pass before the implementation of package BP starts, and so before its completion. Full verification of D-28 follows once package BP is available. "Before completion" is no permission to begin the implementation early |
 | **D-28f** Digest changes and local volumes | An unexpected change of the digest is refused. Existing database volumes and provenance records are preserved. Nothing is deleted or recreated automatically. Recovery or recreation needs a separate explicit owner decision and a data-preservation plan (section 5.7.4). A material change of the image invokes the complete sequence of L-4d (section 5.3.2) |
+| **D-28g** Preparation-time verification | Exact source, two independent retrievals, version check on the image itself, checks after pinning, evidence and failure handling: section 5.8.1. It makes D-28a, D-28d and the preparation gate below precise and replaces none of them |
 
 **Two milestones** (clarified by the project owner, 2026-12-29, 13:37). They are distinct, and neither has been reached.
 
 *Preparation gate: must pass before the implementation of package BP starts*
 
-1. The index digest and the `linux/amd64` digest of the PostgreSQL image are obtained from the approved source (D-28a).
-2. Both values are independently verified, and PostgreSQL 18.7 is confirmed.
+1. The index digest and the `linux/amd64` digest of the PostgreSQL image are obtained from the approved source (D-28a, D-28g).
+2. Both values are independently verified by a second retrieval, and PostgreSQL 18.7 is confirmed from the image addressed by digest (D-28g).
 3. The project owner explicitly approves the exact values.
-4. The approved index digest is pinned in the three locations: `compose.yaml`, `ci.yml` and `docs/ONBOARDING.md`.
-5. The preparation-time verification is completed. This satisfies P-4.
+4. After separate authorization, the approved index digest is pinned in the three locations: `compose.yaml`, `ci.yml` and `docs/ONBOARDING.md`.
+5. The post-pinning preparation-time verification is completed: every check in section 5.8.1 passes, and the project owner reviews the evidence and separately records that the gate has passed. This satisfies P-4.
 
 *Full verification of D-28: later*
 
@@ -577,11 +578,78 @@ Passing the preparation gate does not mean that S1-18 has passed, that Stage 1 h
 
 **Still NOT AUTHORIZED:**
 
-- obtaining or independently verifying actual digest values, and any execution of digest verification;
+- obtaining or independently verifying actual digest values, and any execution of digest verification, before or after pinning;
 - Docker operations and image pulls;
 - editing `compose.yaml`, `ci.yml` or `docs/ONBOARDING.md` to pin a digest;
 - the implementation of package BP and of package 1;
 - migration execution, in any environment.
+
+#### 5.8.1 D-28g: preparation-time verification
+
+*Approved by the project owner, 2026-12-29 (mark **U**; recorded in the owner's message of 14:07 UTC).* Design only. **Nothing here has been performed,** and nothing here authorizes a retrieval, a Docker operation, a pin or a CI run.
+
+**Timing.** The preparation of D-28d has two parts, one on each side of the pin:
+
+| Part | Gate steps | When |
+|---|---|---|
+| Retrieval and independent verification | 1 and 2 | Before the owner approves the exact values (step 3) |
+| Post-pinning verification | 5 | After that approval and after the separately authorized pinning (step 4) |
+
+**Source.** The Docker Official Image `docker.io/library/postgres:18.7-trixie`. When it is pinned, the readable tag stays beside the immutable index digest.
+
+**Before the approval of the exact values**
+
+- The index digest and the `linux/amd64` digest are each retrieved twice, with different tools and in separate sessions. Separate machines or networks are not required.
+- Each retrieval independently queries the official registry. No result is copied from the first retrieval into the second, and no cached response is reused.
+- Both retrievals return the same index digest and the same platform digest.
+- The index explicitly references the retrieved `linux/amd64` digest.
+- PostgreSQL 18.7 is verified from the image addressed by digest itself. Tag names, registry metadata and image descriptions alone are not sufficient. The actual version output is retained and associated with the digest-addressed image.
+
+**After pinning.** All six checks must pass:
+
+1. `compose.yaml`, `ci.yml` and `docs/ONBOARDING.md` each contain the approved index digest beside the readable tag.
+2. The recorded `linux/amd64` digest equals the separately approved platform digest.
+3. The pinned index still explicitly references that platform digest.
+4. The image addressed by the pinned digest is `linux/amd64`.
+5. That image reports exactly PostgreSQL 18.7.
+6. CI passes on the same recorded commit that contains the digest pins. The commit that the run actually checked out is read from the run's own output and must equal the recorded SHA. A pull-request run that tests a temporary merge commit is no evidence for any other commit. A run triggered by the push of the final merged commit to `main` qualifies if its tested SHA equals the recorded SHA. A successful run on a different commit is not sufficient.
+
+**Evidence**
+
+- the exact commit SHA;
+- UTC timestamps of both retrievals and of the post-pinning verification;
+- tool names and versions, and the exact commands;
+- raw registry responses or equivalent retained outputs;
+- the actual PostgreSQL version output, associated with the digest;
+- the CI run identifier or link, and the exact commit SHA that the run tested;
+- an explicit pass or fail result for every check;
+- SHA-256 checksums of the archived evidence files.
+
+The project owner reviews the evidence and separately records whether the preparation gate passed.
+
+**Evidence archive.** Under the existing `Nexus-Evidence` root, outside the repository. Neither folder exists yet.
+
+| Evidence | Folder |
+|---|---|
+| Retrieval and verification before the approval of the exact values | `YYYY-MM-DD-d-28-prep-1-retrieval` |
+| Post-pinning verification | `YYYY-MM-DD-d-28-prep-2-post-pinning` |
+
+- Repeated or failed attempts are preserved. A further attempt gets its own folder with the suffix `-round-2`, and so on.
+- Each folder contains numbered raw outputs, `SUMMARY.md` and `SHA256SUMS`. The checksum file covers all other files in the folder.
+- The folder names and the hashes of the `SHA256SUMS` files are recorded in the roadmap only after the corresponding evidence exists.
+- These archives stay separate from revision 11 and from the future S1-18 evidence.
+
+**Failure.** Any missing, ambiguous, unobtainable or mismatched result means that the preparation gate has **not passed**. There is no fallback to the tag alone, no silent substitution of a digest and no automatic acceptance of a different one. Any different digest requires a fresh, explicit owner approval.
+
+**Not included and not authorized**
+
+- the observer experiment, and any observation or verification of the running Compose image (D-28b);
+- the digest tests of package BP (section 5.7.2) and its implementation;
+- S1-18 and Stage 1 acceptance;
+- package 1;
+- migration execution.
+
+The preparation-time verification does not depend on the observer experiment or on S1-18. The gate is only one prerequisite of package BP. The others, and those of Stage 1, are unchanged.
 
 ## 6. Known conflicts with the repository
 
