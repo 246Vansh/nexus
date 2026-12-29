@@ -3,7 +3,7 @@
 | | |
 |---|---|
 | **Status** | Record of project-owner decisions on the P2-1 comparison and the migration contract. Once merged into `main`, it governs the owner decisions that it explicitly records in sections 2 and 5; see section 1, Authority |
-| **Date** | 2026-12-28. The decisions date from 2026-12-25 to 2026-12-28 |
+| **Date** | 2026-12-29. The decisions date from 2026-12-25 to 2026-12-29 |
 | **Related** | [ADR-005](ADR-005-RLS-AND-DATABASE-SESSIONS.md) §6, point 13; [DEVELOPMENT_ROADMAP](../DEVELOPMENT_ROADMAP.md) §1.1 and Phase 2, P2-1; [PHASE_2_PLAN](../PHASE_2_PLAN.md); [TESTING](../TESTING.md) §9 |
 
 > **Stage 1: NOT PASSED. Migration execution: NOT AUTHORIZED everywhere,** including `0001` and CI. Risks 29 and 30 (ADR-005 §5) are **Open**.
@@ -85,8 +85,12 @@ SOLO-1 supersedes D-12, N-1 and N-7, which required two independent human review
 | **Q** | 2026-12-25, 18:12: answers to ten questions |
 | **N** | 2026-12-26, 14:13: N-1 to N-7 |
 | **K-18, K-19** | 2026-12-28, 08:36 and 08:49 |
+| **R** | 2026-12-28, 16:19: D-11a and D-11b. 16:30: correction on default privileges and on unknown superusers (risk 29). 16:35: exact default-privilege entry; eligible clusters and their provenance |
+| **U** | 2026-12-29, 04:04: provenance decisions P-1 to P-5. These numbers are decisions and have nothing to do with mark **P**. 04:17: complete scope of package BP; first and later bootstrap runs; requirements for the log position and the P2-1 interface; order before and in Stage 1. 04:28: access design and closure criteria of D-22b, which stays Conditional. 04:30: D-22b is decided after the Stage 1 CI evidence and before Stage 1 acceptance. 04:33: owner review and independent reproduction (T-8) come before the decision on D-22b. 05:00: exact order, T-8 before the owner review and the resolution of findings |
 
 "S1-" and "S2-0" name planned tests and a planned gate of the revision 11 Stage 1 plan. None has run.
+
+**T-8** means the independent manifest reproduction of section 5.5, and only that. The owner review and the resolution of findings are a separate, later step (section 5.3.1).
 
 ### 5.2 Approved, with limits
 
@@ -98,6 +102,9 @@ SOLO-1 supersedes D-12, N-1 and N-7, which required two independent human review
 | **D-7a, D-7b** Function attributes; body hash | Approved, verification pending | Compared for the nine privileged functions and the trigger functions of the guards only | P | S1-15 |
 | **D-9** Expected states | Approved | Python data in the backend, no new dependency; one complete state per revision; named states B0, R-0001 and B0-V. The approval covers this form | P | Decision: nothing. Implementation, outstanding: that the contents of the states are correct (S1-02) |
 | **D-10** Old `public.alembic_version` | Approved, verification pending | Option A: "No state contains a relation named public.alembic_version. If one exists, of any kind, owner or definition, the comparison fails and names it." | Q | S1-02, S1-03 |
+| **D-11a** Cluster roles and administrator | Approved, verification pending | Every role is the administrator (OID 10), one of the 13 Nexus roles or an allowlisted predefined role. Anything else is a difference. The bootstrap and P2-1 each enforce this, on an eligible cluster only. Section 5.7.1 | R | The five prerequisites in section 5.7.1 |
+| **D-11b** Bootstrap and P2-1 | Approved, verification pending | P2-1 keeps its whole scope. After the first table migration, the bootstrap leaves the contents of `nexus` to it. The bootstrap sets and verifies one exact default-privilege entry. Section 5.7.2 | R | The tests listed in section 5.7.2 |
+| **P-1 to P-5** Provenance of a cluster | Approved, verification pending | Threat model, use by P2-1, updates of the record, digest first, separate package BP for the whole bootstrap part of D-11. Section 5.7.4 | U | The unresolved details in section 5.7.4 |
 | **D-13a** No commit in Stage 1 | Approved, verification pending | "The connection of a guarded operation never commits. Test fixtures may commit on separate administrator connections to prepare, inspect and clean up a disposable cluster." Not extended to `nexus_migrator` or runtime roles; conflicting fixtures are not exempt (N-2) | Q, N | S1-20 to S1-22 |
 | **D-13b** `alembic current` | Approved, verification pending | It may fail when the database differs | P | S1-02, S1-03 |
 | **D-13c** Gate S2-0 | Approved | The commit path is proved at this gate before the first migration. The gate waits for D-24 and D-27 | P | The gate itself |
@@ -116,7 +123,7 @@ SOLO-1 supersedes D-12, N-1 and N-7, which required two independent human review
 | **D-23a** Guard statements | Approved, verification pending | A closed list of control statements, separate from the allowlist A-3, and the first four corrections to the scratch guard (contract, section 5) | P | S1-04, S1-08 |
 | **D-23b** `SET LOCAL search_path` | Approved narrowly | Sent by the guard in step 7 only, before the comparison and never before migration SQL | P, Q | S1-04 |
 | **D-25a to D-25d** Comparison rules | Approved, verification pending | (a) Unreadable or unclassifiable means different. (b) `PUBLIC` and types are included in the check of effective privileges. (c) The SEC-L4 check is separate and runs for every operation. (d) The code rules of the specification, CS-17, apply, and the comparison repairs nothing | P | S1-10, S1-12, S1-13, S1-16 |
-| **D-28** Image digest | Approved in principle, verification pending. **Not carried out** | The approved design permits the PostgreSQL image in `compose.yaml`, `ci.yml` and `docs/ONBOARDING.md` to be referenced by its index digest, with the `linux/amd64` digest recorded. This approval does not authorize implementation. **Not pinned today:** these three files name the image by its tag, `postgres:18.7-trixie`, without a digest. The roadmap status stays **Open**. Prerequisite of D-22c | P | Image digest: verification not performed (S1-18) |
+| **D-28** Image digest | Approved in principle, verification pending. **Not carried out** | The approved design permits the PostgreSQL image in `compose.yaml`, `ci.yml` and `docs/ONBOARDING.md` to be referenced by its index digest, with the `linux/amd64` digest recorded. This approval does not authorize implementation. **Not pinned today:** these three files name the image by its tag, `postgres:18.7-trixie`, without a digest. The roadmap status stays **Open**. Prerequisite of D-22c, and of completing the provenance implementation (P-4) | P, U | Image digest: verification not performed (S1-18) |
 | **N-4** Names and kinds | Approved, verification pending | "Retain constraint and index names and kinds in the object inventory." No full definitions, column types or detailed structural comparison | N | S1-12 |
 
 ### 5.3 Conditional
@@ -124,7 +131,56 @@ SOLO-1 supersedes D-12, N-1 and N-7, which required two independent human review
 | Decision | What is accepted | Condition, **not met** |
 |---|---|---|
 | **D-16c** Five starting settings (Q, N-3) | `statement_timeout` = `0`, `transaction_timeout` = `0`, `idle_in_transaction_session_timeout` = `60s`, `row_security` = `on`, `session_replication_role` = `origin`. "Refuse operations with mismatched initial values and detect/refuse unauthorized changes during the operation wherever technically possible." | Approval is "subject to verification of their exact mapping and effective values" (S1-06). If verification does not confirm them, the owner decides again |
-| **D-22b** Catalog inventory (Q) | The proposed inventory design, with `pg_authid` read through `pg_roles` and `pg_user_mapping` through `pg_user_mappings`. Complete catalog coverage is not claimed | Evidence for every catalog that the comparison needs, and every inaccessible or unexamined catalog recorded (S1-19). Then an owner decision. Missing permissions must not be concealed |
+| **D-22b** Catalog inventory (Q, U) | The proposed inventory design: 64 catalogs, of which 59 are compared and 5 left out, read with PostgreSQL's default privileges and two views. Complete catalog coverage is not claimed. Section 5.3.1 | Evidence for every catalog that the comparison needs, and every inaccessible or unexamined catalog recorded: S1-13 and S1-19 pass in the qualifying Stage 1 CI run. Then the independent manifest reproduction (T-8), then the owner review and the resolution of findings, then an explicit owner decision, before formal Stage 1 acceptance. Missing permissions must not be concealed |
+
+#### 5.3.1 D-22b: catalog access and closure criteria
+
+*Recorded on the project owner's instruction, 2026-12-29 (mark **U**, 04:28).* **D-22b stays Conditional.** Nothing here is implemented or verified, and no check is authorized.
+
+**Inventory.** Appendix A of the specification lists 64 catalogs. 59 are compared. Five are left out: `pg_description`, `pg_shdescription`, `pg_statistic`, `pg_statistic_ext_data` and `pg_largeobject`.
+
+**Proposed access of `nexus_migrator`**
+
+| Catalogs | Access |
+|---|---|
+| `pg_authid` | Through the view `pg_roles`, which hides the password |
+| `pg_user_mapping` | Through the view `pg_user_mappings`, which hides the options |
+| `pg_subscription` | Directly, every column except `subconninfo` |
+| The other 56 compared catalogs | Directly, with PostgreSQL's default privileges |
+
+- **No additional grant, role membership or superuser access is approved.**
+- **Fail closed:** a catalog, column or access that is missing, unreadable, unknown or unexpected is a difference and stops the operation (D-25a).
+- **Not evidence of access for this project's `nexus_migrator`:** results of the prototype, reading the PostgreSQL source, and checks that an administrator runs.
+
+**Closure criteria**
+
+1. S1-13 and S1-19 pass in the qualifying Stage 1 CI run, with a real login as `nexus_migrator`. An administrator session that switches to this role is not enough.
+2. The independent manifest reproduction (T-8, section 5.5) is completed.
+3. The owner review of the reproduced manifest is completed and its findings are resolved.
+4. After that, and before formal Stage 1 acceptance, the project owner decides on D-22b explicitly. Passing tests, the reproduction and the review do not close it.
+
+**Final order** (project owner, 2026-12-29, 04:33; steps 2 and 3 separated at 05:00)
+
+1. The required qualifying Stage 1 CI evidence, including S1-13 and S1-19.
+2. The independent manifest reproduction (T-8).
+3. The owner review of the reproduced manifest and the resolution of findings. The full scope of the owner review under SOLO-1 (section 4) is unchanged.
+4. The explicit owner decision on D-22b.
+5. The separate formal acceptance of Stage 1.
+
+**Effect on Stage 1.** Stage 1 cannot be accepted or marked PASSED while D-22b is Conditional. The decision on D-22b is recorded separately: accepting Stage 1 does not decide D-22b, and deciding D-22b does not accept Stage 1.
+
+- **Preparation checks** (section 5.7.4, step 4) may establish the identity of the role, access to catalogs and columns, visible rows, execution of the functions that the comparison uses, and visibility of settings. They do not close D-22b, and they need their own authorization.
+- **If a check fails,** privileges are not widened and nothing is repaired automatically. The project owner decides.
+
+**Correction of S1-19.** The test table of the revision 11 Stage 1 plan asks for equal counts "for each" of the 64 catalogs. Its section on decisions, and section 2.3 of the specification, name the 59 compared catalogs. This text applies:
+
+- The live cluster has exactly the 64 catalogs of Appendix A.
+- For each of the **59 compared** catalogs, the rows that `nexus_migrator` reads, the rows that the comparison handles and the rows that an administrator sees are equal.
+- The five catalogs that are left out must exist. Their rows are not read or counted.
+
+All other requirements of S1-19 stay. Revision 11 itself stays unchanged as archived evidence; the next version of the specification and of the Stage 1 plan must include this section.
+
+**Order.** Revision 11 places the decision on D-22b before the complete run that counts. The final order above places it after that run, T-8, the owner review and the resolution of findings, and before formal Stage 1 acceptance. This section applies.
 
 ### 5.4 Rejected, deferred and superseded
 
@@ -135,12 +191,12 @@ SOLO-1 supersedes D-12, N-1 and N-7, which required two independent human review
 | **D-12, N-1, N-7** Two independent human reviewers for Stage 1 | **Superseded** by SOLO-1 (section 4) |
 | **N-6** No repository changes | Met for this record by the owner's authorization of 2026-12-28. Every other repository change still needs its own authorization |
 
-### 5.5 Independent reproduction of the manifest (K-18)
+### 5.5 T-8: independent manifest reproduction (K-18)
 
 A mandatory technical verification, not a second human reviewer. **Not performed.**
 
 - The owner runs it personally in the local WSL2 Ubuntu environment with Docker, on `linux/amd64`.
-- It uses two separate, freshly created, disposable clusters and the same repository commit and implementation, after the complete CI run.
+- It uses two separate, freshly created, disposable clusters and the same repository commit and implementation, after the complete CI run and before the owner review (order: section 5.3.1).
 - No development, staging or production data is used. Both clusters are discarded afterwards.
 - Environment details, commands, cluster identities, results, manifest comparisons and discrepancies are recorded.
 - The record is valid evidence for the manifest reproducibility requirement only.
@@ -154,13 +210,279 @@ K-18 also called the rollback-only tests "CI-only". K-19 replaced that point: D-
 | **D-2** Data migrations across tenants | The first data migration |
 | **D-3** Creating functions with a `SET` clause or an `EXCEPTION` handler | The first function migration |
 | **D-8** Guard events per table; the guard on `global_security_events` | The first guard migration |
-| **D-11** Duties of the bootstrap after the first tables | The first Phase 2 migration |
 | **D-20** Steps of an ownership transfer | The first function migration |
 | **D-24** How an authorized operation may write and commit | Stage 2 |
 | **D-26** Name and arguments of the invitation lookup function | The first function migration |
 | **D-27** Content of the Q1 safeguard | Stage 2 |
 
 D-1 was withdrawn before any decision.
+
+### 5.7 D-11: cluster roles and the bootstrap boundary
+
+*Approved by the project owner, 2026-12-28 (mark **R**).* The decision has two parts. **Neither is implemented or tested.** The approval authorizes no work package, no other implementation and no migration, passes no gate, and closes neither risk 29 nor risk 30.
+
+| Part | Subject | Required before |
+|---|---|---|
+| **D-11a** | How every role of the cluster is classified | Package 1 ([PHASE_2_PLAN](../PHASE_2_PLAN.md) §3) |
+| **D-11b** | What the bootstrap checks, and what P2-1 checks | The first Phase 2 migration. Its bootstrap part is in package BP and so is already needed before formal P2-1 comparison evidence (section 5.7.4) |
+
+Revision 11 of the specification predates this decision and stays unchanged as archived evidence. Where its sections CS-1, CS-3, CS-4, CS-5 or CS-7 differ on these subjects, this section applies. The next version of the specification must include it.
+
+#### 5.7.1 D-11a: administrator and role inventory
+
+**Eligible clusters.** The rule, with its administrator exception, applies only to a cluster with an approved origin:
+
+| Cluster | Eligible |
+|---|---|
+| Newly initialized PostgreSQL 18.7 cluster, created by the approved Docker/CI initialization | Yes |
+| Local Docker volume kept from an earlier run | Yes, if it is demonstrably the same initialized cluster and was not restored, cloned, replaced or reinitialized |
+| Restored or cloned cluster, managed hosting, any other way of creating a cluster | Not automatically. Needs its own decision (`OQ-09` for hosting) |
+| Origin cannot be verified | Not automatically |
+
+- **Fail closed:** if the approved origin cannot be established, the check fails.
+- **OID 10** identifies the administrator in this model only. It is not a general assumption about PostgreSQL or hosting.
+- **How the origin is demonstrated:** section 5.7.4 has the approved threat model and the recommended design. Nothing of it is verified. The database alone may not show the origin: PostgreSQL stores its system identifier in the data directory, so a copy of that directory has the same one. This is a verification prerequisite, below.
+
+**Rule.** Every row of `pg_roles` belongs to exactly one of three categories. A role that fits none of them is a difference.
+
+**Enforced twice, independently.** The bootstrap applies this rule on every invocation, and P2-1 applies the same rule, with the same administrator exception, in its comparison. Neither relies on the other's result for this. Only for provenance may P2-1 use the bootstrap's record (P-2, section 5.7.4). On a first run, the bootstrap checks before it creates anything. The 13 Nexus roles do not exist yet at that point; the rest of the rule applies unchanged.
+
+| Category | Recognized by | Required |
+|---|---|---|
+| **Administrator** | OID 10, never the name | Exactly one role, with the attributes and memberships below |
+| **Nexus role** | One of the 13 names in ADR-005 §2.8.8.4 | All 13 exist, with the attributes and memberships of ADR-005 |
+| **Predefined role** | An entry of the allowlist below: name **and** OID | All 16 exist, with the attributes and memberships below |
+
+- **No broad exception:** neither the bootstrap nor P2-1 accepts a superuser because of its name, because it owns the database, or because it is the role that runs the check.
+- **An OID below 16384 alone** does not make a role an allowed predefined role.
+- **The administrator's name** may be shown for diagnosis. Renaming this one role is not a difference. For every other role it is.
+- **Never silently accepted:** an unexpected superuser, an extra or missing role, an unexpected membership, or a changed attribute.
+- The exception covers the existence of this role. It does not excuse objects, privileges or default privileges that the role adds.
+
+**Expected attributes** (columns of `pg_roles`):
+
+| Attribute | Administrator (OID 10) | Each predefined role |
+|---|---|---|
+| `rolsuper` | true | false |
+| `rolinherit` | true | true |
+| `rolcreaterole` | true | false |
+| `rolcreatedb` | true | false |
+| `rolcanlogin` | true | false |
+| `rolreplication` | true | false |
+| `rolbypassrls` | true | false |
+| `rolconnlimit` | -1 | -1 |
+| `rolvaliduntil` | NULL | NULL |
+
+**Allowlist of predefined roles, PostgreSQL 18.7** (16 roles):
+
+| Role | OID | Role | OID |
+|---|---|---|---|
+| `pg_checkpoint` | 4544 | `pg_read_all_stats` | 3375 |
+| `pg_create_subscription` | 6304 | `pg_read_server_files` | 4569 |
+| `pg_database_owner` | 6171 | `pg_signal_autovacuum_worker` | 6392 |
+| `pg_execute_server_program` | 4571 | `pg_signal_backend` | 4200 |
+| `pg_maintain` | 6337 | `pg_stat_scan_tables` | 3377 |
+| `pg_monitor` | 3373 | `pg_use_reserved_connections` | 4550 |
+| `pg_read_all_data` | 6181 | `pg_write_all_data` | 6182 |
+| `pg_read_all_settings` | 3374 | `pg_write_server_files` | 4570 |
+
+**Expected memberships** (rows of `pg_auth_members`):
+
+- **Administrator:** none, neither as a member nor as a role that others belong to.
+- **Nexus roles:** the nine of `nexus_migrator` in the owner roles (ADR-005 §2.8.8.4), and no other.
+- **Predefined roles:** the three that PostgreSQL itself creates, and no other: `pg_monitor` is a member of `pg_read_all_settings`, `pg_read_all_stats` and `pg_stat_scan_tables`, each with `INHERIT TRUE`, `SET TRUE` and `ADMIN FALSE`.
+
+**Source of these lists.** The PostgreSQL source, tag `REL_18_7` (`pg_authid.dat`, `system_functions.sql`), read on 2026-12-28. One archived catalog of the G2 prototype agrees: evidence archive, `2026-12-20/g2-sa20/evidence/20-catalog-before.txt`, PostgreSQL 18.7 from the image `postgres:18.7-trixie`. That is another cluster, with an administrator named `postgres`, and the file records no role OIDs. It is supporting evidence, not the verification required here.
+
+**Verification prerequisites. None is met.** They concern an eligible cluster as the project creates it. Neither the bootstrap's role inventory nor the comparison may be relied on before they are.
+
+| To verify | Known today | Outstanding |
+|---|---|---|
+| The approved origin of a cluster can be demonstrated, also for a kept local volume | A recommended design (section 5.7.4), nothing verified | The unresolved details there, and evidence that the checks refuse what is not eligible within the threat model of P-1 |
+| The administrator has OID 10 | Source only: `initdb` gives this OID to the user that the image names | A reading on a fresh project cluster |
+| Its attributes and memberships | Source; the archived G2 catalog agrees | The same |
+| The predefined roles: names, OIDs, attributes, memberships | Source; the archived G2 catalog agrees, without OIDs | The same |
+| `nexus_migrator` can read the catalogs that this needs | The archived G2 catalog was read as the prototype's `nexus_migrator`, from `pg_roles` and `pg_auth_members` | The same, as this project's `nexus_migrator` (also D-22b, S1-19) |
+
+**What the comparison cannot establish**
+
+- Password values: `pg_roles` hides them. They stay with the bootstrap.
+- Anything that changes after the comparison.
+- Whether the catalogs tell the truth. The comparison trusts them, and a hostile superuser can falsify them.
+
+#### 5.7.2 D-11b: boundary between the bootstrap and P2-1
+
+**P2-1 keeps its entire approved scope.** It is not limited to `nexus` and `nexus_meta`. Only the duties of the bootstrap change, and overlaps between the two are intended.
+
+| Subject | Bootstrap | P2-1 |
+|---|---|---|
+| Role inventory of section 5.7.1, with unknown superusers | Yes, on every invocation | Yes, independently |
+| Memberships, database privileges | Yes | Yes |
+| Passwords that the bootstrap manages | Yes | Cannot see them |
+| Server settings, `pg_catalog` protection | Yes, as today | Its own approved checks |
+| Schema ownership | Yes | Yes |
+| Default privileges | Yes: sets the exact entry below on the first run, verifies it on every later run | Yes, independently: the complete approved state |
+| Objects outside the Nexus schemas | Yes. Must also refuse an old `public.alembic_version`, as D-10 does | Yes |
+| `nexus_meta` | Yes: exactly the permitted contents, with the required definition and privileges of Alembic's version table | Yes |
+| Contents of `nexus`, and grants, policies and privileges there that migrations manage | Only until the boundary below | **Yes, completely** |
+| Provenance (section 5.7.4) | Yes, on every invocation | Uses the bootstrap's record, checked against the running cluster. Interface unresolved |
+| `pg_hba.conf` | **Not validated.** It is reviewed with the deployment configuration | Not validated |
+
+**When the boundary applies**
+
+- **The version table is absent or records only `0001`:** `nexus` must be empty, as today.
+- **Migrations have created application objects, and the version table records a revision other than `0001`:** the bootstrap no longer treats application objects, or the grants, policies and privileges that migrations manage inside `nexus`, as its own expected state. Its other checks stay.
+
+**Default privileges: one exact entry.** `pg_default_acl` of database `nexus` contains exactly one entry, `{nexus_migrator=X/nexus_migrator}`. Any other entry, for any role, is a difference.
+
+| Property | Approved value |
+|---|---|
+| Role whose new objects are affected | `nexus_migrator` |
+| Scope | Global, not limited to a schema (`defaclnamespace` = 0) |
+| Object type | Functions (`defaclobjtype` = `f`) |
+| `PUBLIC` | `EXECUTE` revoked: no entry for `PUBLIC` |
+| `nexus_migrator` itself | `EXECUTE` retained, without grant option |
+
+- **Set by** the bootstrap when it first provisions the cluster, not by an Alembic migration. The entry therefore belongs to the expected state before `0001` and at every later revision. Revision 11 (CS-1, CS-7) expects no entry there; this decision replaces that.
+- **Every later bootstrap run** verifies the exact entry. If it is missing or different, the bootstrap refuses to proceed and does not repair it.
+- **P2-1** compares the entry independently, as part of the complete approved default-privilege state.
+- **Consequence:** a cluster that today's bootstrap created has no such entry. Once this exact check is implemented, the bootstrap will refuse that cluster and will not repair it. This is a consequence of the future check, **not an authorization** to delete or recreate an existing database. Removing its volume requires explicit approval and a data-preservation/backup plan beforehand (section 5.7.4).
+- **Not included:** entries for types or for the owner roles, which the G2 prototype also set. Types: D-6.
+
+*Evidence:* the archived G2 catalog holds this entry. The PostgreSQL 18.7 source (`aclchk.c`, `SetDefaultACL`) shows why the scope must be global: an entry for one schema only adds to the global defaults, so it cannot remove the built-in `EXECUTE` of `PUBLIC`.
+
+**Read-only.** On an existing cluster the bootstrap only checks. It never repairs drift and never hides it. An update of the external record (P-3) changes nothing in the cluster.
+
+**Detection limit.** A later bootstrap run may not detect drift inside `nexus`. Such drift can stay unnoticed until the next P2-1 comparison, which runs only with an Alembic command.
+
+**Required tests for first and later bootstrap runs.** None exists. They need separate authorization and execute no migration outside the rules of the roadmap, §1.1.
+
+| Situation | Expected |
+|---|---|
+| Application objects, grants and policies in `nexus`; revision other than `0001` | Success, nothing changed |
+| The same objects; version table absent or at `0001` | Refused |
+| In the first situation, additionally one difference in each subject that stays with the bootstrap: role (including an additional superuser), membership, password, database privilege, server setting, `pg_catalog`, schema owner, default privilege, an object outside the Nexus schemas, an extra object in `nexus_meta`, a changed version table | Refused and named, nothing changed |
+| An unknown superuser, on a first and on a later run; also one that owns the database, has a Nexus-like name, or runs the bootstrap itself | Refused and named, nothing changed |
+| The administrator (OID 10) under another name | Not a difference |
+| A kept local volume that is demonstrably the same cluster | Accepted |
+| A restored or cloned cluster, or one whose origin cannot be established | Refused, nothing changed, within the threat model of P-1 |
+| The external record missing, pending, stale, corrupted or inconsistent on an existing cluster | Refused. Neither the cluster nor the record is changed |
+| Any other check fails | The record is not updated |
+| First run on a new cluster with a pending record | Provisioned; the record is completed |
+| Several later runs on the same cluster | Each only checks. The provenance in the record stays the same; only the log position may be updated, after success |
+| Completed record, but no Nexus role or schema in the cluster | Refused, not provisioned again |
+| Default privileges after a first run | Exactly the approved entry exists |
+| Default privileges on a later run: the entry missing; each deviation from it (role, scope, object type, grantee, privilege, grant option); any further entry | Refused and named, not repaired |
+| An old `public.alembic_version`, on a first and on a later run | Refused |
+| Drift inside `nexus`; revision other than `0001` | Not reported by the bootstrap. The test records this limit |
+
+#### 5.7.3 Risks 29 and 30
+
+Both stay **Open** until their implementation, evidence and closure criteria are met and the owner closes them.
+
+- **Risk 29:** the bootstrap must refuse unknown superusers on every invocation, and P2-1 must do so independently (section 5.7.1). This is decided, not implemented: the bootstrap today still does not report one. The decision does not close the risk.
+- **Risk 30:** not changed by D-11. The `pg_catalog` check stays, and the remaining variant is still untested.
+
+#### 5.7.4 Provenance of a cluster: P-1 to P-5
+
+*Decided by the project owner, 2026-12-29 (mark **U**).* The approval covers the five decisions and their documentation. It authorizes no experiment, digest pin, code, test, CI change, work package or migration. **Nothing is implemented or verified.**
+
+| Decision | Content |
+|---|---|
+| **P-1** Threat model | Protection against **accidental** copying, restoration and replacement of local PostgreSQL volumes. **Not covered:** deliberate forgery by whoever controls the Docker host or a PostgreSQL superuser, and a rollback of the whole Docker storage that restores data volume and record together |
+| **P-2** P2-1 and provenance | P2-1 may rely on the bootstrap's verified record for provenance **only**. It compares the complete approved database state itself: roles, memberships, privileges, default privileges and everything else in its scope |
+| **P-3** Updating the record | The bootstrap may update the external record on later runs, only after every required provenance and bootstrap check has succeeded. A failed or incomplete check never updates or recreates it. A missing, stale, inconsistent or corrupted record fails closed |
+| **P-4** Image digest | D-28 must be pinned and verified before the provenance implementation is complete. A changeable tag alone does not prove the approved image |
+| **P-5** Work package | A separate prerequisite package, **BP** in the [PHASE_2_PLAN](../PHASE_2_PLAN.md) §3: the complete bootstrap part of D-11a and D-11b, listed below. It is implemented and verified before formal P2-1 comparison evidence is collected. It belongs to no existing package and is **not authorized** |
+
+**Scope of package BP**
+
+- Provenance: established on the first run, verified on every later run.
+- The administrator's identity and the complete role inventory (section 5.7.1).
+- The exact global default-privilege entry `{nexus_migrator=X/nexus_migrator}` (section 5.7.2).
+- The boundary with P2-1 for application objects inside `nexus`, and the behaviour of later runs after migrations have created such objects (section 5.7.2).
+- Refusal of an old `public.alembic_version`.
+- Fail-closed handling of a missing, inconsistent, stale or corrupted provenance record.
+
+**Not in package BP:** the comparison itself (package 1), Phase 2 tables, functions or services, and any migration execution. Its tests create application objects and version-table rows by hand, from administrator sessions on a disposable cluster.
+
+**First and later runs**
+
+| | First bootstrap run | Later bootstrap run |
+|---|---|---|
+| **When** | Once per initialized cluster | Every other run on the same cluster |
+| **Record** | Pending; completed at the end | Completed; must match the cluster |
+| **Cluster** | Provisioned | Checked, never changed |
+| **Effect on the record** | Establishes the provenance | Updated only after every check has succeeded (P-3) |
+
+A repeated run is never a new initialization and never replaces the provenance. A completed record beside a cluster without Nexus roles or schemas is therefore an inconsistency and is refused, not provisioned again.
+
+**Recommended design, subject to verification.** A record outside the PostgreSQL data volume, combined with checks of the cluster itself. None of these signals is cryptographic proof of a cluster's lineage: not the file time, not the log position, not a statement by the bootstrap.
+
+| Step | What happens |
+|---|---|
+| Before PostgreSQL initializes | A one-shot observer sees that the data volume is empty and verifies the identity of the approved image. It writes a **pending** record, with a random ID and the time, outside the data volume. The storage of the record is never mounted into PostgreSQL |
+| First bootstrap run | Requires a pending record, a cluster initialized after it, the approved server version and image digest, and no Nexus role or schema. After all checks and the commit, the record becomes **completed** |
+| Later bootstrap runs | Require a completed record that matches the cluster in every check below. Only then may the bootstrap update the log position in it (P-3) |
+
+| Signal | Use | Limit |
+|---|---|---|
+| System identifier | Must equal the record | Stored in the data directory, so a copy has the same one |
+| Initialization time, contained in the system identifier (`xlog.c`) | Must be later than the pending record | Depends on the clock of the machine |
+| Server version | Must be 18.7 | Says nothing about the origin |
+| Image digest (D-28) | Must be the approved one | Not visible to SQL. How the running image is observed in local Compose is open |
+| Change time (ctime) of `PG_VERSION`, which `initdb` writes | **Candidate only:** a file-level copy should get a new one | Not established, see below |
+| Flush position of the write-ahead log | **Preferred candidate, not a guarantee:** must not be lower than in the record | Does not detect every restore. Definition open, see below |
+
+**Failure and recovery**
+
+- A missing, pending, stale, corrupted or inconsistent record stops the bootstrap on an existing cluster. It names the reason and changes neither the cluster nor the record.
+- There is no automatic adoption or reconstruction of a record, and no command for it.
+- If a first run stops after its commit but before the record is completed, the Nexus roles exist and the record is still pending. That cluster is not accepted.
+- **Recovery would be a new cluster, which deletes the local database.** Deleting and recreating an existing local database is **not currently authorized**, and nothing in this document authorizes it. Any such recovery requires an explicitly approved data-preservation/backup plan before the existing volume is removed. If it is authorized later, the data volume and the record are removed together and deliberately, never by the bootstrap.
+
+**CI.** Provenance comes from a flow that the runner controls: a job step creates the volume and the container, observes the empty volume and the image digest, and writes the record. An environment variable that a user can set is not sufficient alone. Whoever can change the workflow can change these checks.
+
+**Docker only.** The design depends on Docker volumes, the initialization of the PostgreSQL image and Linux file times. Any other way of providing a cluster needs its own owner decision.
+
+**Unresolved technical details**
+
+1. **ctime.** Its behaviour is not established. A separately authorized experiment must cover Docker Desktop, Linux file systems, restart, recreation of the volume, copying through an archive, and restore. A copy tool that skips an unchanged `PG_VERSION` would keep its ctime. If the signal proves unreliable, the design goes back to the project owner.
+2. **Log position.** The flush position is the preferred candidate, not an approved guarantee. PostgreSQL reports separate insert, write and flush positions (`xlogfuncs.c`). The insert position can be ahead of what is on disk, so after a crash it can be lower without any restore. The design must define:
+   - the exact PostgreSQL function or source; `pg_current_wal_flush_lsn()` is the candidate;
+   - when the position is read, and when it is written to the record;
+   - the behaviour after a crash of the server and after a failed or interrupted bootstrap run;
+   - how two positions are compared, and what an equal or lower value means;
+   - the restores and rollbacks that stay undetected. Known so far: a restored state that is newer than the last recorded position; one that has passed that position again before the check; a rollback of the whole Docker storage.
+3. **Interface for P2-1.** An unresolved design prerequisite. No mechanism is chosen or approved. Requirements:
+   - `nexus_migrator` has no direct access to the host's file system.
+   - No unnecessary exposure of credentials or password verifiers.
+   - The statement about provenance is bound to the identity of the cluster that is running now. The system identifier alone is not enough, because a copy has the same one.
+   - P2-1 verifies the evidence of the external record itself. It accepts no unchecked statement by the bootstrap, and no environment variable can replace or skip the check.
+   - P2-1 still compares the complete approved database state independently (P-2).
+4. **Observer in local Compose.** The one-shot observer is the recommended direction. Its exact implementation, how it verifies the running image, its access to the data volume, and the behaviour of Docker Desktop and the file systems are not verified. They wait for the separately authorized experiment. The data volume later contains password verifiers.
+5. **Whole-storage rollback.** The record is outside the data volume but may be in the same Docker storage. A snapshot or rollback of that storage can restore both, and the checks then find nothing. This limit is accepted (P-1), not solved.
+
+**Order**
+
+1. D-28: digest design and verification. It must be done before the provenance implementation is considered complete (P-4).
+2. Resolve the ctime experiment and the interface for P2-1.
+3. Complete package BP. Its design includes the definition of the log position (detail 2 above).
+4. Verify on a fresh project cluster: OID 10, the administrator's attributes, the predefined roles, and the catalog access of this project's `nexus_migrator` (section 5.7.1).
+5. Only then collect formal P2-1 comparison evidence, in the qualifying Stage 1 CI run.
+
+D-11a is required before package 1 as a decision, and that decision is made. The implementation of P2-1 (package 1) may be authorized separately and earlier. Its results before step 5 are not formal evidence. Each step needs its own authorization; none is given.
+
+**Before Stage 1 and in Stage 1.** S1-18 and S1-19 stay complete Stage 1 tests; nothing in them is removed or weakened. Section 5.3.1 corrects the wording of S1-19. The earlier checks are preparation. They never count as formal Stage 1 evidence and never replace a Stage 1 test.
+
+| Subject | Preparation, before formal evidence | Qualifying Stage 1 CI run |
+|---|---|---|
+| Image digest (D-28) | Step 1: the index digest and the `linux/amd64` digest are recorded, pinned and verified as PostgreSQL 18.7 | S1-18 in full, on two new clusters of the pinned digest. A wrong pinned value stops the comparison |
+| Catalog access (D-22b) | Step 4: this project's `nexus_migrator` can read every catalog column that the comparison needs, and sees the same rows as an administrator | S1-13 and S1-19 in full, with a real login as `nexus_migrator`: including the rows that the comparison handles and the refused direct reads (section 5.3.1) |
+| OID 10, administrator, predefined roles | Step 4: read on a fresh cluster | Again, through the comparison itself (S1-02, S1-03) |
+| Bootstrap: provenance, roles, default privilege, boundary | Step 3: the tests of package BP, for first and later runs | The Stage 1 clusters are set up by the completed package BP. P2-1's own provenance check is new and has no S1 number yet |
+
+This agrees with revision 11, which also takes measurements first and only then makes the complete run that counts as evidence. One point differs: the owner decides on D-22b after that run, T-8, the owner review and the resolution of findings, and before formal Stage 1 acceptance, not before the run (section 5.3.1). Until then D-22b stays Conditional. The owner's reproduction (section 5.5) still follows the complete CI run.
 
 ## 6. Known conflicts with the repository
 
@@ -170,8 +492,15 @@ Recorded, not resolved. Changing tests, code or configuration needs separate aut
 |---|---|
 | `test_version_table.py`, `test_alembic_ignores_the_phase_1_version_table` | Expects `alembic current` to succeed beside an old `public.alembic_version`. D-10 requires the comparison to fail |
 | `test_version_table.py`, fixture `version_table`; `test_migration_guard.py`, `_create_version_table` and `test_a_locked_version_table_fails_once` | Commit as `nexus_migrator`. N-2 allows fixture commits on administrator connections only |
-| `test_bootstrap.py`, `test_a_planted_system_function_is_not_run` | Commits as `nexus_app`. Same rule |
+| `test_bootstrap.py`, `test_a_planted_system_function_is_not_run` | Commits as `nexus_app`. N-2 requires fixture commits to use administrator connections only. |
 | `test_migration_guard.py`, `test_timeout_is_two_seconds_and_ends_with_the_transaction` and the tests that call `autocommit_block()` | Commit through, or use `autocommit_block()` on, the product engine. The P2-1 guard must refuse both (D-13a, A-13) |
 | `test_migration_guard.py`, `test_a_locked_version_table_fails_once` | Sets `statement_timeout` = `10s` for `nexus_migrator`. D-16c would refuse that starting value |
-| Bootstrap | Accepts an old `public.alembic_version`. The comparison must refuse it (D-10) |
+| Bootstrap; `test_bootstrap.py`, `test_phase_1_database_keeps_its_version_table` | The bootstrap accepts an old `public.alembic_version`, and the test expects that. The comparison (D-10) and the bootstrap (D-11b) must refuse it |
+| Bootstrap, `cluster.py` | Reports every object in `nexus`, and the grants there, as a difference, so a run after the first table migration would fail. D-11b requires the boundary of section 5.7.2 |
+| Bootstrap, `cluster.py` | Leaves out the administrator by comparing with `current_user`. The comparison runs as `nexus_migrator` and cannot do that: `nexus_dev`, the administrator of today's CI and local clusters, would count as an unknown Nexus role. D-11a gives the rule for both |
+| Bootstrap, `cluster.py` | Does not report an unknown superuser or any other extra role without a Nexus name (risk 29). It accepts whichever superuser runs it as the administrator. D-11a requires the full role inventory and OID 10 |
+| Bootstrap, `cluster.sql` and `cluster.py` | Does not set the default-privilege entry of section 5.7.2, and reports every entry of `pg_default_acl` as a difference. A comment in `cluster.sql` leaves these privileges to migrations. D-11b requires the bootstrap to set and verify the entry |
+| Bootstrap, `cluster.py` | Accepts PostgreSQL 18.7 **or a later 18.x**, and does not check the origin of the cluster. D-11a covers 18.7 and eligible clusters only |
+| `cluster.py`, `compose.yaml` and `ci.yml` | No provenance record exists. The bootstrap treats every cluster without Nexus roles and schemas as new. In the CI job `backend`, PostgreSQL is a service container that starts before the job's steps, so no step can observe the empty volume. Section 5.7.4 requires both |
+| Database tests, `conftest.py` | Reset one cluster and run the bootstrap on it as new, many times. Section 5.7.4 allows one first run per cluster and refuses a cluster that was reset beside its completed record. The tests must change with package BP; The replacement test strategy remains open and must be resolved as part of package BP. |
 | Roadmap §1.1 (Phase 1 decisions, item 7) and `compose.yaml` | Image digest pinning is **Open** there, and that stays the implementation status for every image. D-28 is an approval in principle for the PostgreSQL image only: `compose.yaml`, `ci.yml` and `docs/ONBOARDING.md` name it without a digest, and no digest has been verified |
