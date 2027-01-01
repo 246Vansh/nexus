@@ -3,12 +3,12 @@
 | | |
 |---|---|
 | **Status** | Record of project-owner decisions on the P2-1 comparison and the migration contract. Once merged into `main`, it governs the owner decisions that it explicitly records in sections 2 and 5; see section 1, Authority |
-| **Date** | 2026-12-29. The decisions date from 2026-12-25 to 2026-12-29 |
+| **Date** | 2026-12-30. The decisions date from 2026-12-25 to 2026-12-30 |
 | **Related** | [ADR-005](ADR-005-RLS-AND-DATABASE-SESSIONS.md) §6, point 13; [DEVELOPMENT_ROADMAP](../DEVELOPMENT_ROADMAP.md) §1.1 and Phase 2, P2-1; [PHASE_2_PLAN](../PHASE_2_PLAN.md); [TESTING](../TESTING.md) §9 |
 
 > **Stage 1: NOT PASSED. Migration execution: NOT AUTHORIZED everywhere,** including `0001` and CI. Risks 29 and 30 (ADR-005 §5) are **Open**.
 >
-> This record authorizes no implementation, test change, test run or migration, and passes no gate. P2-1 is not implemented.
+> This record authorizes no implementation, test change, test run or migration, and passes no gate, with one exception: the limited authorization of package 1 in section 5.9. The code of package 1 is written and its database tests passed one limited local run (section 5.9), but nothing uses it: P2-1 is neither accepted nor in force, and its formal verification is outstanding.
 
 ## 1. Purpose, authority and evidence
 
@@ -39,7 +39,7 @@ All are approved. No approval of a rule means that it is implemented or verified
 | **A-13** | "`autocommit_block()` remains refused unless separately approved." | 13:16, owner decision |
 | **A-14** | "Permit final commit only after comparison succeeds and all checks pass." | **Decisive: the owner's explicit confirmation as a standing owner decision, 2026-12-28, 11:53.** Origin of the wording only: a correction in the scratch guard task, 2026-12-25, 13:52; that task text alone is not the approval |
 
-**A-13, requirement and implementation:** the approved requirement is that `autocommit_block()` remains refused unless separately approved. **This is not yet enforced in code:** the current `env.py` refuses `upgrade`, `downgrade` and `stamp`, but has no specific refusal of `autocommit_block()`. That refusal belongs to the P2-1 guard, which is not implemented.
+**A-13, requirement and implementation:** the approved requirement is that `autocommit_block()` remains refused unless separately approved. **This is not yet enforced in code:** the current `env.py` refuses `upgrade`, `downgrade` and `stamp`, but has no specific refusal of `autocommit_block()`. That refusal belongs to the P2-1 guard. The guard is written (package 1, section 5.9), and its database tests passed one limited local run, but `env.py` does not use it.
 
 ## 3. Rules A-15 to A-20: recorded elsewhere
 
@@ -86,7 +86,8 @@ SOLO-1 supersedes D-12, N-1 and N-7, which required two independent human review
 | **N** | 2026-12-26, 14:13: N-1 to N-7 |
 | **K-18, K-19** | 2026-12-28, 08:36 and 08:49 |
 | **R** | 2026-12-28, 16:19: D-11a and D-11b. 16:30: correction on default privileges and on unknown superusers (risk 29). 16:35: exact default-privilege entry; eligible clusters and their provenance |
-| **U** | 2026-12-29, 04:04: provenance decisions P-1 to P-5. These numbers are decisions and have nothing to do with mark **P**. 04:17: complete scope of package BP; first and later bootstrap runs; requirements for the log position and the P2-1 interface; order before and in Stage 1. 04:28: access design and closure criteria of D-22b, which stays Conditional. 04:30: D-22b is decided after the Stage 1 CI evidence and before Stage 1 acceptance. 04:33: owner review and independent reproduction (T-8) come before the decision on D-22b. 05:00: exact order, T-8 before the owner review and the resolution of findings. 11:03: L-1a and L-1b, states of the version table (section 5.7.2); L-4a to L-4f, evidence and D-22b (section 5.3.2). 13:30: D-28a to D-28f, PostgreSQL image digest (section 5.8). 13:37: its preparation gate and its later full verification, and the planned digest tests (section 5.7.2). 14:07: D-28g, preparation-time verification (section 5.8.1). 14:11: its rule for the qualifying CI run and its evidence archive (section 5.8.1) |
+| **U** | 2026-12-29, 04:04: provenance decisions P-1 to P-5. These numbers are decisions and have nothing to do with mark **P**. 04:17: complete scope of package BP; first and later bootstrap runs; requirements for the log position and the P2-1 interface; order before and in Stage 1. 04:28: access design and closure criteria of D-22b, which stays Conditional. 04:30: D-22b is decided after the Stage 1 CI evidence and before Stage 1 acceptance. 04:33: owner review and independent reproduction (T-8) come before the decision on D-22b. 05:00: exact order, T-8 before the owner review and the resolution of findings. 11:03: L-1a and L-1b, states of the version table (section 5.7.2); L-4a to L-4f, evidence and D-22b (section 5.3.2). 13:30: D-28a to D-28f, PostgreSQL image digest (section 5.8). 13:37: its preparation gate and its later full verification, and the planned digest tests (section 5.7.2). 14:07: D-28g, preparation-time verification (section 5.8.1). 14:11: its rule for the qualifying CI run and its evidence archive (section 5.8.1). 15:11 and 15:14: authorization of package 1 and its limits; 15:58: instruction to correct findings of its review (section 5.9) |
+| **W** | 2026-12-30, 18:12: message stating that the project owner has explicitly approved all eight decisions N3-1 to N3-8. 18:25: message stating the approval again, confirming three clarifications and authorizing this documentation (section 5.10). These numbers come from the review finding N3 and have nothing to do with decision N-3 of mark **N** |
 
 "S1-" and "S2-0" name planned tests and a planned gate of the revision 11 Stage 1 plan. None has run.
 
@@ -119,12 +120,13 @@ SOLO-1 supersedes D-12, N-1 and N-7, which required two independent human review
 | **D-19** Effects a rollback cannot undo | Approved | Prohibited in migration code: files, network calls, queues, `setval()`, ending other sessions, server configuration | P | Review only |
 | **D-21** State per revision | Approved | Each revision brings its reviewed expected state in the same change. It is never generated from the database and accepted unread | P | Review only |
 | **D-22a** Object classes | Approved narrowly | "An extension object must never be classified as a Nexus-owned object merely because an expected state lists it." | Q | S1-13, S1-18 |
-| **D-22c** Manifest | Approved, verification pending | A canonical manifest of PostgreSQL's own system objects and the relevant environment inventory (N-5). A low object ID is not sufficient proof. Two matching manifests from fresh clusters and an independent reproduction are required (section 5.5) | Q, N | S1-18, then the reproduction |
+| **D-22c** Manifest | Approved, verification pending | A canonical manifest of PostgreSQL's own system objects and the relevant environment inventory (N-5). A low object ID is not sufficient proof. Two matching manifests from fresh clusters and an independent reproduction are required (section 5.5). Entries of `pg_init_privs` and manifest format 2: N3-2 and N3-3 (section 5.10) | Q, N | S1-18, then the reproduction |
 | **D-23a** Guard statements | Approved, verification pending | A closed list of control statements, separate from the allowlist A-3, and the first four corrections to the scratch guard (contract, section 5) | P | S1-04, S1-08 |
 | **D-23b** `SET LOCAL search_path` | Approved narrowly | Sent by the guard in step 7 only, before the comparison and never before migration SQL | P, Q | S1-04 |
 | **D-25a to D-25d** Comparison rules | Approved, verification pending | (a) Unreadable or unclassifiable means different. (b) `PUBLIC` and types are included in the check of effective privileges. (c) The SEC-L4 check is separate and runs for every operation. (d) The code rules of the specification, CS-17, apply, and the comparison repairs nothing | P | S1-10, S1-12, S1-13, S1-16 |
 | **D-28** Image digest | Approved in principle, verification pending. **Not carried out** | The approved design permits the PostgreSQL image in `compose.yaml`, `ci.yml` and `docs/ONBOARDING.md` to be referenced by its index digest, with the `linux/amd64` digest recorded. This approval does not authorize implementation. **Not pinned today:** these three files name the image by its tag, `postgres:18.7-trixie`, without a digest. The roadmap status stays **Open**. Prerequisite of D-22c, and of completing the provenance implementation (P-4). Rules D-28a to D-28g: section 5.8. **No digest value is approved** | P, U | Image digest: the preparation gate, then, after package BP, S1-18 (section 5.8). Neither is performed |
 | **N-4** Names and kinds | Approved, verification pending | "Retain constraint and index names and kinds in the object inventory." No full definitions, column types or detailed structural comparison | N | S1-12 |
+| **N3-1 to N3-8** Stored initial privileges | Approved, verification pending. **Not implemented** | Every entry of `pg_init_privs` is validated, and its contents are recorded and compared in manifest format 2. Section 5.10 | W | N3-G1 to N3-G5 (section 5.10), **none performed**; then S1-13, S1-18 and S1-19, and T-8 |
 
 ### 5.3 Conditional
 
@@ -440,7 +442,7 @@ Revision 11 of the specification predates this decision and stays unchanged as a
 
 Both stay **Open** until their implementation, evidence and closure criteria are met and the owner closes them.
 
-- **Risk 29:** the bootstrap must refuse unknown superusers on every invocation, and P2-1 must do so independently (section 5.7.1). This is decided, not implemented: the bootstrap today still does not report one. The decision does not close the risk.
+- **Risk 29:** the bootstrap must refuse unknown superusers on every invocation, and P2-1 must do so independently (section 5.7.1). The bootstrap part is decided, not implemented: the bootstrap today still does not report one. The P2-1 part is written, not verified and not in use (section 5.9). The decision does not close the risk.
 - **Risk 30:** not changed by D-11. The `pg_catalog` check stays, and the remaining variant is still untested.
 
 #### 5.7.4 Provenance of a cluster: P-1 to P-5
@@ -531,7 +533,7 @@ A repeated run is never a new initialization and never replaces the provenance. 
 4. Verify on a fresh project cluster: OID 10, the administrator's attributes, the predefined roles, and the catalog access of this project's `nexus_migrator` (section 5.7.1).
 5. Only then collect formal P2-1 comparison evidence, in the qualifying Stage 1 CI run.
 
-D-11a is required before package 1 as a decision, and that decision is made. **Package 1: NOT AUTHORIZED.** The implementation of P2-1 (package 1) may be authorized separately and earlier. Its results before step 5 are not formal evidence. Each step needs its own authorization; none is given.
+D-11a is required before package 1 as a decision, and that decision is made. **Package 1: AUTHORIZED WITH LIMITS** on 2026-12-29 (section 5.9), separately and before the steps above. Its results before step 5 are not formal evidence. Each step above needs its own authorization; none is given.
 
 **Before Stage 1 and in Stage 1.** S1-18 and S1-19 stay complete Stage 1 tests; nothing in them is removed or weakened. Section 5.3.1 corrects the wording of S1-19. The earlier checks are preparation. They never count as formal Stage 1 evidence and never replace a Stage 1 test.
 
@@ -581,7 +583,7 @@ Passing the preparation gate does not mean that S1-18 has passed, that Stage 1 h
 - obtaining or independently verifying actual digest values, and any execution of digest verification, before or after pinning;
 - Docker operations and image pulls;
 - editing `compose.yaml`, `ci.yml` or `docs/ONBOARDING.md` to pin a digest;
-- the implementation of package BP and of package 1;
+- the implementation of package BP;
 - migration execution, in any environment.
 
 #### 5.8.1 D-28g: preparation-time verification
@@ -646,10 +648,134 @@ The project owner reviews the evidence and separately records whether the prepar
 - the observer experiment, and any observation or verification of the running Compose image (D-28b);
 - the digest tests of package BP (section 5.7.2) and its implementation;
 - S1-18 and Stage 1 acceptance;
-- package 1;
+- package 1 (authorized separately and with limits: section 5.9);
 - migration execution.
 
 The preparation-time verification does not depend on the observer experiment or on S1-18. The gate is only one prerequisite of package BP. The others, and those of Stage 1, are unchanged.
+
+### 5.9 Package 1: authorization and its limits
+
+*Authorized by the project owner, 2026-12-29 (mark **U**, 15:11 and 15:14).* First a read-only preflight, then steps 1 to 6 of its plan. This is an authorization to write code, tests and these records. It changes no decision above, passes no gate, and closes neither risk 29 nor risk 30.
+
+| Step | Authorized content |
+|---|---|
+| 1 | Record this authorization here and in [PHASE_2_PLAN](../PHASE_2_PLAN.md) |
+| 2 | The guarded connection, according to the approved guard decisions, and a rollback-only test harness. No way to commit |
+| 3 | The catalog inventory and the manifest code. Tests use temporary manifests only |
+| 4 | The three expected states; comparison of roles, privileges and objects |
+| 5 | Comparison of functions, policies and triggers; the SEC-L4 equivalent and P2-1b |
+| 6 | Static checks and tests without a database, only if they need no installation and no change of the environment |
+
+**Limits**
+
+- Revision 11 is a draft reference only. Adopted owner decisions and approved specifications take precedence. Unapproved details of the draft are not binding.
+- **D-16c and D-22b stay Conditional.** Their proposed mechanisms may be written for review. They are not approved decisions and not unconditional acceptance gates.
+- Unchanged: `env.py`, `platform/db/migrations.py`, the bootstrap, Compose, CI, migration revisions and dependencies.
+- No provenance mechanism and no trust mechanism for an official manifest is invented or implemented. No official manifest is created without the approved image digest.
+
+**Not authorized**
+
+- starting containers, creating or using a local PostgreSQL cluster, and executing database tests. Each needs a separate request;
+- connecting the comparison to `env.py` and changing the existing tests of section 6 (step 7 of the plan);
+- package BP, Stage 1, the CI safeguard, migration execution, or a wider scope.
+
+**Status, 2026-12-29.** Steps 1 to 6 are written. The static checks and the tests without a database pass. The database tests are written and passed one limited local run, recorded below. No comparison can pass: the origin of the cluster and an official manifest are unmet in every report.
+
+**Limited PostgreSQL validation, 2026-12-29.** *Authorized separately by the project owner, for three test modules on a new disposable local cluster only.* It is validation evidence, **not acceptance of package 1**, and no formal Stage 1 evidence.
+
+| Module | Result |
+|---|---|
+| `test_guarded_connection.py` | 44 passed |
+| `test_comparison.py` | 41 passed |
+| `test_comparison_gates.py` | 29 passed |
+| **Total** | **114 passed, none failed** |
+
+- **Server:** PostgreSQL 18.7 from the local image `postgres:18.7-trixie`, `sha256:5bf055c7e002b432aea71501b03b09c53097f68e4456a87529efb48637fae579`. This is a record of what ran, **not an approved official digest** (section 5.8).
+- **Coverage:** the tests cover M1 and M2 (below), L4 (`executemany()` checks its statement also when there are no rows) and N1 (no operation starts inside an open transaction block of the driver; tested on the server with a savepoint).
+- **Procedure:** this was the third attempt. The first stopped at a mistake in `test_operation_needs_the_lock_timeout`, which never reached the check it names; one line of the test was corrected, and the test now reaches and passes that check. In the second, the server stopped before any test ran. The first start of the third attempt was aborted before pytest by an error in a temporary checker script outside the repository. After its correction, a second container was started, and the successful run used that one.
+- **Isolation:** no Alembic command and no migration ran. The disposable cluster was removed and the cleanup verified. The run left the working tree unchanged.
+- **Evidence:** preserved in a separate local evidence archive, which is not part of this repository.
+
+**Unchanged by this run**
+
+- Stage 1 is not accepted, and the code is not integrated: `env.py` and `platform/db/migrations.py` are unchanged and not connected to it.
+- D-16c and D-22b stay **Conditional**. The origin of the cluster and an official manifest stay unmet. That these tests passed does not make any comparison report a passed one.
+- Still open from the reviews: **L5** (an error while iterating over or scrolling a cursor can go unrecorded if only library code sees it), **N2** (a row counts as handled once the comparison has gone through it, which does not show that it was compared), **N3** (the privileges stored in `pg_init_privs` are not read; the design is approved since 2026-12-30, section 5.10, but not implemented, so the finding stays open) and **L9** (below).
+
+**Corrections after the review** *(instructed by the project owner, 2026-12-29; the message is logged at 15:58 UTC and states no time itself)*. They apply the decisions above and change none of them.
+
+| Finding | Correction |
+|---|---|
+| M1 | A transaction block of the driver is checked when it is entered, not only when it is requested. One taken before the operation can no longer end in a commit (D-13a) |
+| M2 | The guard's own statements, the state query included, are never prepared, so migration SQL cannot replace them |
+| M3, L3 | An unknown or missing catalog, and a number of rows that differs from the number **handled**, are differences under D-25a. The report is then also marked incomplete. This does not close D-22b |
+| L1 | A dependency whose target does not exist is an error in the P2-1b check |
+| L6 | The grantor of the default-privilege entry of D-11b is compared |
+| L7 | Missing, unexpected and dropped columns of the version table are differences |
+| L8 | `pg_init_privs` stays: it is one of the 59 compared catalogs of D-22b, whose rows must all be handled (section 5.3.1). An entry that does not belong to an object of `initdb` or of an extension is a difference |
+
+**L2, accepted for now as a conservative limitation.** P2-1b treats a dependency on a whole table as a dependency on each of its columns. It can therefore refuse an index because of a column that the index does not use. It errs only towards refusal. This does not change P2-1b or D-5a.
+
+**L9, not done:** nothing connects the comparison's result to the guard yet. That belongs to step 7.
+
+### 5.10 N3: privileges stored in `pg_init_privs`
+
+*Approved by the project owner, 2026-12-30 (mark **W**), as eight separate decisions.* These are approvals of design only. **Nothing here is implemented or tested.** They authorize no code, test, database, container or migration, accept nothing and pass no gate. Finding N3 (section 5.9) stays open. D-22b stays **Conditional**; D-22c, D-25a and L8 keep their status and conditions.
+
+**N3-1, validity of every entry.** "Every `pg_init_privs` entry must have a valid target, column number, `privtype` and origin and, where its contents are compared, a valid ACL. An entry that fails is a difference (D-25a). An entry whose target is missing, or does not belong to `initdb` or an extension, remains a difference under L8."
+
+**N3-2, comparison of the contents (option B).** "The system manifest also records each `pg_init_privs` entry with its `privtype` and `initprivs`. When a manifest is given, missing, extra and changed entries are differences. Without one, every live entry is still validated under N3-1 and N3-7, including the ACL validity rules; the contents are not compared with a manifest, and the report says that the system objects were not compared."
+
+**N3-3, manifest format 2.** "The manifest format is the JSON integer 2. It has 43 count lines: the 42 of format 1 and one for `pg_init_privs`, in the same byte order. No other header field, existing record, ordering or serialization rule changes. Every other format value, including 1, 3 and `2.0`, is refused without conversion."
+
+**N3-4, permitted targets.** "Targets are accepted only in `pg_class`, `pg_proc`, `pg_type`, `pg_language`, `pg_namespace`, `pg_foreign_data_wrapper` and `pg_foreign_server`. In `pg_class`, `relkind` must be `r`, `p`, `v`, `m`, `S` or `f`. `objsubid` is 0, or for `pg_class` the number of an existing column that is not dropped, including system columns. Indexes, composite-type relations, TOAST tables, true array types, multirange types, large objects, temporary objects and every other target are invalid."
+
+**N3-5, array types in function identities.** "For every argument type of a target function that is a true array type with non-plain storage, the element type's `typarray` must be that array type. Otherwise the entry is invalid. `int2vector` and `oidvector` have plain storage and keep their own names, so the rule does not apply to them."
+
+**N3-6, record identity and duplicate records.** "The key is (`pg_init_privs`, `<catalog> <object type>`, identity). Columns add ` column` to the type and the column number to the identity. OIDs are not recorded, and `privtype` is not in the key. Live entries that share a key are all invalid and are reported once as a group. A supplied manifest with a duplicate key is refused with `ManifestError` before the comparison starts. Writing a manifest with a duplicate key raises `ManifestError`. This key identifies a record. It is separate from the identity of an entry inside `initprivs`, which is (grantor, grantee, privilege) and is governed by N3-7."
+
+**N3-7, invalid entries, ACL items and outcomes.** The approved text, with the final clarifications:
+
+> An entry is invalid if it breaks N3-1, N3-4, N3-5, N3-6 or N3-8, or if its `initprivs`:
+>
+> - is NULL, is not a one-dimensional array, has no items or contains a NULL item;
+> - contains an item that has no privilege, or that is not valid `aclitem` input after conversion to text, or that does not equal itself after conversion back. This covers unknown roles, unknown privilege or grant-option bits, and a grant option without its privilege;
+> - contains two items with the same grantor and grantee, compared by OID.
+>
+> These checks run on the stored items before `aclexplode` is used. The absence of an entry is never treated as an empty ACL.
+>
+> Each invalid entry is reported as a difference, and the report is marked incomplete and does not pass. Inspection continues, valid entries and all other catalogs are still compared, and every difference stays in the report. No found manifest is written, hashed or returned.
+>
+> If data cannot be read, or the database reports an error, the operation aborts without a report. Diagnostics kept from it must be labelled as partial and are not a comparison result.
+>
+> In a manifest record, `initprivs` is a non-empty list of [grantor, grantee, privilege, grant option], in strictly ascending order of (grantor, grantee, privilege). Two entries that differ only in the grant option are duplicates. The writer and the reader apply the same rule: the writer before it produces any output, the reader before the comparison starts. A violation raises `ManifestError`, and no file is left.
+>
+> Writing a manifest from invalid data raises `ManifestError` and leaves no file.
+
+**N3-8, origin.** "`i` requires a target OID below 16384. `e` requires a target that is an extension member in the live database. These are structural checks and never prove origin. When a manifest is given, the target's record and the entry's record must both match it. Only an approved official manifest, together with the cluster-origin requirements, can support a claim of trusted origin."
+
+**Clarifications** *(confirmed by the project owner, 2026-12-30, 18:25)*
+
+- **ACL validation does not depend on a manifest.** The ACL checks of N3-1 and N3-7 apply to every live entry, whether or not a manifest is supplied.
+- **The writer refuses any invalid data,** not only a malformed ACL list. An invalid target, column number, `privtype` or origin, or a duplicate key, also raises `ManifestError` and leaves no file.
+- **`array_ndims(...) IS NULL` fails validation.** PostgreSQL returns NULL for a zero-dimensional array. NULL is never a passed check.
+
+**Explanation**
+
+- The number of compared catalogs stays 59 (section 5.3.1). `pg_init_privs` stays evidence for classification; its entries are now to be recorded as well.
+- Implementing these decisions is a material change (section 5.3.2). No Stage 1 evidence exists yet. The 114 local tests of section 5.9 ran on code without these rules and are no evidence for them.
+
+**Planned local validation: NOT PERFORMED, not authorized.** N3-G1 to N3-G5 are checks of this section only. They are not the project gates G1 and G2, and the state of those gates says nothing about them. This list is a plan, not evidence of execution or qualification. It does not replace S1-13, S1-18, S1-19 or T-8.
+
+| Check | Content | State |
+|---|---|---|
+| N3-G1 | Inventory of the real entries on a fresh 18.7 cluster | **NOT PERFORMED** |
+| N3-G2 | Every legitimate entry passes, malformed ones are refused | **NOT PERFORMED** |
+| N3-G3 | No duplicate keys in the real data | **NOT PERFORMED** |
+| N3-G4 | Identical format 2 manifests from two fresh clusters, unchanged after the bootstrap | **NOT PERFORMED** |
+| N3-G5 | Round trip of the file, refusal of other formats and altered files, malformed ACLs, and preservation of other differences. Planned tests: [TESTING](../TESTING.md) §5.5 | **NOT PERFORMED** |
+
+**Relationship to revision 11.** This section applies where the specification differs: format 1 and its count lines (section 2.4), and the use of `pg_init_privs` (section 2.3 and Appendix A). Revision 11 itself stays unchanged as archived evidence; the next version of the specification and of the Stage 1 plan must include this section.
 
 ## 6. Known conflicts with the repository
 
